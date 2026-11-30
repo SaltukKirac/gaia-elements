@@ -3562,6 +3562,11 @@
 }
 #dynamic-table-wrapper #dt-search-hint.is-none { border-color: var(--gx-primary, #6366f1); }
 #dynamic-table-wrapper #dt-search-hint .dt-search-hint-btn { flex-shrink: 0; }
+/* GX-ARAMA-DIS (30.11): search matches outside the filters, under a line, faded (slate 500 on slate 50 keeps 4.5:1) */
+#dynamic-table-wrapper .handsontable td.dt-row--outside { background: #f8fafc; color: #64748b; }
+#dynamic-table-wrapper .handsontable td.dt-row--outside-first,
+#dynamic-table-wrapper .handsontable th.dt-row--outside-first { box-shadow: inset 0 2px 0 var(--gx-primary, #6366f1); }
+#dynamic-table-wrapper .handsontable th.dt-row--outside .dt-rh-num { color: #94a3b8; }
 
 /* ── First-run banner (updateFirstRunBanner ile dinamik eklenir) ─────────── */
 #dynamic-table-wrapper #dt-first-run-banner {
@@ -5652,22 +5657,33 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // never dropped by a search; it is made obvious instead: while a search and a filter are both on, a line above the
   // grid says the search looks only inside the filter (and how many matches the filter hides, when the grid knows);
   // an empty answer says "No matches" (never "No records yet") with one click to search everything.
+  // GX-ARAMA-DIS (30.11, Saltuk): that click deleted the filters. The search now finds every loaded record by itself
+  // (matches outside the filters come under a line, faded: dtOutAfterFilter) and nothing on this line clears a filter;
+  // the mirror's paged view (windowed) pauses the filters for the search instead (aynaCriteriaChanged).
   function dtSearchHintModel(o) {
-    // o: { term, names, visible (-1 unknown), hidden (-1 unknown), loading }
+    // o: { term, names, visible (-1 unknown), hidden (-1 unknown), loading,
+    //      outside / inside (GX-ARAMA-DIS: matches under the line / above it), held (the person hid them), windowed, paused }
     const term = String(o.term || '').trim(), names = o.names || [];
     if (!term && !names.length) return null;
     const none = !o.loading && o.visible === 0;
-    if (!none && !(term && names.length)) return null;
     const what = names.length === 1 ? names[0] : names.length + ' fields';
     const q = term.length > 40 ? term.slice(0, 40) + '...' : term;
-    const more = o.hidden > 0 ? o.hidden + ' more match' + (o.hidden === 1 ? '' : 'es') + ' hidden by the filter on ' + what + '.' : '';
+    const many = (n, one, more) => n + ' ' + (n === 1 ? one : more);
+    if (term && names.length) {
+      if (o.outside > 0) {
+        return o.inside === 0
+          ? { title: 'No matches in your filters', desc: many(o.outside, 'match', 'matches') + ' outside your filters shown faded. Your filters stay on.', action: 'hide', label: 'Hide them' }
+          : { title: many(o.outside, 'more match', 'more matches') + ' outside your filters', desc: 'Shown faded below the line. Your filters stay on.', action: 'hide', label: 'Hide them' };
+      }
+      if (o.paused) return { title: 'Searching all records', desc: 'Your filters are paused while you search.', action: 'resume', label: 'Back to filtered rows' };
+      const title = none ? 'No matches with filters on' : 'Searching filtered rows only';
+      if (o.held && o.hidden > 0) return { title: title, desc: many(o.hidden, 'more match', 'more matches') + ' outside your filters.', action: 'show', label: 'Show them' };
+      if (o.windowed || o.loading) return o.windowed ? { title: title, desc: 'Your filters may hide matches.', action: 'pause', label: 'Search all records' } : null;
+      return none ? { title: 'No matches for "' + q + '"', desc: 'No record matches, in or outside your filters.', action: 'search', label: 'Clear search' } : null;
+    }
+    if (!none) return null;
     if (!names.length) return { title: 'No matches for "' + q + '"', desc: 'Try another word.', action: 'search', label: 'Clear search' };
-    if (none && !term) return { title: 'No rows match the filter', desc: 'The filter on ' + what + ' hides every row.', action: 'filters', label: 'Clear filters' };
-    return {
-      title: none ? 'No matches with filters on' : 'Searching filtered rows only',
-      desc: more || ('The filter on ' + what + ' still applies' + (none ? ' and may hide matches.' : '.')),
-      action: 'filters', label: 'Search all records'
-    };
+    return { title: 'No rows match the filter', desc: 'The filter on ' + what + ' hides every row.', action: 'filters', label: 'Clear filters' };
   }
   function dtSearchHintSync() {
     try {
@@ -5684,7 +5700,12 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         visible = state.hot.countRows(); hidden = Math.max(0, rows - visible);
       } else visible = rows;
       if (!rows) { visible = 0; hidden = -1; }   // nothing to show at all (the grid may still hold the last mount)
-      const m = shown ? dtSearchHintModel({ term, names, visible, hidden, loading: hold === 'loading' || !!state._mounting }) : null;
+      const out = dtOutNow();   // GX-ARAMA-DIS
+      const m = shown ? dtSearchHintModel({
+        term, names, visible, hidden, loading: hold === 'loading' || !!state._mounting,
+        outside: out ? out.sids.size : 0, inside: out ? out.inside : -1, held: !!(term && state._gxOutHeld),
+        windowed, paused: !!(windowed && term && state._gxPause)
+      }) : null;
       if (!m) { if (h) h.remove(); return; }
       const html = '<div class="dt-first-run-body"><div class="dt-first-run-title"></div><div class="dt-first-run-desc"></div></div>' +
         '<button type="button" class="dt-action-btn dt-action-btn-primary dt-search-hint-btn"></button>';
@@ -5693,17 +5714,106 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         h.innerHTML = html; c.parentNode.insertBefore(h, c);
         h.querySelector('.dt-search-hint-btn').addEventListener('click', e => {
           e.preventDefault();
-          if (h.dataset.action === 'search') { closeSearch(true); dtSearchHintSync(); } else dtClearAllFilters();
+          const a = h.dataset.action;
+          if (a === 'search') { closeSearch(true); dtSearchHintSync(); }
+          else if (a === 'filters') dtClearAllFilters();   // only "No rows match the filter" (no search): the filter is the only thing on
+          else dtOutAction(a);   // GX-ARAMA-DIS: hide / show / pause / resume, the filters stay
         });
       }
       h.dataset.action = m.action;
       h.classList.toggle('is-none', /^No /.test(m.title));
       const t = h.querySelector('.dt-first-run-title'), d = h.querySelector('.dt-first-run-desc'), b = h.querySelector('.dt-search-hint-btn');
-      if (t.textContent !== m.title) t.textContent = m.title;
-      if (d.textContent !== m.desc) d.textContent = m.desc;
-      if (b.textContent !== m.label) b.textContent = m.label;
+      b.classList.toggle('dt-action-btn-primary', m.action !== 'hide' && m.action !== 'show');   // a quiet button when the answer is already on screen
+      // the English is kept aside: lang-tr may have put the Turkish in (comparing it would rewrite the line every sync)
+      if (t.dataset.en !== m.title) { t.dataset.en = m.title; t.textContent = m.title; }
+      if (d.dataset.en !== m.desc) { d.dataset.en = m.desc; d.textContent = m.desc; }
+      if (b.dataset.en !== m.label) { b.dataset.en = m.label; b.textContent = m.label; }
     } catch (e) {}
   }
+  // ── GX-ARAMA-DIS (30.11, Saltuk: "arama sonucu her zaman görünsün, filtre bozulmasın"): with filters on, a search
+  // found nothing when the filter hid the record, and "Search all records" deleted the filters. Now (all rows loaded)
+  // the search looks at every record: matches the filters keep stay on top as before, matches outside them follow under
+  // a line, faded, and the row header says "Outside your filters". The filters themselves never change (badges, chip,
+  // panel); clearing the search brings back the filtered view. "Hide them" = search inside the filters only, until the
+  // search box is emptied. The paged mirror view (windowed) cannot list both: there "Search all records" pauses the
+  // filters for this search (the server gets no where), and they come back with "Back to filtered rows" or an empty box.
+  // How: HOT filters the matches first, the rows it trims are noted (state._gxOut), then its conditions are lifted for
+  // this search and the row order puts the noted rows last, after the grid's own sort too (dtOutOrder). Off:
+  // window.__gxNoAramaDis = true.
+  function dtOutTerm() { try { return els.search ? els.search.value.trim() : ''; } catch (e) { return ''; } }
+  function dtOutNow() { const o = state._gxOut; return o && o.rows === state.displayRows && o.sids.size ? o : null; }
+  function dtOutWanted() {
+    if (window.__gxNoAramaDis || state._gxOutHeld || !dtOutTerm()) return false;
+    if (typeof aynaWindowed === 'function' && aynaWindowed()) return false;
+    let names = []; try { names = dtActiveFilterNames(); } catch (e) { names = []; }
+    return names.length > 0;
+  }
+  // after HOT filtered the search matches (applyAllColumnFilters, local mode)
+  function dtOutAfterFilter(fp) {
+    state._gxOut = null;
+    const hot = state.hot;
+    if (!fp || !hot || hot.isDestroyed || !dtOutWanted()) return;
+    const rows = state.displayRows || [], sids = new Set();
+    let inside = 0;
+    for (let p = 0; p < rows.length; p++) {
+      const v = hot.toVisualRow(p);
+      if (v === null || v === undefined || v < 0) { if (rows[p]) sids.add(rows[p].__sourceIndex); } else inside++;
+    }
+    if (!sids.size) return;
+    state._gxOut = { sids: sids, inside: inside, rows: rows };
+    fp.clearConditions();
+    fp.filter();
+  }
+  // rows under the line come last, in the order the grid gave them (its column sort stays in each part)
+  function dtOutOrder() {
+    const o = dtOutNow(), hot = state.hot;
+    if (!o || !hot || hot.isDestroyed || !hot.rowIndexMapper) return;
+    try {
+      const seq = hot.rowIndexMapper.getIndexesSequence(), top = [], low = [];
+      seq.forEach(p => { const d = state.displayRows[p]; (d && o.sids.has(d.__sourceIndex) ? low : top).push(p); });
+      const next = top.concat(low);
+      if (next.some((p, i) => p !== seq[i])) hot.rowIndexMapper.setIndexesSequence(next);
+    } catch (e) {}
+  }
+  // 0 = a normal row, 1 = under the line, 2 = the first row under the line (it draws the line)
+  function dtOutKind(vr) {
+    const o = dtOutNow();
+    if (!o || vr === null || vr === undefined || vr < 0) return 0;
+    if (!o.sids.has(dtRevealSidOfVisual(vr))) return 0;
+    return vr > 0 && !o.sids.has(dtRevealSidOfVisual(vr - 1)) ? 2 : 1;
+  }
+  function dtOutMark(el, k) {
+    if (!el || !el.classList) return;
+    el.classList.toggle('dt-row--outside', k > 0);
+    el.classList.toggle('dt-row--outside-first', k === 2);
+  }
+  function dtOutHooks() {   // once per HOT instance
+    const hot = state.hot;
+    if (!hot || hot.isDestroyed || state._outHot === hot) return;
+    state._outHot = hot;
+    hot.addHook('afterRenderer', (td, vr) => dtOutMark(td, dtOutKind(vr)));
+    hot.addHook('afterGetRowHeader', (vr, th) => {
+      const k = vr >= 0 ? dtOutKind(vr) : 0;
+      dtOutMark(th, k);
+      if (!th) return;
+      if (k) { th.title = 'Outside your filters'; th.dataset.gxOut = '1'; }
+      else if (th.dataset.gxOut) { th.removeAttribute('title'); delete th.dataset.gxOut; }   // headers are recycled
+    });
+    hot.addHook('afterColumnSort', () => { if (dtOutNow() && !state._mounting) { dtOutOrder(); try { hot.render(); } catch (e) {} } });
+  }
+  function dtOutAction(a) {
+    const windowed = typeof aynaWindowed === 'function' && aynaWindowed();
+    if (a === 'hide') state._gxOutHeld = true;
+    else if (a === 'show') state._gxOutHeld = false;
+    else if (a === 'pause') state._gxPause = true;
+    else if (a === 'resume') state._gxPause = false;
+    else return;
+    if (windowed) { aynaCriteriaChanged('filters'); dtSearchHintSync(); return; }
+    applyAllColumnFilters();
+    dtSearchHintSync();
+  }
+  // an emptied search box (or a new view) forgets "Hide them" and the paused filters
+  function dtOutForget() { state._gxOutHeld = false; state._gxPause = false; }
   function dtClearAllFilters() {
     if (!Object.keys(state.filterConfigs || {}).length) { dtFilterChipSync(); return; }
     state.filterConfigs = {};
@@ -5720,6 +5830,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     state.filterConfigs = {};
     state._carrySelectionIds = [];
     state._resetHotView = true;
+    dtOutForget(); state._gxOut = null;   // GX-ARAMA-DIS
     if (els.search) els.search.value = '';
     closeSearch(false);
     closeColumnMenu();
@@ -11329,7 +11440,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (state._hScrollRenderHandler) state.hot.removeHook('afterRender', state._hScrollRenderHandler);
     state._hScrollRenderHandler = () => syncHScrollUi();
     state.hot.addHook('afterRender', state._hScrollRenderHandler);
-    try { dtFormOpenHooks(); dtFormOpenStart(); } catch (e) {}   // GX-FORM-OPEN: the open record's row mark
+    try { dtFormOpenHooks(); dtFormOpenStart(); } catch (e) {}
+    try { dtOutHooks(); } catch (e) {}   // GX-ARAMA-DIS: rows outside the filters, faded under a line   // GX-FORM-OPEN: the open record's row mark
     // Initial injection — afterRender won't fire for this render since hook was
     // registered after new Handsontable() / updateSettings() already rendered.
     syncCreateRowDOM();
@@ -11355,6 +11467,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         const s = sortById.map(x => ({ column: idxOf(x.id), sortOrder: x.sortOrder })).find(x => x.column >= 0);
         if (s) cs.sort(s); else if (cs.getSortConfig().length) cs.clearSort();
       } catch (e) {}
+      dtOutOrder();   // GX-ARAMA-DIS: after the sort, the rows outside the filters go last
       state.hot.render();
     }));
     const holder = els.container.querySelector('.ht_master .wtHolder');
@@ -11888,6 +12001,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // ── End Due Date Sort helpers ──────────────────────────────────────────────
 
   function applySearch(term) {
+    if (!term) dtOutForget();   // GX-ARAMA-DIS: an empty box ends "Hide them" / the paused filters
     // AYNA window mode: the box searches on the mirror (a changed term → page 1 of the new answer); the page that is
     // already the answer to the current term is only re-mounted, never filtered again locally
     if (typeof aynaWindowed === 'function' && aynaWindowed()) {
@@ -13350,7 +13464,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // request was started (the caller must not touch the rows), false when nothing changed.
   function aynaCriteriaChanged(kind, arg) {
     if (!aynaWindowed()) return false;
-    const next = { where: gxDslWhere(), text: kind === 'search' ? String(arg || '').trim() : AYNA.criteria.text, order_by: aynaSortOrderBy() };
+    const text = kind === 'search' ? String(arg || '').trim() : AYNA.criteria.text;
+    // GX-ARAMA-DIS: "Search all records" pauses the filters for the search (they stay in the panel, the badges and the chip)
+    const next = { where: (state._gxPause && text) ? null : gxDslWhere(), text: text, order_by: aynaSortOrderBy() };
     if (kind === 'search' && next.text.length === 1) return true;   // a single character is not a search yet (the grid stays as it is)
     const key = JSON.stringify(next);
     if (key === AYNA.critKey) return false;
@@ -18176,6 +18292,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       const wasSyncing = state._syncingSelection;
       state._syncingSelection = true;
       try { keepOutsideFocus(() => filterPlugin.filter()); } finally { state._syncingSelection = wasSyncing; }
+      // GX-ARAMA-DIS: a search with filters on keeps the matches the filters trimmed, under a line
+      state._syncingSelection = true;
+      try { keepOutsideFocus(() => dtOutAfterFilter(filterPlugin)); } finally { state._syncingSelection = wasSyncing; }
       // T6: HOT sorts only the rows visible at sort time → re-apply the active sort so rows this filter change
       // reveals are ordered too (a mount re-applies the id-keyed sort itself, right after this call)
       if (!state._mounting) {
@@ -18188,6 +18307,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
           }
         } catch (e) {}
       }
+      dtOutOrder();   // GX-ARAMA-DIS: the rows under the line stay last
       state._hotFiltered = Object.keys(state.filterConfigs).length > 0;
       // Filtre göstergeleri için kolon başlıklarını yenile
       if (typeof state.hot.render === 'function') {
