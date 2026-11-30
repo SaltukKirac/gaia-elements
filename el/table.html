@@ -11537,7 +11537,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       const hold = (typeof aynaEmptyHold === 'function') ? aynaEmptyHold() : '';
       if (!state._dtDataLoaded || !tableVisible || rows > 0 || hold === 'loading') { if (b) b.remove(); return; }
       if (hold === 'error') {
-        const why = (AYNA.last && AYNA.last.error === 'session') ? 'Sign in to Gaia to load this table.' : (AYNA.last && AYNA.last.error === 'no-screen') ? 'This page did not say which screen to show.' : 'The Gaia server didn\'t answer in time.';
+        const why = (AYNA.last && AYNA.last.error === 'session') ? 'Sign in to Gaia to load this table.' : (AYNA.last && AYNA.last.error === 'no-screen') ? 'This page did not say which screen to show.' : (AYNA.last && AYNA.last.error === 'too-big') ? 'The rows of this table are too large to load.' : 'The Gaia server didn\'t answer in time.';
         const eh = '<div class="dt-first-run-body"><div class="dt-first-run-title">Couldn\'t load rows</div><div class="dt-first-run-desc">' + why + '</div></div>' +
           '<button type="button" id="dt-first-run-retry" class="dt-action-btn dt-action-btn-primary">Try again</button>';
         if (!b) { b = document.createElement('div'); b.id = 'dt-first-run-banner'; container.parentNode.insertBefore(b, container); }
@@ -12161,7 +12161,40 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // mr18: opts.timeoutMs per call (field read 8 s, field write 20 s; row loads keep AYNA.timeoutMs)
   // CANLI-VERI: a mirror_screen call goes straight to the server while the table holds a live ticket; anything else, or a refused
   // / failed direct call, goes through the Bubble bridge as before
+  // GX-6MB (30.11, Saltuk: "tablo bazı hesaplarda couldn't load rows uyarısı veriyor ve kalıyor"; İrem / Murat): a page of a table
+  // whose rows carry big fields came back larger than the 6 MB a Bubble server-side plugin action may return, Bubble answered 400
+  // ("returned a response larger than the 6MB") and the table said "The Gaia server didn't answer in time" for good. A too-big
+  // mirror_screen answer is now asked again with fewer rows (÷4, down to 5); the smaller size is remembered for the screen in this
+  // tab (memory + sessionStorage, ids only) so the next load starts there and window mode pages use it. Off: window.__gxNo6mb = true.
+  const AYNA_CAP = { min: 5, mem: new Map(), prefix: 'gxAynaCap|' };
+  function aynaCapKeyOf(p) { p = p || {}; return [p.screen_id || p.screen || '', p.stage || '', p.list || ''].join('|'); }
+  function aynaCapGet(key) {
+    if (!key || key === '||' || window.__gxNo6mb) return 0;
+    if (AYNA_CAP.mem.has(key)) return AYNA_CAP.mem.get(key);
+    let n = 0; try { n = Number(sessionStorage.getItem(AYNA_CAP.prefix + key)) || 0; } catch (e) { n = 0; }
+    if (n) AYNA_CAP.mem.set(key, n);
+    return n;
+  }
+  function aynaCapSet(key, n) { if (!key || key === '||') return; AYNA_CAP.mem.set(key, n); try { sessionStorage.setItem(AYNA_CAP.prefix + key, String(n)); } catch (e) {} }
+  function aynaLimitOf(p) { if (p && p.query && Number(p.query.limit) > 0) return Number(p.query.limit); return (p && Number(p.limit) > 0) ? Number(p.limit) : 0; }
+  function aynaWithLimit(p, n) { const o = Object.assign({}, p); if (o.query && Number(o.query.limit) > 0) o.query = Object.assign({}, o.query, { limit: n }); else o.limit = n; return o; }
   async function aynaBridge(op, payload, outerCtrl, opts) {
+    if (op !== 'mirror_screen' || window.__gxNo6mb) return aynaBridgeOne(op, payload, outerCtrl, opts);
+    const key = aynaCapKeyOf(payload);
+    let p = payload || {}, lim = aynaLimitOf(p);
+    const cap = (typeof dtLiveOk === 'function' && dtLiveOk()) ? 0 : aynaCapGet(key);   // the live ticket goes straight to the server: no 6 MB limit there
+    if (cap && (!lim || lim > cap)) { lim = cap; p = aynaWithLimit(p, lim); }
+    for (;;) {
+      const r = await aynaBridgeOne(op, p, outerCtrl, opts);
+      if (!r || r.error !== 'too-big' || (lim && lim <= AYNA_CAP.min)) return r;
+      if (outerCtrl && outerCtrl.signal && outerCtrl.signal.aborted) return r;
+      lim = Math.max(AYNA_CAP.min, Math.floor((lim || 800) / 4));
+      aynaCapSet(key, lim);
+      log('[AYNA] answer over 6 MB, asking again with ' + lim + ' rows');
+      p = aynaWithLimit(p, lim);
+    }
+  }
+  async function aynaBridgeOne(op, payload, outerCtrl, opts) {
     if (op === 'mirror_screen' && dtLiveOk()) {
       const tms = (opts && Number(opts.timeoutMs) > 0) ? Number(opts.timeoutMs) : AYNA.timeoutMs;
       const d = await dtLiveScreen(payload, outerCtrl, tms);
@@ -12185,6 +12218,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       let j = null; try { j = JSON.parse(text); } catch (e) {}
       if (r.status === 401 || r.status === 403) return { error: 'session', message: 'Sign in to Gaia to load this table.' };
       if (r.status === 404) return { error: 'no-bridge', message: 'The Gaia bridge workflow is missing.' };
+      if (!r.ok && /larger than the 6\s?MB/i.test(text)) return { error: 'too-big', status: r.status, message: 'The answer was larger than Bubble lets through (6 MB).' };   // GX-6MB
       if (!r.ok || !j) return { error: 'http', status: r.status, message: 'Gaia returned ' + r.status };
       const g = (j && j.response) ? j.response : j;
       let inner = null;
@@ -13360,7 +13394,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   }
   function aynaPages() { return AYNA.win ? Math.max(1, Math.ceil((AYNA.win.total || 0) / AYNA.win.size)) : 1; }
   function aynaGoPage(n) { if (!aynaWindowed()) return; const p = Math.max(1, Math.min(aynaPages(), Number(n) || 1)); if (p === AYNA.win.page) return; AYNA.win.page = p; aynaRequery(); }
-  function aynaSetPageSize(size) { if (!aynaWindowed()) return; const s = Math.max(50, Math.min(2000, Number(size) || 200)); if (s === AYNA.win.size) return; AYNA.win.size = s; AYNA.win.page = 1; AYNA.cacheGen++; AYNA.pageCache.clear(); aynaRequery(); }
+  function aynaSetPageSize(size) { if (!aynaWindowed()) return; let s = Math.max(50, Math.min(2000, Number(size) || 200)); if (AYNA.cap6 && s > AYNA.cap6) s = AYNA.cap6; if (s === AYNA.win.size) return; AYNA.win.size = s; AYNA.win.page = 1; AYNA.cacheGen++; AYNA.pageCache.clear(); aynaRequery(); }   // GX-6MB: never above the size that fits
   function aynaQueryFor(page) { const size = AYNA.win.size, offset = (page - 1) * size; const q = { limit: size, offset: offset, order_by: AYNA.criteria.order_by || '_created asc' }; if (AYNA.criteria.where) q.where = AYNA.criteria.where; if (AYNA.criteria.text) q.text = AYNA.criteria.text; return q; }
   async function aynaFetchPage(scr, page, ctrl, onWait) {
     // the key carries the screen and a generation (bumped by every load / cancel / page-size change): a page answer that
@@ -13490,6 +13524,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         if (d.screen && typeof d.screen === 'object') AYNA.srvScreen = { key: AYNA.screenKey, screen: d.screen };   // GX-PEOPLE (07.10): the screen's stage / list scope
         offset += page.length;
         // a big screen → window mode: this page IS the grid; the rest stays on the server
+        if (pages === 1) { const cap6 = (typeof dtLiveOk === 'function' && dtLiveOk()) ? 0 : aynaCapGet(aynaCapKeyOf({ screen_id: scr.screen, stage: scr.stage, list: scr.list })); AYNA.cap6 = cap6 || 0; if (cap6 && cap6 < AYNA.windowSize) AYNA.windowSize = cap6; }   // GX-6MB: pages and the pager use the size that fits
         if (pages === 1 && (total > AYNA.fullLoadMax || seeded)) {   // mr18: a seeded (filtered) answer stays windowed
           AYNA.win = { page: 1, size: AYNA.windowSize, total: total };
           AYNA.criteria = seeded ? { where: seed.where, text: seed.text, order_by: seed.order_by } : { where: null, text: '', order_by: '' }; AYNA.critKey = JSON.stringify(AYNA.criteria);
