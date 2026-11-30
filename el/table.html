@@ -8318,6 +8318,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (!guncel()) return;
     await dtKokCiftTemizle();
     dtKokBorcluSira(k);
+    try { await dtKokDuzenle(k, l, guncel); } catch (e) { dtKokIz('putting folders in order failed', (e && e.name) + ': ' + (e && e.message)); }   // KOK-DUZEN
+    if (!guncel()) return;
     // 30.11: Start came from a cut read (a very large share, a folder offline): the first complete look learns the folders the person
     // could not see in the preview (no records from them); the ones they could see follow their choice
     if (k.eksikOgren) {
@@ -8665,6 +8667,176 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       k.borcAt.set(id, now);
       (k.sira || (k.sira = [])).push(id);
     });
+  }
+  // --- KOK-DUZEN (30.11, Saltuk: "farklı yapılar kullanan müşterilerin dolu dosyalarında ... sync et dediğimde oraya eklediğim isimsiz
+  // klasörlerin isim verilmesi, klasör düzeni sağlanması ve Gaia'ya aktarılmaları çok değerli"; his choices: only unnamed folders get
+  // Gaia's name, the office's own layout is learned and a folder put in the wrong place goes there).
+  //  - Name: a case folder the root links to a record, whose name holds neither the record's plate nor its file number, gets
+  //    "<Plaka> - <Hasar Dosya No>" (the server's Klasör name) once the record has them (read from its documents).
+  //  - Place: the layout is learned from the linked case folders: how deep they sit, and what each level above them is (the year of
+  //    one of the record's dates, or one of its fields such as the insurer). Only a folder that sits higher than that (dropped into the
+  //    root or into a year folder) moves, and only when every level can be filled: a missing year folder is made, a field level uses
+  //    a folder name already in use. Nothing moves while the layout is unclear (under 5 examples, or under 80 % of them fit).
+  //  A folder moves with FileSystemHandle.move where Chrome allows it, else file by file into the new folder (put back if one fails; the
+  //  old folder goes only when empty). Its record's folder lock is held, a running sync / upload waits; at most DT_KOK_DUZEN_PARTI per
+  //  look. Off: window.__gxNoKokDuzen = true.
+  const DT_KOK_DUZEN_PARTI = 5;
+  function dtKokGuvenliAd(v) {   // = the server's guvenliAd (octo_evrak_sirali.js)
+    let t = String(v == null ? '' : v).replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/g, '');
+    if (t.length > 80) t = t.slice(0, 80).replace(/[. ]+$/g, '');
+    if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(t)) t = '_' + t;
+    return t;
+  }
+  function dtKokDeger(v) { v = String(v == null ? '' : v).trim(); return (v.length >= 2 && v[0] === '"' && v[v.length - 1] === '"') ? v.slice(1, -1) : v; }
+  function dtKokGaiaAd(raw) {
+    let no = '', plaka = '';
+    try { for (const kk in (raw || {})) { const n = dtNormKey(kk); if (n === 'hasardosyano') no = raw[kk]; else if (n === 'plaka') plaka = raw[kk]; } } catch (e) {}
+    return [dtKokGuvenliAd(dtKokDeger(plaka)), dtKokGuvenliAd(dtKokDeger(no))].filter(Boolean).join(' - ');
+  }
+  function dtKokAdli(raw, ad) { const iz = dtKokSatirIzi(raw), n = String(ad || '').toLocaleUpperCase('tr-TR'); return Boolean((iz.no && iz.no.test(n)) || (iz.plaka && iz.plaka.test(n))); }
+  function dtKokYil(v) {
+    if (typeof v === 'number' && v > 1e11) { const y = new Date(v).getFullYear(); return y >= 1990 && y <= 2100 ? y : 0; }
+    const m = String(v == null ? '' : v).match(/(?:^|\D)((?:19|20)\d{2})(?:\D|$)/);
+    return m ? Number(m[1]) : 0;
+  }
+  function dtKokAlanUyar(deger, klasor) { const a = dtKokNorm(deger), b = dtKokNorm(klasor); return a.length >= 2 && b.length >= 2 && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0); }
+  // the layout from examples [{ raw, ust: ['2026', 'AXA'] }] → { derin, kurallar: [{ tip: 'yil'|'alan', alan, adlar }] } | null
+  function dtKokDuzenOgren(ornek, derin) {
+    const tam = ornek.filter(o => o.ust.length === derin);
+    if (!derin || tam.length < 5) return null;
+    const kurallar = [];
+    for (let i = 0; i < derin; i++) {
+      const say = new Map(), adlar = new Set(tam.map(o => o.ust[i]));
+      const yilMi = tam.every(o => /^(19|20)\d{2}$/.test(o.ust[i]));
+      tam.forEach(o => {
+        const p = o.ust[i];
+        for (const kk in (o.raw || {})) {
+          if (kk === '__sourceIndex' || kk === '_id') continue;
+          const v = o.raw[kk];
+          if (v == null || typeof v === 'object') continue;
+          if (yilMi ? dtKokYil(v) === Number(p) : dtKokAlanUyar(v, p)) say.set(kk, (say.get(kk) || 0) + 1);
+        }
+      });
+      let en = '', enN = 0;
+      say.forEach((n, kk) => { if (n > enN) { en = kk; enN = n; } });
+      if (!en || enN / tam.length < 0.8) return null;
+      kurallar.push({ tip: yilMi ? 'yil' : 'alan', alan: en, adlar: Array.from(adlar) });
+    }
+    return { derin, kurallar };
+  }
+  // where a record's folder belongs → ['2026', 'AXA'] | null (a level that cannot be filled: it stays where it is)
+  async function dtKokHedefYol(kok, ogr, raw) {
+    let d = kok;
+    const parca = [];
+    for (const kural of ogr.kurallar) {
+      let ad = '';
+      if (kural.tip === 'yil') { const y = dtKokYil(raw[kural.alan]); if (!y) return null; ad = String(y); }
+      else {
+        const v = raw[kural.alan];
+        if (v == null || v === '') return null;
+        const adaylar = new Set();
+        if (d) { try { for await (const [n, c] of d.entries()) if (c.kind === 'directory' && dtKokAlanUyar(v, n)) adaylar.add(n); } catch (e) { return null; } }
+        if (!adaylar.size) kural.adlar.forEach(n => { if (dtKokAlanUyar(v, n)) adaylar.add(n); });   // a new year folder: the names used in the others
+        if (adaylar.size !== 1) return null;
+        ad = Array.from(adaylar)[0];
+      }
+      parca.push(ad);
+      if (d) { try { d = await d.getDirectoryHandle(ad); } catch (e) { d = null; } }
+    }
+    return parca;
+  }
+  async function dtKokYolH(kok, parca, olustur) { let d = kok; for (const p of parca) d = await d.getDirectoryHandle(p, olustur ? { create: true } : undefined); return d; }
+  // a case folder to its new name / place → { ok, h } | { ok: false, neden }
+  async function dtKokKlasorTasi(kok, ust, ad, hedefUst, yeniAd, h) {
+    let eskiUst, yeniUst;
+    try { eskiUst = await dtKokYolH(kok, ust, false); yeniUst = await dtKokYolH(kok, hedefUst, true); } catch (e) { return { ok: false, neden: (e && e.name) || 'error' }; }
+    try { await yeniUst.getDirectoryHandle(yeniAd); return { ok: false, neden: 'dolu' }; } catch (e) { if (!(e && (e.name === 'NotFoundError' || e.name === 'TypeMismatchError'))) return { ok: false, neden: (e && e.name) || 'error' }; if (e.name === 'TypeMismatchError') return { ok: false, neden: 'dolu' }; }
+    if (typeof h.move === 'function') {
+      try { await h.move(yeniUst, yeniAd); return { ok: true, h: await yeniUst.getDirectoryHandle(yeniAd) }; }
+      catch (e) { if (!(e && (e.name === 'NotSupportedError' || e.name === 'TypeError' || e.name === 'NotAllowedError' || e.name === 'InvalidModificationError'))) return { ok: false, neden: (e && e.name) || 'error' }; }
+    }
+    // file by file: every file is listed first, moved into the same place under the new folder, put back if one fails
+    const dosyalar = [];
+    const topla = async (d, yol) => { for await (const [n, c] of d.entries()) { if (c.kind === 'directory') await topla(c, yol.concat(n)); else dosyalar.push({ c, d, yol, n }); } };
+    let yeni;
+    try { await topla(h, []); yeni = await yeniUst.getDirectoryHandle(yeniAd, { create: true }); } catch (e) { return { ok: false, neden: (e && e.name) || 'error' }; }
+    const giden = [];
+    for (const f of dosyalar) {
+      try { const hd = await dtKokYolH(yeni, f.yol, true); await f.c.move(hd, f.n); giden.push(f); }
+      catch (e) {
+        for (const g of giden.reverse()) { try { await g.c.move(g.d, g.n); } catch (e2) {} }
+        try { await yeniUst.removeEntry(yeniAd, { recursive: true }); } catch (e3) {}
+        return { ok: false, neden: (e && e.name) || 'error' };
+      }
+    }
+    // the old folder goes only when nothing is left in it (a file copied in meanwhile stays where it is)
+    const bosSil = async (ust0, ad0) => {
+      let d0; try { d0 = await ust0.getDirectoryHandle(ad0); } catch (e) { return true; }
+      let dolu = false;
+      for await (const [n, c] of d0.entries()) { if (c.kind === 'directory') { if (!(await bosSil(d0, n))) dolu = true; } else dolu = true; }
+      if (dolu) return false;
+      try { await ust0.removeEntry(ad0); return true; } catch (e) { return false; }
+    };
+    const bos = await bosSil(eskiUst, ad);
+    if (!bos) dtKokIz('the old folder ' + ad + ' still holds files put in during the move: left where it is');
+    return { ok: true, h: yeni };
+  }
+  async function dtKokDuzenle(k, l, guncel) {
+    if (window.__gxNoKokDuzen || !l.tam || !k.h) return;
+    const satir = new Map((state.rawRows || []).filter(r => r && !r.__gxPend && rowIdOf(r)).map(r => [rowIdOf(r), r]));
+    const adla = new Map();
+    l.forEach(x => { const a = dtKkKucuk(x.ad); const v = adla.get(a); if (v) v.push(x); else adla.set(a, [x]); });
+    const bagli = [];
+    for (const [id, b] of Array.from(_dtKk.entries())) {
+      if (!b || !b.h || b.kaynak !== 'kok' || !satir.has(id)) continue;
+      for (const x of (adla.get(dtKkKucuk(b.ad || b.h.name)) || [])) {
+        let ayni = false; try { ayni = await b.h.isSameEntry(x.h); } catch (e) { ayni = false; }
+        if (ayni) { bagli.push({ id, b, x, raw: satir.get(id), ust: x.ust ? x.ust.split('/') : [] }); break; }
+      }
+    }
+    if (!bagli.length) return;
+    // the depth case folders sit at (the most common), and the layout above them
+    const derinSay = new Map();
+    l.forEach(x => { const d0 = x.ust ? x.ust.split('/').length : 0; derinSay.set(d0, (derinSay.get(d0) || 0) + 1); });
+    let derin = 0, enN = 0;
+    derinSay.forEach((n, d0) => { if (n > enN) { derin = d0; enN = n; } });
+    const ogr = derin ? dtKokDuzenOgren(bagli, derin) : null;
+    if (k.duzenOgr !== Boolean(ogr)) { k.duzenOgr = Boolean(ogr); dtKokIz(ogr ? 'layout learned: ' + ogr.kurallar.map(r => (r.tip === 'yil' ? 'year of ' : '') + r.alan).join(' / ') + ' / case' : 'layout not clear enough to move folders (they are only named)'); }
+    const now = Date.now(), yapilan = [];
+    for (const o of bagli) {
+      if (yapilan.length >= DT_KOK_DUZEN_PARTI || (guncel && !guncel())) break;
+      if (o.b.duzenDendi && now - o.b.duzenDendi < 10 * 60000) continue;
+      const gaiaAd = dtKokGaiaAd(o.raw);
+      const adsiz = Boolean(gaiaAd) && !dtKokAdli(o.raw, o.x.ad);
+      let hedef = o.ust;
+      if (ogr && o.ust.length < ogr.derin) { const t = await dtKokHedefYol(k.h, ogr, o.raw); if (t) hedef = t; }
+      const yeniAd = adsiz ? gaiaAd : o.x.ad;
+      if (yeniAd === o.x.ad && hedef.join('/') === o.ust.join('/')) continue;
+      const j = _dtSirali.get(dtSiraliKey(o.id, 'klasor'));
+      if ((j && (j.st === 'working' || j.st === 'ask')) || (k.sira || []).indexOf(o.id) >= 0) continue;   // its sync first
+      const iz = _dtKkIzle.get(o.id);
+      if (iz && dtKkIzleIsVar(iz)) continue;
+      const birak = await dtKkKilit(o.id, false);
+      if (!birak) continue;
+      let r;
+      try { r = await dtKokKlasorTasi(k.h, o.ust, o.x.ad, hedef, yeniAd, o.x.h); }
+      finally { try { birak(); } catch (e) {} }
+      if (!r.ok) { o.b.duzenDendi = now; dtKokIz('could not ' + (yeniAd !== o.x.ad ? 'name' : 'move') + ' ' + o.x.yol, r.neden === 'dolu' ? 'a folder of that name is already there' : r.neden); continue; }
+      const yeniYol = hedef.concat(yeniAd).join('/'), yeniAn = await dtKokAnahtar(yeniYol);
+      try { dtKkIzleUnut(o.id); } catch (e) {}
+      await dtKkKaydet(o.id, Object.assign({}, o.b, { h: r.h, ad: r.h.name, at: Date.now(), duzenDendi: 0 }));
+      k.bilinen = (k.bilinen || []).filter(a => a !== o.x.anahtar).concat(yeniAn);
+      if (k.neden && k.neden[o.x.anahtar]) { k.neden[yeniAn] = k.neden[o.x.anahtar]; delete k.neden[o.x.anahtar]; }
+      if (k.hOf instanceof Map) { k.hOf.delete(o.x.anahtar); k.hOf.set(yeniAn, r.h); }
+      dtKkSunucu('kok_kayit', { anahtar: yeniAn, id: o.id });
+      yapilan.push(o.x.yol + ' → ' + yeniYol);
+      dtKokIz('folder put in order', o.x.yol + ' → ' + yeniYol);
+    }
+    if (yapilan.length) {
+      await dtKokKaydet(k);
+      k.son = 0;   // the next look sees them where they are now
+      if (dtIslerOn()) { try { dtIslerSet('kok-duzen:' + k.key, { title: 'Folders put in order', sub: '', state: 'done', line: dtKkSay(yapilan.length, 'folder') + ' in ' + dtKkKartAd(k) + ' got their Gaia name or place.', href: '', msg: '', onRetry: null }); } catch (e) {} }
+    }
   }
   // the matched records' syncs, two at a time
   function dtKokSiraYurut() {
