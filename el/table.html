@@ -7987,7 +7987,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   //  id, and every other computer that watches the root links the same folder to that record. Network shares: known case folders are
   //  not listed again (only the grouping folders are), read every 60 s (sooner while a new one settles).
   //  Off: window.__gxNoKokKlasor = true.
-  const DT_KOK_ARA = 20000, DT_KOK_ADAY_ARA = 5000, DT_KOK_SAKIN = 10000, DT_KOK_DERIN = 5, DT_KOK_DIZIN_MAX = 20000, DT_KOK_YAPIM_MS = 45 * 60000, DT_KOK_YENILE_MS = 10 * 60000, DT_KOK_DENEME = 3, DT_KOK_PARTI = 25;
+  const DT_KOK_ARA = 20000, DT_KOK_ADAY_ARA = 5000, DT_KOK_SAKIN = 10000, DT_KOK_DERIN = 5, DT_KOK_DIZIN_MAX = 100000, DT_KOK_PARALEL = 8, DT_KOK_ONIZLEME_SATIR = 300, DT_KOK_TOPLU = 25, DT_KOK_YAPIM_MS = 45 * 60000, DT_KOK_YENILE_MS = 10 * 60000, DT_KOK_DENEME = 3, DT_KOK_PARTI = 25;
   const _dtKkKok = new Map();                  // 'kok:<user>:<n>' → { key, h, ad, at, v, bilinen: [anahtar], haric, eylem, aday: Map, yapim: Map, son, izinYok, sira }
   const _dtKokAnahtarlar = new Map();          // relative path (lower case) → anahtar
   let _dtKokTarar = false;                     // false, or when the running look started
@@ -8006,7 +8006,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (_dtKokAnahtarlar.has(k)) return _dtKokAnahtarlar.get(k);
     let a = '';
     try { a = await dtKkOzet(new TextEncoder().encode('gaia-kok2\n' + k)); } catch (e) { a = ''; }
-    if (a) { if (_dtKokAnahtarlar.size > 40000) _dtKokAnahtarlar.clear(); _dtKokAnahtarlar.set(k, a); }
+    if (a) { if (_dtKokAnahtarlar.size > 250000) _dtKokAnahtarlar.clear(); _dtKokAnahtarlar.set(k, a); }
     return a;
   }
   function dtKokDurum(key) {
@@ -8028,43 +8028,67 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     dtKkSaatKur();
     const yapim = k.yapim instanceof Map ? Array.from(k.yapim.entries()).map(([an, y]) => ({ an, h: y.h, ad: y.ad, at: y.at })) : (Array.isArray(k.yapim) ? k.yapim : []);
     if (k.birakildi) return Promise.resolve(null);   // a root stopped here or in another tab is never written back
-    return dtKkYaz(k.key, { h: k.h, ad: k.ad || '', at: k.at, v: 2, u: _dtKkUid || '', bilinen: Array.isArray(k.bilinen) ? k.bilinen.slice(-40000) : null, haric: Array.isArray(k.haric) ? k.haric.slice(-40000) : [], eylem: k.eylem || null, yapim, neden: k.neden && typeof k.neden === 'object' ? k.neden : {} });
+    return dtKkYaz(k.key, { h: k.h, ad: k.ad || '', at: k.at, v: 2, u: _dtKkUid || '', bilinen: Array.isArray(k.bilinen) ? k.bilinen.slice(-40000) : null, haric: Array.isArray(k.haric) ? k.haric.slice(-40000) : [], eylem: k.eylem || null, yapim, neden: k.neden && typeof k.neden === 'object' ? k.neden : {}, eksikOgren: Boolean(k.eksikOgren) });
   }
   // the case folders under the root: [{ h, ad, yol, ust, anahtar, isaret }] — known ones (bilinen) are not listed again. A folder with
   // documents of its own is a case folder, unless 3 or more of its sub folders hold documents themselves (an insurer or year folder
   // with a stray file in it). out.tam = every folder was looked at; out.kokDosya = the root itself holds documents.
-  async function dtKokTara(k) {
+  // 30.11 (Saltuk, at a customer: year / insurer / case, hundreds of GB, "sonuç gelmedi bile"): a network share answers each folder
+  // listing slowly and the old reader listed one folder at a time, with nothing on screen. Folders are listed DT_KOK_PARALEL at a time,
+  // opts.ilerle({ dizin, dava, yol }) is told the progress (at most every 300 ms), opts.iptal() stops the read; a sub folder that cannot
+  // be listed (offline, locked) does not stop the read but makes it incomplete (no records are made from an incomplete look).
+  function dtKokSinir(n) {
+    let aktif = 0;
+    const sira = [];
+    const birak = () => { aktif -= 1; const f = sira.shift(); if (f) f(); };
+    return (is) => new Promise((res, rej) => {
+      const calis = () => { aktif += 1; Promise.resolve().then(is).then(v => { birak(); res(v); }, e => { birak(); rej(e); }); };
+      if (aktif < n) calis(); else sira.push(calis);
+    });
+  }
+  async function dtKokTara(k, opts) {
+    const o = opts || {};
     const out = [], bil = new Set(k.bilinen || []);
-    let dizin = 0;
-    const belgeVar = async (d) => { try { for await (const [ad, h] of d.entries()) { if (h.kind === 'file' && ad !== '.gaia' && !dtKkGecici(ad)) return true; } } catch (e) {} return false; };
+    let dizin = 0, durdu = false, sonBildir = 0;
+    const sinir = dtKokSinir(DT_KOK_PARALEL);
+    const bitti = () => { if (!durdu && o.iptal && o.iptal()) durdu = true; return durdu || dizin >= DT_KOK_DIZIN_MAX; };
+    const bildir = (yol) => { if (!o.ilerle) return; const now = Date.now(); if (now - sonBildir < 300) return; sonBildir = now; try { o.ilerle({ dizin, dava: out.length, yol }); } catch (e) {} };
+    const listele = (d) => sinir(async () => { const l = []; for await (const [ad, h] of d.entries()) l.push([ad, h]); return l; });
+    const belgeVar = async (d) => { try { return (await listele(d)).some(([ad, h]) => h.kind === 'file' && ad !== '.gaia' && !dtKkGecici(ad)); } catch (e) { return false; } };
     const gez = async (d, parca) => {
-      if (parca.length > DT_KOK_DERIN || dizin >= DT_KOK_DIZIN_MAX) return null;
+      if (parca.length > DT_KOK_DERIN || bitti()) return null;
+      let liste;
+      try { liste = await listele(d); } catch (e) { if (!parca.length) throw e; out.eksik = true; return null; }
       const altlar = [];
       let dosya = false, isaret = false;
-      for await (const [ad, h] of d.entries()) {
+      for (const [ad, h] of liste) {
         if (h.kind === 'directory') { if (!dtKkCop(ad)) altlar.push([ad, h]); continue; }
         if (ad === '.gaia') isaret = true;
         else if (!dtKkGecici(ad)) dosya = true;
       }
       dizin += 1;
+      bildir(parca.join(' › '));
       if (!parca.length && dosya) out.kokDosya = true;
       if (dosya && parca.length) {
         let dolu = 0;
-        if (altlar.length >= 3 && !isaret) { for (const [, h] of altlar.slice(0, 12)) { if (await belgeVar(h)) dolu++; if (dolu >= 3) break; } }
+        if (altlar.length >= 3 && !isaret) dolu = (await Promise.all(altlar.slice(0, 12).map(([, h]) => belgeVar(h)))).filter(Boolean).length;
         if (dolu < 3) return { dava: true, isaret };   // a case folder: what is under it belongs to it
       }
-      for (const [ad, h] of altlar) {
-        if (dizin >= DT_KOK_DIZIN_MAX) break;
+      await Promise.all(altlar.map(async ([ad, h]) => {
+        if (bitti()) return;
         const p = parca.concat(ad), yol = p.join('/');
         const anahtar = await dtKokAnahtar(yol);
-        if (anahtar && bil.has(anahtar)) { out.push({ h, ad, yol, ust: parca.join('/'), anahtar, bilinen: true }); continue; }
+        if (anahtar && bil.has(anahtar)) { out.push({ h, ad, yol, ust: parca.join('/'), anahtar, bilinen: true }); return; }
         const r = await gez(h, p);
         if (r && r.dava) out.push({ h, ad, yol, ust: parca.join('/'), anahtar, isaret: r.isaret });
-      }
+      }));
       return null;
     };
     await gez(k.h, []);
-    out.tam = dizin < DT_KOK_DIZIN_MAX;
+    out.sort((a, b) => (a.yol < b.yol ? -1 : a.yol > b.yol ? 1 : 0));   // the same order every look (listings come back in any order)
+    out.iptal = Boolean(o.iptal && o.iptal());
+    out.dizin = dizin;
+    out.tam = !durdu && !out.eksik && dizin < DT_KOK_DIZIN_MAX;
     return out;
   }
   async function dtKokIsaretOku(h) {
@@ -8082,8 +8106,14 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     return { l, imza };
   }
   // the record a folder is already linked to on this computer (added earlier with "Add folders as records", linked by hand)
-  async function dtKokBagliKayit(x) {
-    for (const [id, b] of Array.from(_dtKk.entries())) {
+  function dtKokBagIndeks() {
+    const m = new Map();
+    _dtKk.forEach((b, id) => { if (!b || !b.h) return; const k = dtKkKucuk(b.ad || b.h.name); const a = m.get(k); if (a) a.push([id, b]); else m.set(k, [[id, b]]); });
+    return m;
+  }
+  async function dtKokBagliKayit(x, idx) {
+    const aday = idx ? (idx.get(dtKkKucuk(x.ad)) || []) : Array.from(_dtKk.entries());
+    for (const [id, b] of aday) {
       if (!b || !b.h || dtKkKucuk(b.ad || b.h.name) !== dtKkKucuk(x.ad)) continue;
       let ayni = false;
       try { ayni = await b.h.isSameEntry(x.h); } catch (e) { ayni = false; }
@@ -8124,10 +8154,10 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   }
   // the records a case folder was linked to before: its '.gaia' file (any computer), this computer's link → the first one still in
   // Gaia; the deleted ones are forgotten (the link here, the '.gaia' file) → { id, silindi }
-  async function dtKokOnceki(x, isaretId) {
+  async function dtKokOnceki(x, isaretId, idx) {
     const ids = [];
     if (idMiKk(isaretId)) ids.push(String(isaretId));
-    const bagli = await dtKokBagliKayit(x);
+    const bagli = await dtKokBagliKayit(x, idx);
     if (bagli && ids.indexOf(bagli) < 0) ids.push(bagli);
     let silindi = false;
     for (const id of ids) {
@@ -8218,12 +8248,15 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     let l;
     const t0 = Date.now();
     if (k.ilk) dtKokIlkKart(k, 'Reading ' + dtKkKartAd(k) + '...');   // 27.11 (Saltuk: "yeniden bak diyene kadar hiçbir şey yapılmadı"): the person sees it work
-    try { l = await dtKokTara(k); } catch (e) { dtKokIz('read failed', (e && e.name) + ': ' + (e && e.message)); if (k.ilk) dtKokIlkKart(k, 'Could not read ' + dtKkKartAd(k) + ' (' + ((e && e.name) || 'error') + '). Gaia tries again in a moment.'); return; }   // offline share: tried again at the next look
+    k.canliAt = Date.now();
+    const ilerle = (p) => { k.canliAt = Date.now(); if (k.ilk) dtKokIlkKart(k, 'Reading ' + dtKkKartAd(k) + '... ' + p.dizin + ' folders read, ' + p.dava + ' case folders found'); };
+    try { l = await dtKokTara(k, { ilerle, iptal: () => _dtKkKok.get(key) !== k }); k.sureMs = Date.now() - t0; } catch (e) { dtKokIz('read failed', (e && e.name) + ': ' + (e && e.message)); if (k.ilk) dtKokIlkKart(k, 'Could not read ' + dtKkKartAd(k) + ' (' + ((e && e.name) || 'error') + '). Gaia tries again in a moment.'); return; }   // offline share: tried again at the next look
     if (!guncel()) return;
     k.sonL = l.map(x => ({ ad: x.ad, ust: x.ust, anahtar: x.anahtar }));   // the status window lists these
     k.hOf = new Map(l.filter(x => x.anahtar).map(x => [x.anahtar, x.h]));   // a late record's token finds its folder here
     if (k.ilk) dtKokIlkKart(k, l.length + ' case folders found, linking them to their records...');
     dtKokGozle(k);
+    if ((k.v !== 2 || !Array.isArray(k.bilinen) || k.eksikOgren) && !l.tam) { dtKokIz('the look of ' + k.ad + ' was not complete: nothing learned yet'); return; }   // 30.11: learning from a cut look would make the unread folders "new" later
     if (k.v !== 2) {   // a root watched before the path keys (27.11): what is there now is known; the person re-syncs to choose again
       k.v = 2; k.bilinen = l.map(x => x.anahtar).filter(Boolean); k.haric = []; k.bilinen.forEach(an => dtKokNeden(k, an, 'ilk')); await dtKokKaydet(k);
       dtKokIz('keys renewed for ' + k.ad); return;
@@ -8232,6 +8265,14 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     await dtKokEsle(k, l);   // KOK-ESLE: each case folder (old ones too) ↔ its record in this table
     if (!guncel()) return;
     dtKokBorcluSira(k);
+    // 30.11: Start came from a cut read (a very large share, a folder offline): the first complete look learns the folders the person
+    // could not see in the preview (no records from them); the ones they could see follow their choice
+    if (k.eksikOgren) {
+      const es0 = dtKokEslesme(l), es0Set = new Set(Array.from(es0.values()).map(x => x.anahtar)), bil0 = new Set(k.bilinen || []);
+      l.forEach(x => { if (x.anahtar && !bil0.has(x.anahtar) && !es0Set.has(x.anahtar) && !(k.hemen && k.hemen.has(x.anahtar))) { bil0.add(x.anahtar); dtKokNeden(k, x.anahtar, 'ilk'); } });
+      k.bilinen = Array.from(bil0); k.eksikOgren = false; await dtKokKaydet(k);
+      dtKokIz('first complete look of ' + k.ad + ': the folders not seen at Start are learned, no records from them');
+    }
     if (!Array.isArray(k.bilinen)) {   // the first look: the case folders already there are known; only later ones become records
       k.bilinen = l.map(x => x.anahtar).filter(Boolean);
       k.bilinen.forEach(an => dtKokNeden(k, an, 'ilk'));
@@ -8239,7 +8280,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       return;
     }
     const bil = new Set(k.bilinen), now = Date.now(), gorulen = new Set();
-    let degisti = false;
+    let degisti = false, bagIdx = null;
     // the '.gaia' files and their records' state, 6 at a time (a network share and Gaia answer slowly one by one)
     const oku = l.filter(x => x.anahtar && !x.bilinen && !bil.has(x.anahtar) && !k.yapim.has(x.anahtar) && x.isaret);
     for (let i = 0; i < oku.length; i += 6) {
@@ -8258,7 +8299,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       const isaretId = o && idMiKk(o.kayit) ? String(o.kayit) : '';
       if (!isaretId && o && o.durum === 'belirsiz' && !(k.zorla && k.zorla.has(x.anahtar))) { bil.add(x.anahtar); degisti = true; dtKokNeden(k, x.anahtar, 'yapim'); continue; }
       if (!isaretId && o && o.durum === 'yapiliyor' && now - (Number(o.at) || 0) < DT_KOK_YAPIM_MS && (o.sekme !== dtKokSekme() || !k.aday.has(x.anahtar))) { dtKokIz('being made elsewhere', x.yol); continue; }
-      const once = await dtKokOnceki(x, isaretId);
+      const once = await dtKokOnceki(x, isaretId, bagIdx || (bagIdx = dtKokBagIndeks()));
       if (!guncel()) return;
       if (once.id) {
         bil.add(x.anahtar); degisti = true; k.aday.delete(x.anahtar);
@@ -8406,13 +8447,15 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     try { dtKokCip(); } catch (e) {}
     if (!dtKokOn() || !_dtKkKok.size) return;
     try { dtKokSiraYurut(); } catch (e) {}
-    if (_dtKokTarar && Date.now() - _dtKokTarar > 120000) { dtKokIz('a look took over 2 min (network folder?): looking again'); _dtKokTarar = false; }
+    // a look that has not moved for 2 min is given up (a large root may read for longer while it moves: KOK 30.11)
+    if (_dtKokTarar) { let canli = _dtKokTarar; _dtKkKok.forEach(k0 => { if (k0.canliAt > canli) canli = k0.canliAt; }); if (Date.now() - canli > 120000) { dtKokIz('a look did not move for 2 min (network folder?): looking again'); _dtKokTarar = false; } }
     if (_dtKokTarar || document.hidden) return;
     const now = Date.now();
     let sec = '', secAt = Infinity;
     _dtKkKok.forEach((k, key) => {
       const kd = dtKokDurum(key);
-      const ara = kd.izinYok ? 60000 : (kd.aday.size ? DT_KOK_ADAY_ARA : DT_KOK_ARA);
+      // a root whose look takes long (a large office share) is looked at less often: 5 × its look time, at most every 5 min
+      const ara = kd.izinYok ? 60000 : (kd.aday.size ? DT_KOK_ADAY_ARA : Math.max(DT_KOK_ARA, Math.min(5 * 60000, 5 * (Number(kd.sureMs) || 0))));
       const due = (kd.son || 0) + ara;
       if (due <= now && due < secAt) { sec = key; secAt = due; }
     });
@@ -8480,12 +8523,38 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   }
   // → Map(id → { h, ad, anahtar }) for the folders that match exactly one record (and that record only that folder); .belirsiz =
   // the keys of folders that match several records or share their record with another folder (shown, left alone)
+  // 30.11: the rows' file numbers and plates by their letters and digits run together ("34 ABC 1234" → "34ABC1234"): a folder name is
+  // checked only against the rows whose number / plate its own runs spell (thousands of folders × thousands of rows were tested one by one)
+  let _dtKokIndeks = null;
+  function dtKokParca(v) { return String(v == null ? '' : v).toLocaleUpperCase('tr-TR').match(/[0-9]+|[A-ZÇĞİÖŞÜ]+/g) || []; }
+  function dtKokIndeks() {
+    const rows = Array.isArray(state.rawRows) ? state.rawRows : [];
+    if (_dtKokIndeks && _dtKokIndeks.rows === rows && _dtKokIndeks.n === rows.length) return _dtKokIndeks;
+    const no = new Map(), pl = new Map();
+    const ekle = (m, key, s) => { if (!key) return; const a = m.get(key); if (a) a.push(s); else m.set(key, [s]); };
+    rows.forEach(r => {
+      if (!r || r.__gxPend || !rowIdOf(r)) return;
+      const iz = dtKokSatirIzi(r);
+      if (!iz.no && !iz.plaka) return;
+      const s = { id: rowIdOf(r), iz };
+      let vNo = '', vPl = '';
+      try { for (const kk in r) { const n = dtNormKey(kk); if (n === 'hasardosyano') vNo = r[kk]; else if (n === 'plaka') vPl = r[kk]; } } catch (e) {}
+      if (iz.no) ekle(no, dtKokParca(vNo).join(''), s);
+      if (iz.plaka) ekle(pl, dtKokParca(vPl).join(''), s);
+    });
+    return (_dtKokIndeks = { rows, n: rows.length, no, pl });
+  }
   function dtKokEslesme(l) {
-    const satirlar = (Array.isArray(state.rawRows) ? state.rawRows : []).filter(r => r && !r.__gxPend && rowIdOf(r)).map(r => ({ id: rowIdOf(r), iz: dtKokSatirIzi(r) })).filter(x => x.iz.no || x.iz.plaka);
+    const ix = dtKokIndeks();
     const kac = new Map(), adaylar = [], belirsiz = new Set();
     l.forEach(x => {
       const n = String(x.ad || '').toLocaleUpperCase('tr-TR');
-      const hNo = satirlar.filter(s => s.iz.no && s.iz.no.test(n)), hPl = satirlar.filter(s => s.iz.plaka && s.iz.plaka.test(n));
+      const runs = dtKokParca(n), cNo = new Set(), cPl = new Set();
+      for (let i = 0; i < runs.length; i++) {
+        let key = '';
+        for (let j = i; j < runs.length && j < i + 8; j++) { key += runs[j]; (ix.no.get(key) || []).forEach(s => cNo.add(s)); (ix.pl.get(key) || []).forEach(s => cPl.add(s)); }
+      }
+      const hNo = Array.from(cNo).filter(s => s.iz.no.test(n)), hPl = Array.from(cPl).filter(s => s.iz.plaka.test(n));
       const hit = hNo.length ? hNo : hPl;
       // several records, or the file number of one and the plate of another: unclear (left alone)
       if (hit.length > 1 || (hNo.length === 1 && hPl.length && !hPl.some(s => s.id === hNo[0].id))) { belirsiz.add(x.anahtar); return; }
@@ -8785,25 +8854,64 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     }
     if (!h || h.kind !== 'directory') { dtKokIz('not a folder'); return; }
     dtKokIz('chosen', h.name);
-    showWakeToast('Reading ' + dtKkKartAd({ ad: h.name }) + '...', 'info');
+    // 30.11: the reading shows what it does and can be stopped (a large office share reads for minutes)
+    let iptal = false;
+    const ok = dtKokOkumaKart(h.name, () => { iptal = true; });
     let l = [];
-    try { l = await dtKokTara({ h, bilinen: [] }); } catch (e) { dtKokIz('read failed', (e && e.name) + ': ' + (e && e.message)); showWakeToast('Could not read ' + dtKkKartAd({ ad: h.name }) + ' (' + ((e && e.name) || 'error') + ').', 'error'); return; }
+    try {
+      l = await dtKokTara({ h, bilinen: [] }, { ilerle: (p) => ok.yaz(p.dizin + ' folders read, ' + p.dava + ' case folders found' + (p.yol ? ' · ' + p.yol : '')), iptal: () => iptal });
+    } catch (e) { ok.kapat(); dtKokIz('read failed', (e && e.name) + ': ' + (e && e.message)); showWakeToast('Could not read ' + dtKkKartAd({ ad: h.name }) + ' (' + ((e && e.name) || 'error') + ').', 'error'); return; }
+    if (iptal) { ok.kapat(); dtKokIz('reading stopped', l.dizin + ' folders'); showWakeToast('Reading stopped. Nothing changed.', 'success'); return; }
+    dtKokIz('case folders found', l.length + ' in ' + l.dizin + ' folders, ' + (Date.now() - t0) + ' ms' + (l.eksik ? ', some folders could not be read' : ''));
     // the record each folder was made into before ('.gaia' file) or is linked to on this computer, if Gaia still has it
+    const idx = dtKokBagIndeks();
+    let bak = 0;
     const isler = l.map(x => async () => {
       const o = x.isaret ? await dtKokIsaretOku(x.h) : null;
-      const once = await dtKokOnceki(x, o && o.kayit);
+      const once = await dtKokOnceki(x, o && o.kayit, idx);
       if (once.id) x.kayit = once.id; else if (once.silindi) x.silindi = true;
+      bak += 1;
     });
-    for (let i = 0; i < isler.length; i += 6) await Promise.all(isler.slice(i, i + 6).map(f => f().catch(() => {})));
-    dtKokIz('case folders found', l.length + ' in ' + (Date.now() - t0) + ' ms');
+    for (let i = 0; i < isler.length && !iptal; i += 8) { await Promise.all(isler.slice(i, i + 8).map(f => f().catch(() => {}))); ok.yaz('Checking which folders have records: ' + bak + ' of ' + l.length); }
+    ok.kapat();
+    if (iptal) { showWakeToast('Reading stopped. Nothing changed.', 'success'); return; }
+    dtKokIz('records checked', (Date.now() - t0) + ' ms');
     try { dtKokOnizleme(h, l); dtKokIz('preview shown'); } catch (e) { dtKokIz('preview failed', (e && e.name) + ': ' + (e && e.message)); showWakeToast('Gaia could not show what it found (' + ((e && e.name) || 'error') + ').', 'error'); }
   }
-  // what Gaia found, before anything happens
+  // the reading's small window: what is read now, and Cancel
+  function dtKokOkumaKart(ad, onIptal) {
+    let o = document.getElementById('dt-kok-oku');
+    if (o) o.remove();
+    o = document.createElement('div');
+    o.id = 'dt-kok-oku';
+    o.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.25);display:flex;align-items:center;justify-content:center;font:13px/1.45 system-ui,sans-serif;color:#0f172a';
+    o.innerHTML = '<div role="dialog" aria-modal="true" style="background:#fff;border-radius:12px;box-shadow:0 20px 50px rgba(15,23,42,.25);width:min(480px,94vw);padding:16px 18px">'
+      + '<div class="t" style="font-size:16px;font-weight:600"></div><div class="a" role="status" aria-live="polite" style="color:#475569;margin-top:6px;overflow-wrap:anywhere"></div>'
+      + '<div class="n" style="color:#64748b;margin-top:6px;font-size:12px"></div>'
+      + '<div style="display:flex;justify-content:flex-end;margin-top:12px"><button class="i" type="button" style="padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer"></button></div></div>';
+    o.querySelector('.t').textContent = 'Reading ' + dtKkKartAd({ ad }) + '...';
+    o.querySelector('.a').textContent = 'Starting';
+    o.querySelector('.n').textContent = 'Only folder and file names are read; no file leaves the computer. A large network folder takes a few minutes.';
+    o.querySelector('.i').textContent = 'Cancel';
+    o.querySelector('.i').addEventListener('click', () => { try { onIptal(); } catch (e) {} o.querySelector('.a').textContent = 'Stopping...'; });
+    document.body.appendChild(o);
+    return {
+      yaz: (t) => { const a = o.querySelector('.a'); if (a && a.dataset.en !== t) { a.dataset.en = t; a.textContent = t; } },
+      kapat: () => o.remove(),
+    };
+  }
+  // what Gaia found, before anything happens. 30.11 (a customer's share with thousands of case folders): the counts cover every folder,
+  // the list shows the first DT_KOK_ONIZLEME_SATIR; three scopes: every folder there now, only the ones that join a record in this
+  // table, only folders added from now on. More than DT_KOK_TOPLU new records from the folders there now need their own tick.
   function dtKokOnizleme(h, l) {
     const es = dtKokEslesme(l.filter(x => !x.kayit)), kayitOf = new Map();
     es.forEach((x, id) => kayitOf.set(x.anahtar, id));
     const belirsiz = es.belirsiz || new Set();
     const etiket = (id) => { const raw = (state.rawRows || []).find(r => rowIdOf(r) === id); let pl = ''; try { for (const kk in (raw || {})) if (dtNormKey(kk) === 'plaka') pl = String(raw[kk] == null ? '' : raw[kk]).trim(); } catch (e) {} return [raw ? dtIslerEtiket(raw) : '', pl].filter(Boolean).join(' · ') || id; };
+    const eslesir = (x) => kayitOf.has(x.anahtar) || Boolean(x.kayit);
+    const yeniMi = (x) => !eslesir(x) && !belirsiz.has(x.anahtar);
+    const yeniN = l.filter(yeniMi).length, eslesN = l.filter(eslesir).length;
+    const isaretsiz = new Set();   // folders the person unticked (rendered or not)
     let o = document.getElementById('dt-kok-on');
     if (o) o.remove();
     o = document.createElement('div');
@@ -8812,32 +8920,41 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const k = document.createElement('div');
     k.setAttribute('role', 'dialog'); k.setAttribute('aria-modal', 'true');
     k.style.cssText = 'background:#fff;border-radius:12px;box-shadow:0 20px 50px rgba(15,23,42,.25);width:min(620px,94vw);max-height:84vh;display:flex;flex-direction:column';
-    const yeniN = l.filter(x => !kayitOf.has(x.anahtar) && !x.kayit && !belirsiz.has(x.anahtar)).length, onceN = l.filter(x => !kayitOf.has(x.anahtar) && x.kayit).length;
+    const radyo = (v) => '<label style="cursor:pointer"><input type="radio" name="dt-kok-kapsam" value="' + v + '"> <span class="k-' + v + '"></span></label>';
     k.innerHTML = '<div style="padding:16px 18px 8px"><div class="t" style="font-size:16px;font-weight:600"></div><div class="a" style="color:#475569;margin-top:4px"></div><div class="u" style="color:#b45309;margin-top:6px;font-size:12px"></div></div>'
-      + '<div class="k" style="padding:0 18px 10px;display:flex;flex-direction:column;gap:4px"><label style="cursor:pointer"><input type="radio" name="dt-kok-kapsam" value="hepsi" checked> <span class="k1"></span></label><label style="cursor:pointer"><input type="radio" name="dt-kok-kapsam" value="sonra"> <span class="k2"></span></label></div>'
+      + '<div class="k" style="padding:0 18px 10px;display:flex;flex-direction:column;gap:4px">' + radyo('bagla') + radyo('hepsi') + radyo('sonra')
+      + '<label class="ok" hidden style="cursor:pointer;color:#b91c1c;margin-top:4px"><input type="checkbox" class="okc"> <span class="okt"></span></label></div>'
       + '<div class="l" style="overflow:auto;padding:0 18px;border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0"></div>'
       + '<div class="e" style="padding:10px 18px 0;display:flex;gap:10px;align-items:center"><span class="el" style="color:#475569"></span><select class="es" style="flex:1;max-width:280px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;background:#fff"></select></div>'
       + '<div style="padding:12px 18px;display:flex;gap:8px;justify-content:flex-end"><button class="i" type="button" style="padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer"></button><button class="b" type="button" style="padding:8px 14px;border:0;border-radius:8px;background:#4f46e5;color:#fff;font-weight:600;cursor:pointer"></button></div>';
     k.querySelector('.t').textContent = 'Sync ' + dtKkKartAd({ ad: h.name }) + ' with this table';
-    k.querySelector('.a').textContent = l.length + ' case folders found: ' + (es.size + onceN) + ' join their records, ' + yeniN + ' become new records. Untick what Gaia should leave alone. Folders that only hold folders (an insurer, a year) are not records.';
+    k.querySelector('.a').textContent = l.length + ' case folders found: ' + eslesN + ' join their records, ' + yeniN + ' have no record in this table' + (belirsiz.size ? ', ' + belirsiz.size + ' unclear' : '') + '. Folders that only hold folders (a year, an insurer) are not records.';
     // what the person should know before Start
     const uyar = [];
-    if (!l.tam) uyar.push('The folder is very large: Gaia looked at the first ' + DT_KOK_DIZIN_MAX + ' folders only.');
+    if (!l.tam) uyar.push(l.eksik ? 'Some folders could not be read (offline or locked): Gaia makes no new records until a complete look.' : 'The folder is very large: Gaia looked at the first ' + DT_KOK_DIZIN_MAX + ' folders only.');
     if (l.kokDosya) uyar.push('This folder holds documents itself: if it is one case, choose the office folder above it instead.');
     if (yeniN) uyar.push('Only records loaded in this table are matched: clear the table\'s search and filters first, or a case already in Gaia becomes a second record.');
+    if (l.length > DT_KOK_ONIZLEME_SATIR) uyar.push('The list shows the first ' + DT_KOK_ONIZLEME_SATIR + ' folders; the counts above cover all ' + l.length + '.');
     const u = k.querySelector('.u');
-    uyar.forEach(s => { const d = document.createElement('div'); d.textContent = s; u.appendChild(d); });   // one sentence each (translated one by one)
+    uyar.forEach(t => { const d = document.createElement('div'); d.textContent = t; u.appendChild(d); });   // one sentence each (translated one by one)
     const liste = k.querySelector('.l');
     if (!l.length) liste.innerHTML = '<p style="padding:14px 0;color:#64748b">No case folders found (a case folder holds documents itself).</p>';
-    l.forEach(x => {
+    // the ones that join a record first, then the unclear ones, then the rest (the counts cover all; the list shows the first rows)
+    const sira = (x) => (eslesir(x) ? 0 : belirsiz.has(x.anahtar) ? 1 : 2);
+    const gorunen = l.slice().sort((a, b) => sira(a) - sira(b)).slice(0, DT_KOK_ONIZLEME_SATIR);
+    gorunen.forEach(x => {
       const row = document.createElement('label');
       row.style.cssText = 'display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #f1f5f9;cursor:pointer';
       row.innerHTML = '<input type="checkbox"' + (belirsiz.has(x.anahtar) ? ' disabled' : ' checked') + ' style="margin-top:3px"><span style="flex:1;min-width:0"><span class="n" style="display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><span class="w" style="display:block;font-size:12px"></span></span>';
-      row.querySelector('input').dataset.anahtar = x.anahtar;
+      const cb = row.querySelector('input');
+      cb.dataset.anahtar = x.anahtar;
+      cb.dataset.yeni = yeniMi(x) ? '1' : '';
+      cb.addEventListener('change', () => { if (cb.checked) isaretsiz.delete(x.anahtar); else isaretsiz.add(x.anahtar); guncelle(); });
       row.querySelector('.n').textContent = (x.ust && x.ust !== h.name ? x.ust + ' / ' : '') + x.ad;
       const id = kayitOf.get(x.anahtar), w = row.querySelector('.w');
       w.textContent = id ? 'Joins record ' + etiket(id) : x.kayit ? 'Joins the record made from it before' : belirsiz.has(x.anahtar) ? 'Unclear: its name fits several records, left alone (rename the folder to link it)' : x.silindi ? 'New record (the record made from it before was deleted)' : 'New record';
       w.style.color = id || x.kayit ? '#15803d' : belirsiz.has(x.anahtar) ? '#64748b' : '#b45309';
+      if (yeniMi(x)) { w.dataset.yeniMetin = w.textContent; w.classList.add('dt-kok-yeni'); }   // its words follow the chosen scope
       liste.appendChild(row);
     });
     // KOK-SECIM (27.11 Saltuk: "otomatik yeni oluşturma aksiyonunu da seçmem gerekirdi"): the action each new record runs
@@ -8850,20 +8967,43 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     k.querySelector('.el').textContent = 'Action for each new record';
     const secenek = acts.length ? [{ id: '', name: '' }].concat(acts) : [{ id: '__son', name: 'The action chosen last on the folder card' }];
     secenek.forEach(a => { const op = document.createElement('option'); op.value = a.id; op.textContent = a.name || 'Save only'; if (a.name && a.name === son) op.selected = true; esec.appendChild(op); });
-
-    // 27.11 Saltuk: "şimdiye kadarkileri değil bundan sonra eklenenleri sync et" seçeneği
-    k.querySelector('.k1').textContent = 'The folders there now too (the list below)';
-    k.querySelector('.k2').textContent = 'Only folders added from now on (the ones there now are left alone)';
-    const kapsam = () => { const x = k.querySelector('input[name="dt-kok-kapsam"]:checked'); return x ? x.value : 'hepsi'; };
-    k.querySelectorAll('input[name="dt-kok-kapsam"]').forEach(x => x.addEventListener('change', () => { const s = kapsam() === 'sonra'; liste.style.opacity = s ? '.4' : ''; liste.querySelectorAll('input').forEach(i => { i.disabled = s; }); }));
+    k.querySelector('.k-bagla').textContent = 'Link the folders whose record is in this table; only folders added from now on become new records';
+    k.querySelector('.k-hepsi').textContent = 'Also make new records from the folders there now that have no record (' + yeniN + ')';
+    k.querySelector('.k-sonra').textContent = 'Only folders added from now on (the ones there now are left alone)';
+    const kapsamEl = (v) => k.querySelector('input[name="dt-kok-kapsam"][value="' + v + '"]');
+    (yeniN > DT_KOK_TOPLU ? kapsamEl('bagla') : kapsamEl('hepsi')).checked = true;   // many new records are never the default
+    const kapsam = () => { const x = k.querySelector('input[name="dt-kok-kapsam"]:checked'); return x ? x.value : 'bagla'; };
+    // the folders Start takes: every one not unticked (hepsi), only those that join a record (bagla), none (sonra)
+    const secim = () => {
+      const v = kapsam();
+      if (v === 'sonra') return new Set();
+      return new Set(l.filter(x => !belirsiz.has(x.anahtar) && !isaretsiz.has(x.anahtar) && (v === 'hepsi' || eslesir(x))).map(x => x.anahtar));
+    };
+    const okEl = k.querySelector('.ok'), okc = k.querySelector('.okc'), basla = k.querySelector('.b');
+    const guncelle = () => {
+      const v = kapsam(), yeniSecili = v === 'hepsi' ? l.filter(x => yeniMi(x) && !isaretsiz.has(x.anahtar)).length : 0;
+      liste.style.opacity = v === 'sonra' ? '.4' : '';
+      liste.querySelectorAll('input[type="checkbox"]').forEach(i => { i.disabled = v === 'sonra' || belirsiz.has(i.dataset.anahtar) || (v === 'bagla' && i.dataset.yeni === '1'); });
+      liste.querySelectorAll('.dt-kok-yeni').forEach(w => { const t = v === 'hepsi' ? w.dataset.yeniMetin : 'No record in this table: left alone'; if (w.dataset.en !== t) { w.dataset.en = t; w.textContent = t; w.style.color = v === 'hepsi' ? '#b45309' : '#64748b'; } });
+      const onayGerek = yeniSecili > DT_KOK_TOPLU;
+      okEl.hidden = !onayGerek;
+      k.querySelector('.okt').textContent = 'Yes, make ' + yeniSecili + ' new records from the folders there now (each uploads all its files)';
+      if (!onayGerek) okc.checked = false;
+      basla.disabled = onayGerek && !okc.checked;
+      basla.style.opacity = basla.disabled ? '.5' : '';
+    };
+    k.querySelectorAll('input[name="dt-kok-kapsam"]').forEach(x => x.addEventListener('change', guncelle));
+    okc.addEventListener('change', guncelle);
+    guncelle();
     k.querySelector('.i').textContent = 'Cancel';
-    k.querySelector('.b').textContent = 'Start';
+    basla.textContent = 'Start';
     k.querySelector('.i').addEventListener('click', () => o.remove());
-    k.querySelector('.b').addEventListener('click', async () => {
-      const sec = kapsam() === 'sonra' ? new Set() : new Set(Array.from(liste.querySelectorAll('input:checked')).map(i => i.dataset.anahtar));
+    basla.addEventListener('click', async () => {
+      if (basla.disabled) return;
+      const sec = secim(), v = kapsam();
       const eylem = esec.value === '__son' ? null : (acts.find(a => a.id === esec.value) || { id: '', name: '' });
       o.remove();
-      await dtKokBaslat(h, l, sec, kayitOf, eylem);
+      await dtKokBaslat(h, l, sec, kayitOf, eylem, v);
     });
     o.appendChild(k);
     o.addEventListener('mousedown', (e) => { if (e.target === o) o.remove(); });
@@ -8904,7 +9044,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     setTimeout(() => dtKokSoyle(''), 300);   // the other tabs drop it too (after the delete reached IndexedDB)
     dtKokIz('stopped watching');
   }
-  async function dtKokBaslat(h, l, sec, kayitOf, eylem) {
+  async function dtKokBaslat(h, l, sec, kayitOf, eylem, kapsam) {
     dtKkKullanici();
     // folders the root being replaced handed to an upload tab: the new root waits for their records (no second record)
     const devir = [];
@@ -8920,8 +9060,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (kayitOf.has(x.anahtar)) bilinen.push(x.anahtar);                                     // joins its record (by name)
     });                                                                                         // the rest: new records (KOK-KLASOR)
     const neden = {};
-    haric.forEach(an => { neden[an] = sec.size ? 'secilmedi' : 'sonra'; });
-    const k = { key: 'kok:' + (_dtKkUid || '') + ':' + at.toString(36), h, ad: h.name, at, v: 2, bilinen, haric, neden, eylem: eylem || null, son: 0, ilk: true, ilkKart: true,
+    haric.forEach(an => { neden[an] = (kapsam ? kapsam === 'hepsi' : sec.size) ? 'secilmedi' : 'sonra'; });
+    const k = { key: 'kok:' + (_dtKkUid || '') + ':' + at.toString(36), h, ad: h.name, at, v: 2, bilinen, haric, neden, eylem: eylem || null, son: 0, ilk: true, ilkKart: true, eksikOgren: !l.tam,
       hemen: new Set(l.filter(x => sec.has(x.anahtar) && !kayitOf.has(x.anahtar) && !x.kayit).map(x => x.anahtar)), yapim: devir };
     await dtKokKaydet(k);
     dtKokSoyle(k.key);   // the other tabs of this person watch this root now, not an older one
