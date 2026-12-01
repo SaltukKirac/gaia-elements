@@ -7111,7 +7111,10 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     for (const x of tasi) {
       const t = 'gaia-gecici-' + c.tag + '-' + (k++) + '.tmp';
       const m = { from: x.y.yol, tmp: x.y.parca.concat(t).join('/'), to: '' };
-      try { await x.y.h.move(t); } catch (e) { olmadi += 1; neden = neden || String((e && e.name) || 'error'); if (!ilk) ilk = { ad: x.y.yol, e }; continue; }
+      // 01.12 test (Ömer @0c4229a: background renames on the network share refused, NotAllowedError): Chrome lets move(name) rename in
+      // place outside the home folder only right after a click; move(folder, name) needs just that folder's write permission. So the
+      // file goes to its temporary name through its own folder, never by name alone.
+      try { const d0 = await dtKkDizin(c.root, x.y.parca); await x.y.h.move(d0, t); } catch (e) { olmadi += 1; neden = neden || String((e && e.name) || 'error'); if (!ilk) ilk = { ad: x.y.yol, e }; continue; }
       c.dolu.delete(x.y.yol.toLowerCase());
       geri.tasindi.push(m); yolda.push([x, m]);
     }
