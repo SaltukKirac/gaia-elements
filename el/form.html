@@ -10378,7 +10378,11 @@
           const fieldKey = getFieldKeyFromJsonKey(jsonKey, keyMap);
           if (!fieldKey) {
             unmatched.push(jsonKey);
-            console.warn(`Eşleşmeyen JSON key: ${jsonKey}`);
+            // 01.12 test (Ömer: "konsol gürültüsü"): a key with no form field (uniqueid, stage, ...) is said once per page, not on every render
+            try {
+              const once = window.__bdfEslesmeyen || (window.__bdfEslesmeyen = new Set());
+              if (!once.has(jsonKey)) { once.add(jsonKey); console.info(`[BDF] Eşleşmeyen JSON key (bir kez yazılır): ${jsonKey}`); }
+            } catch (_) { }
             return;
           }
           const field = state.config.fields.find((f) => f.key === fieldKey);
