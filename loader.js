@@ -340,7 +340,9 @@
   // gerekmez). Yalniz kanalin manifestinde varsa kurulur; yoksa sessizce hicbir sey yapmaz (manifestten silmek = kapatmak).
   // GUIDE-UX (24.11.2026, SEO-UX): rehber / uygulama sayfalari (/guides/<slug>, /apps/<slug>) icin calisma aninda duzeltmeler.
   var AUTO = [{ name: 'lang-tr', path: /^\/(version-test\/)?app(\/|$)/ },
-              { name: 'guide-ux', path: /^\/(version-test\/)?(guides|apps)\/[^\/?#.]+\/?$/ }];
+              { name: 'guide-ux', path: /^\/(version-test\/)?(guides|apps)\/[^\/?#.]+\/?$/ },
+              // HOME-SEO (01.12.2026): ana sayfa başlık / açıklama yedeği (yalnız boş ya da eski metinse yazar)
+              { name: 'home-seo', path: /^\/(version-test\/?)?$/ }];
   var autoDone = {};
   function autoMount() {
     var want = [], i;
