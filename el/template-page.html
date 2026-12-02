@@ -2957,8 +2957,9 @@ html #gxRail.gxr3 .gx3-burger{display:none}
   // 02.12 SEO-UX USE-BUSY: the app needs 5-11 s to open (Clarity: the Google visitors of 26 + 28.11 waited 11 and 7 s) and the
   // button said nothing meanwhile. One press = one navigation. The label comes back when the page stays (15 s) or Back restores it.
   // 03.12 SEO-UX APP-WARM: the setup chat is one 0.85 MB file that /app asks for late (after Bubble's own bundles). It is fetched here
-  // while the visitor reads (3.5 s on the page, or the moment he reaches for the button), with the loader's own request settings, so
-  // /app finds it in the browser cache. Not on data saver / 2g, not for crawlers, once per page.
+  // while the visitor reads (1.5 s after the page stands, or the moment he reaches for the button), with the loader's own request
+  // settings, so /app finds it in the browser cache. <link rel=prefetch> goes on when the visitor leaves for /app before it is complete
+  // (a plain fetch would be cut); browsers without it use fetch. Not on data saver / 2g, not for crawlers, once per page.
   var gxWarmed=false;
   function gxWarmApp(btn){
     function go(){
@@ -2968,12 +2969,14 @@ html #gxRail.gxr3 .gx3-burger{display:none}
         var G=window.__gxEl,a=G&&!G.local&&G.manifest&&G.manifest.elements&&G.manifest.elements.architect;
         if(!a||!/^[0-9a-f]{7,40}$/.test(String(a.commit))||!/^[A-Za-z0-9._\/-]{1,200}$/.test(String(a.path)))return;
         gxWarmed=true;
-        fetch('https://cdn.jsdelivr.net/gh/SaltukKirac/gaia-elements@'+a.commit+'/'+a.path,{cache:'default',credentials:'omit',mode:'cors',priority:'low'}).then(function(r){return r.text();}).catch(function(){});
+        var url='https://cdn.jsdelivr.net/gh/SaltukKirac/gaia-elements@'+a.commit+'/'+a.path,l=document.createElement('link');
+        if(l.relList&&l.relList.supports&&l.relList.supports('prefetch')){l.rel='prefetch';l.as='fetch';l.crossOrigin='anonymous';l.href=url;document.head.appendChild(l);}
+        else fetch(url,{cache:'default',credentials:'omit',mode:'cors'}).then(function(r){return r.text();}).catch(function(){});
       }catch(e){}
     }
     if(gxWarmed||!btn)return;
     ['pointerenter','touchstart','focus'].forEach(function(ev){btn.addEventListener(ev,go,{once:true,passive:true});});
-    setTimeout(function(){if(document.visibilityState!=='hidden'){if(window.requestIdleCallback)requestIdleCallback(go,{timeout:3000});else go();}},3500);
+    setTimeout(function(){if(document.visibilityState!=='hidden'){if(window.requestIdleCallback)requestIdleCallback(go,{timeout:2000});else go();}},1500);
   }
   var gxBusyBack=null;
   function gxUseBusy(b){
