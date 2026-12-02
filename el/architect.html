@@ -857,6 +857,17 @@
   .chat-greet-bubble { background: var(--gx-bg, #f8fafc); border: 1px solid var(--gx-line-soft, #eef2f7); border-radius: 4px 14px 14px 14px; padding: 12px 15px; font-size: 13.5px; line-height: 1.55; color: #334155; max-width: 480px; }
   .chat-greet-bubble b { color: var(--gx-ink, #0f172a); font-weight: 700; }
   .chat-greet-hint { font-size: 12px; color: var(--gx-ink-3, #94a3b8); font-weight: 600; margin-bottom: 9px; }
+  /* SEO-UX TMPL-GREET (02.12.2026): a template setup greets with the template's own name. Clarity 26 + 28.11: both Google
+     visitors who pressed "Use this template" clicked the general greeting ("Tell me a repetitive task") and the empty
+     "Or start with one of these:" line while their own setup was already running below. */
+  .chat-setup-greet { display: none; }
+  .chat-empty-state.gx-in-setup .chat-greet:not(.chat-setup-greet),
+  .chat-empty-state.gx-in-setup .chat-greet-hint,
+  .chat-empty-state.gx-in-setup .input-suggestions,
+  .chat-empty-state.gx-has-msgs .chat-greet-hint { display: none !important; }
+  .chat-empty-state.gx-in-setup .chat-setup-greet { display: flex; margin-bottom: 0; }
+  .chat-setup-greet .gx-setup-k { display: block; font-size: 12px; font-weight: 600; color: var(--gx-ink-2, #475569); }
+  .chat-setup-greet b { display: block; font-size: 15px; line-height: 1.35; margin: 1px 0 4px; overflow-wrap: anywhere; }
 
   /* suggestion chips — 44px dokunma hedefi mobil blokta (~3308) */
   .input-suggestions { display: flex; flex-wrap: wrap; gap: 7px; }
@@ -3939,6 +3950,15 @@
                     Tell me a repetitive task and I'll set up an assistant for it — fields, triggers and tools included. You review everything before it goes live.
                   </div>
                 </div>
+                <!-- SEO-UX TMPL-GREET: takes the greeting's place while a template setup runs (_gxSetupGreet) -->
+                <div class="chat-greet chat-setup-greet" id="chat-setup-greet">
+                  <span class="chat-greet-av"><img src="https://3eb5781fa49387b730714ea4e6de8465.cdn.bubble.io/f1742318156805x991050965988186500/gaia%20light.svg" alt="" /></span>
+                  <div class="chat-greet-bubble">
+                    <span class="gx-setup-k">Setting up</span>
+                    <b id="chat-setup-name" translate="no" class="notranslate"></b>
+                    <span>I will ask what I need, then show you the whole assistant. You review everything before it goes live.</span>
+                  </div>
+                </div>
                 <div class="chat-greet-hint">Or start with one of these:</div>
                 <div id="input-suggestions" class="input-suggestions">
                   <button class="suggestion-chip" type="button" onclick="var i=document.getElementById('gaia-chat-input');i.value='Read each incoming email, set its priority and intent, summarize it, and draft a reply for review.';i.focus();i.dispatchEvent(new Event('input'));">Email triage</button>
@@ -5245,6 +5265,49 @@
     }
     window._gxRevealSetup = _gxRevealSetup;
 
+    // SEO-UX TMPL-GREET (02.12.2026): name = the template being set up; '' = the general greeting again (gaiaChatReset).
+    function _gxSetupGreet(name) {
+      try {
+        var box = document.getElementById('chat-empty-state'), n = document.getElementById('chat-setup-name');
+        if (!box || !n) return;
+        n.textContent = String(name || '').trim();
+        box.classList.toggle('gx-in-setup', !!n.textContent);
+      } catch (_g) {}
+    }
+    window._gxSetupGreet = _gxSetupGreet;
+
+    // SEO-UX AUTH-FRONT (03.12.2026): Bubble's own sign up / log in popup (z 2002) opens UNDER the Architect and the review screen
+    // (z 2147483647). Measured on the live site at phone width: a guest who pressed "Sign up" on the account card after a setup, or
+    // "Sign up for free" / "Log In" in the menu, never saw the form; 0.3 s later Bubble's gaiaTriggerOnboarding call (?nav=signup|login)
+    // even put the template list in front of it. While the popup is open the Architect steps aside (visibility only, html.gx-auth-open,
+    // CSS next to the gx-setup-front rules: the setup stays as it was) and it comes back when the popup is gone.
+    function _gxAuthOpen() {
+      try {
+        var p = document.querySelectorAll('.bubble-element input[type="password"], .bubble-element.Input[type="password"]');
+        for (var i = 0; i < p.length; i++) {
+          if (p[i].getClientRects().length && !p[i].closest('#gaia-automation-module, #gaia-agent-dashboard')) return true;
+        }
+      } catch (_e) {}
+      return false;
+    }
+    var _gxAuthIv = 0;
+    function _gxAuthFrontWatch() {
+      if (_gxAuthIv) return;
+      var t0 = Date.now(), seen = false, gone = 0;
+      var tick = function () {
+        if (_gxAuthOpen()) { seen = true; gone = 0; document.documentElement.classList.add('gx-auth-open'); return; }
+        gone++;
+        if (seen ? gone >= 2 : Date.now() - t0 > 8000) {   // closed (or signed in); or it never opened
+          clearInterval(_gxAuthIv); _gxAuthIv = 0;
+          document.documentElement.classList.remove('gx-auth-open');
+        }
+      };
+      _gxAuthIv = setInterval(tick, 250);
+      tick();
+    }
+    window._gxAuthOpen = _gxAuthOpen;
+    window._gxAuthFrontWatch = _gxAuthFrontWatch;
+
     // Template kullan → önce auth flow, sonra prompt gönder
     window.gaiaUseTmpl = function (id, mode) {
       const t = allTemplates.find(x => x.id === id || x._id === id || x.slug === id || x.Slug === id);
@@ -5256,6 +5319,9 @@
         return;
       }
       window.gaiaCloseTmplDetail();
+      // SEO-UX TMPL-GREET: before the reveal, so the first paint already names the template. While an earlier answer is still on its
+      // way the send button is closed: the name (and the request, below) then waits for that answer.
+      if (!state.awaitingResponse) _gxSetupGreet(t.name);
       _gxRevealSetup('template_setup');
       // analytics — plain (non-featured) template setup begins inside the app
       gxaOnce('setup:'+id, 'template_setup_start', {template_id:String(id||''), setup_mode:mode||'custom', ready_to_use:false});
@@ -5265,7 +5331,17 @@
       // Show template draft illusion in chat before sending
       gaiaShowTemplateDraftHint(t);
       // Auth artık template-select'te DEĞİL, GAD onayında istenir.
-      setTimeout(function() { window.gaiaStartAuthFlow([], prompt); }, 520);
+      // SEO-UX 03.12: used to send once after 520 ms; with an answer pending the request stayed unsent in the box. Last choice wins;
+      // closing the Architect or an assistant opening for review (dashboard) drops the waiting one.
+      const _pick = window._gxTmplPick = {};
+      setTimeout(function _go() {
+        if (window._gxTmplPick !== _pick) return;
+        const _mod = document.getElementById('gaia-automation-module'), _dash = document.getElementById('gaia-agent-dashboard');
+        if ((_mod && _mod.classList.contains('is-hidden')) || (_dash && _dash.classList.contains('is-open'))) return;
+        if (state.awaitingResponse) { setTimeout(_go, 400); return; }
+        _gxSetupGreet(t.name);
+        window.gaiaStartAuthFlow([], prompt);
+      }, 520);
     };
 
     // ── Deep-link: public /templates "Use this template" (non-featured) ───────────
@@ -9747,6 +9823,16 @@
     // Davranış: automation modülünü görünür yap → templates seki + welcome banner.
     // Banner × ile kapatılabilir; idempotent (ikinci çağrı dup banner üretmez).
     window.gaiaTriggerOnboarding = function () {
+      // SEO-UX AUTH-FRONT (03.12): Bubble also calls this when the sign up / log in popup opens. A guest in that popup needs the form,
+      // not the template list on top of it; after the sign up the call comes with a signed in user and works as before.
+      try {
+        var _nav = /[?&]nav=(signup|login)(&|#|$)/.test(location.search || '');
+        if (window._gxAuthOpen() || (_nav && typeof window._gadLoginState === 'function' && window._gadLoginState() === 'no')) {
+          window._gxAuthFrontWatch();
+          console.log('[ONBOARDING] sign up / log in window is open, template list not shown');
+          return;
+        }
+      } catch (_af) {}
       try {
         // 1. Modülü görünür yap
         var mod = document.getElementById('gaia-automation-module')
@@ -10260,6 +10346,7 @@
 
     function renderMessages() {
       ensureInitialMessage();
+      try { var _esBox = document.getElementById('chat-empty-state'); if (_esBox) _esBox.classList.toggle('gx-has-msgs', state.messages.length > 0); } catch (_esE) {}   // SEO-UX TMPL-GREET
 
       const initialView = document.querySelector('.how-it-works');
       const aiPromptView = document.getElementById('step-ai-prompt');
@@ -13405,6 +13492,7 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
       if (deployOverlay) deployOverlay.classList.add('is-hidden');
 
       if (moduleSubmitBtn) moduleSubmitBtn.disabled = false;
+      try { if (typeof window._gxSetupGreet === 'function') window._gxSetupGreet(''); } catch (_sgE) {}   // SEO-UX TMPL-GREET
 
       renderMessages();
       updateSendState();
@@ -18065,6 +18153,7 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
               gL('[NO-ACCOUNT] page ' + act + ' window opened in place');
               try { if (typeof gxaTrack === 'function') gxaTrack('setup_auth_inplace', { kind: act }); } catch (_t) {}
               try { ab.click(); } catch (_c) {}
+              try { window._gxAuthFrontWatch(); } catch (_af) {}   // SEO-UX AUTH-FRONT
               return;
             }
             // no such button on this page: the same version's login page; Sign up opens its sign up form directly (22.10)
@@ -25361,6 +25450,7 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
         archMod.classList.add('is-hidden');
         gL('AI Architect kapatıldı ✓');
       }
+      try { if (typeof window._gxSetupGreet === 'function') window._gxSetupGreet(''); } catch (_sgE) {}   // SEO-UX TMPL-GREET: this setup is over
       // Deploy overlay: edit modunda veya teslimsiz kapanışta her zaman gizle
       // Sadece create mod + teslim edilmiş durumda overlay görünür kalır (deploy animasyonu).
       // D17 (fragile 21444 P2): _gadApproved yalnız savePrompt yolunda set ediliyordu → tool_call
@@ -47649,6 +47739,10 @@ html[data-octo-ws="1"] [data-octo-ws-gutter="1"] { margin-left: 0 !important; }
   html:not([data-octo-ws="1"]):not([data-octo-ws-m="1"]) #stagebar,
   html:not([data-octo-ws="1"]):not([data-octo-ws-m="1"]) .baUfaHaM,
   html:not([data-octo-ws="1"]):not([data-octo-ws-m="1"]) .baVczaM { opacity: 1 !important; }
+  /* SEO-UX AUTH-FRONT (03.12): Bubble's sign up / log in popup is open, the Architect steps aside (see _gxAuthFrontWatch) */
+  html.gx-auth-open #gaia-automation-module, html.gx-auth-open #gaia-automation-module *,
+  html.gx-auth-open #gaia-agent-dashboard, html.gx-auth-open #gaia-agent-dashboard *,
+  html.gx-auth-open #gaia-drawer-backdrop { visibility: hidden !important; pointer-events: none !important; }
   /* SEO-UX TMPL-VISIBLE (24.11): while a template setup is in front (html.gx-setup-front, set by _gxRevealSetup),
      the restored full-screen Bubble menu (z 1504) must not cover the setup chat on a phone. Only while the module is
      really open (:has): any other path that hides the module brings the menu back without touching the class. */

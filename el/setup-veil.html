@@ -1,0 +1,111 @@
+<!-- GAIA - SETUP-VEIL (03.12.2026, SEO-UX): /app?use_template=<id> while the app is still loading.
+     Mounted by element-deploy/loader.js (AUTO list, only with ?use_template=): no Bubble stub, nothing to paste. Closing = take it out of the manifest.
+     Why: a visitor who presses "Use this template" on a public template page waited on an EMPTY WHITE page until the setup chat stood
+     (measured 03.12 on the live site: 2-8 s on a fast line, 20 s and more on a slow phone). This shows what is being set up, from the moment
+     the element system is there until the setup chat is in front (html.gx-setup-front, set by the Architect), then it goes away.
+     It starts nothing and stops nothing: the Architect runs underneath exactly as before. Limits: 25 s at most, "Go to the app" after 10 s,
+     never for a link that already ran once (nonce ledger gx_use_done), no veil when the setup is already in front.
+     The name comes from the record the template page wrote (gx_use_pending). Language by location like lang-tr: Turkey Turkish, else English. -->
+<script>
+(function (W, D) {
+  'use strict';
+  if (W.__gxSetupVeil) return;
+  var V = W.__gxSetupVeil = { v: 1, state: 'off', why: '' };
+  var q, id, n;
+  try { q = new URLSearchParams(location.search || ''); id = q.get('use_template') || ''; n = q.get('gxu') || ''; } catch (e) { return; }
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) { V.why = 'no-id'; return; }
+  var H = D.documentElement;
+  function front() {
+    if (H.classList.contains('gx-setup-front')) return true;
+    var g = D.getElementById('gaia-agent-dashboard');
+    return !!(g && g.classList.contains('is-open'));
+  }
+  if (front()) { V.why = 'already'; return; }
+  function stores(fn) {   // first useful answer from sessionStorage, then localStorage; blocked storage = no answer
+    var r = null;
+    try { r = fn(W.sessionStorage); } catch (e) { r = null; }
+    if (r === null || r === undefined) { try { r = fn(W.localStorage); } catch (e2) { r = null; } }
+    return r;
+  }
+  if (n && stores(function (s) {
+    var a = JSON.parse(s.getItem('gx_use_done') || '[]');
+    return Array.isArray(a) && a.some(function (x) { return x && x.n === n; }) ? true : null;
+  })) { V.why = 'done'; return; }
+  var name = stores(function (s) {
+    var p = JSON.parse(s.getItem('gx_use_pending') || 'null');
+    return p && p.kind === 'template' && String(p.id) === id && Date.now() - Number(p.ts) < 1800000 ? (String(p.fname || '').trim().slice(0, 120) || null) : null;
+  }) || '';
+  var tr = false;
+  try {
+    var sv = null; try { sv = W.localStorage.getItem('gx_lang'); } catch (e) { sv = null; }
+    var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    tr = sv === 'tr' || (sv !== 'en' && (tz === 'Europe/Istanbul' || tz === 'Asia/Istanbul'));
+  } catch (e) { tr = false; }
+  var T = tr
+    ? { k: 'Kuruluyor', n: 'Asistanınız', s: 'Kurulum sohbeti açılıyor. Birkaç saniye sürer.', b: 'Uygulamaya geç' }
+    : { k: 'Setting up', n: 'Your assistant', s: 'Opening the setup chat. This takes a few seconds.', b: 'Go to the app' };
+
+  var css = D.createElement('style');
+  css.id = 'gx-setup-veil-css';
+  css.textContent =
+    '#gx-setup-veil{position:fixed;inset:0;z-index:2147483100;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:24px;background:#fff;' +
+    'font:400 15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#0f172a;opacity:1;transition:opacity .16s ease}' +
+    '#gx-setup-veil.gx-out{opacity:0;pointer-events:none}' +
+    '#gx-setup-veil .gx-v-box{width:100%;max-width:420px;text-align:center}' +
+    '#gx-setup-veil .gx-v-av{width:56px;height:56px;margin:0 auto 18px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;background:linear-gradient(135deg,#6366f1,#8b5cf6)}' +
+    '#gx-setup-veil .gx-v-av img{width:33px;height:33px;object-fit:contain}' +
+    '#gx-setup-veil .gx-v-k{font-size:13px;font-weight:600;color:#475569}' +
+    '#gx-setup-veil .gx-v-n{margin:2px 0 8px;font-size:21px;line-height:1.3;font-weight:700;overflow-wrap:anywhere}' +
+    '#gx-setup-veil .gx-v-s{color:#475569}' +
+    '#gx-setup-veil .gx-v-bar{height:4px;margin:22px auto 0;max-width:220px;border-radius:999px;background:#eef2ff;overflow:hidden}' +
+    '#gx-setup-veil .gx-v-bar i{display:block;width:40%;height:100%;border-radius:999px;background:#6366f1;animation:gxVeil 1.3s ease-in-out infinite}' +
+    '#gx-setup-veil .gx-v-b{all:unset;box-sizing:border-box;cursor:pointer;margin-top:18px;min-height:44px;padding:0 16px;font-size:14px;line-height:44px;font-weight:600;color:#4f46e5;border-radius:10px}' +
+    '#gx-setup-veil .gx-v-b[hidden]{display:none}' +
+    '#gx-setup-veil .gx-v-b:focus-visible{outline:2px solid #6366f1;outline-offset:2px}' +
+    '@keyframes gxVeil{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}' +
+    '@media (prefers-reduced-motion:reduce){#gx-setup-veil .gx-v-bar i{animation:none;width:100%;opacity:.55}#gx-setup-veil{transition:none}}';
+  (D.head || H).appendChild(css);
+
+  function el(tag, cls, text) { var x = D.createElement(tag); x.className = cls; if (text) x.textContent = text; return x; }
+  var veil = D.createElement('div');
+  veil.id = 'gx-setup-veil';
+  veil.setAttribute('role', 'status');
+  veil.setAttribute('translate', 'no');
+  veil.setAttribute('data-gx-notr', '1');
+  if (tr) veil.setAttribute('lang', 'tr');
+  var box = el('div', 'gx-v-box'), av = el('div', 'gx-v-av'), img = D.createElement('img');
+  img.alt = '';
+  img.src = 'https://3eb5781fa49387b730714ea4e6de8465.cdn.bubble.io/f1742318156805x991050965988186500/gaia%20light.svg';
+  av.appendChild(img);
+  var bar = el('div', 'gx-v-bar'); bar.setAttribute('aria-hidden', 'true'); bar.appendChild(D.createElement('i'));
+  var go = el('button', 'gx-v-b', T.b); go.type = 'button'; go.hidden = true;
+  box.appendChild(av);
+  box.appendChild(el('div', 'gx-v-k', T.k));
+  box.appendChild(el('div', 'gx-v-n', name || T.n));
+  box.appendChild(el('div', 'gx-v-s', T.s));
+  box.appendChild(bar);
+  box.appendChild(go);
+  veil.appendChild(box);
+  D.body.appendChild(veil);
+  V.state = 'on';
+
+  var t0 = Date.now(), iv = 0, mo = null;
+  function off(why) {
+    if (V.state !== 'on') return;
+    V.state = 'off'; V.why = why; V.ms = Date.now() - t0;
+    clearInterval(iv);
+    if (mo) mo.disconnect();
+    veil.classList.add('gx-out');
+    setTimeout(function () { if (veil.parentNode) veil.parentNode.removeChild(veil); if (css.parentNode) css.parentNode.removeChild(css); }, 220);
+    try { if (typeof W.gtag === 'function') W.gtag('event', 'setup_wait', { result: why, wait_s: Math.round(V.ms / 100) / 10 }); } catch (e) { /* no analytics */ }
+  }
+  go.addEventListener('click', function () { off('dismissed'); });
+  try { mo = new MutationObserver(function () { if (front()) off('front'); }); mo.observe(H, { attributes: true, attributeFilter: ['class'] }); } catch (e) { mo = null; }
+  iv = setInterval(function () {
+    if (front()) { off('front'); return; }
+    var s = Date.now() - t0;
+    if (s > 10000 && go.hidden) go.hidden = false;
+    if (s > 25000) off('timeout');
+  }, 200);
+})(window, document);
+</script>

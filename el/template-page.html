@@ -1508,7 +1508,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     popular:'Popular',customize:'Customize →',
     diffEasy:'Easy',diffMedium:'Medium',diffHard:'Hard',
     featured:'Featured',assistantFallback:'Assistant',
-    useTemplate:'Use this template',useReady:'Use this assistant — ready to go',
+    opening:'Opening...',loadFail:'This page did not load completely.',retry:'Try again',allTmpl:'See all templates',useTemplate:'Use this template',useReady:'Use this assistant — ready to go',
     seePricing:'See pricing',
     /* flagship product (2026-08-06) — a finished product, not a template to customize.
        Non-EN visitors fall back to these English strings (L merges MSG_EN first). */
@@ -1611,7 +1611,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     popular:'Popüler',customize:'Özelleştir →',
     diffEasy:'Kolay',diffMedium:'Orta',diffHard:'Zor',
     featured:'Öne çıkan',assistantFallback:'Asistan',
-    useTemplate:'Bu şablonu kullan',useReady:'Bu asistanı kullan — kullanıma hazır',
+    opening:'Açılıyor...',loadFail:'Sayfa tam yüklenemedi.',retry:'Yeniden dene',allTmpl:'Tüm şablonları gör',useTemplate:'Bu şablonu kullan',useReady:'Bu asistanı kullan — kullanıma hazır',
     seePricing:'Fiyatları gör',
     /* 14.09 G1-A: flagship + kurulum devri + mod notu Turkce (kaynak MSG_EN'in SON Ingilizce metni).
        YAYIN ONCESI: Turkce inceleyici onayi bekliyor (isim henuz atanmadi). {app}/{t} yer tutuculari aynen kalir. */
@@ -2078,6 +2078,16 @@ html #gxRail.gxr3 .gx3-burger{display:none}
       var h=browseEl&&browseEl.querySelector('.browse-hero .container');if(h)h.insertBefore(n,h.firstChild);
     }catch(e){}
   }
+  // 03.12 SEO-UX DATA-RETRY: the template's data did not come after three tries. Own title, own canonical, a way forward.
+  function gxLoadFailed(){
+    var pre=/^\/version-test(\/|$)/.test(location.pathname)?'/version-test':'';
+    root.innerHTML='<div class="state" role="alert"><h1 style="font-size:26px;line-height:1.25;margin:0 0 10px;color:#0f172a">'+esc(String(document.title||'').split(' | ')[0])+'</h1>'
+      +'<p style="margin:0 0 20px">'+esc(L.loadFail||MSG_EN.loadFail)+'</p>'
+      +'<button type="button" class="btn btn-primary" id="gxRetryBtn">'+esc(L.retry||MSG_EN.retry)+'</button>'
+      +'<p style="margin:18px 0 0"><a class="btn-link" href="'+pre+'/templates">'+esc(L.allTmpl||MSG_EN.allTmpl)+'</a></p></div>';
+    document.getElementById('gxRetryBtn').onclick=function(){location.reload();};
+    gxTrack('template_load_failed',{template_slug:String(raw||'').slice(0,80)});
+  }
   // 28.09: tmpl-data 'b64:' onekiyle base64 gelebilir (fixture metinleri indekslenmesin); duz JSON da desteklenir.
   function gxDecodeTmpl(t){t=String(t||'').trim();if(!t)return null;if(t.slice(0,4)==='b64:'){var s=atob(t.slice(4));try{return JSON.parse(decodeURIComponent(escape(s)));}catch(e){return JSON.parse(s);}}return JSON.parse(t);}
   var injected=window.__TEMPLATE__||(function(){try{var n=document.getElementById('tmpl-data');return n?gxDecodeTmpl(n.textContent):null;}catch(e){return null;}})();
@@ -2095,9 +2105,21 @@ html #gxRail.gxr3 .gx3-burger{display:none}
   }else{
     var isId=/^\d+x\d+$/.test(raw);
     var url=isId?API+"/"+encodeURIComponent(raw):qid?API+"?limit=1&constraints="+enc([{key:"id",constraint_type:"equals",value:raw}]):API+"?limit=1&constraints="+enc([{key:"Slug",constraint_type:"equals",value:raw}]);
-    fetch(url,{headers:{'Accept':'application/json'}}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
-      .then(function(j){var rsp=j&&j.response||{};var t=isId?rsp:(rsp.results&&rsp.results[0]);if(!t||!t.name){gxNotFound(raw);return;}render(t);seo(t);gxSeoHandoff();armRelated(t);})
-      .catch(function(){startBrowse();});
+    // 03.12 SEO-UX DATA-RETRY: one failed answer used to turn /templates/<slug> into the template LIST with canonical /templates.
+    // Google met that state on 7 live templates and dropped them ("Alternate page with proper canonical tag"); a visitor got a
+    // list instead of the template he clicked. Now: three tries, then the page says so and keeps its own address, title and canonical.
+    var gxTry=0;
+    (function load(){
+      gxTry++;
+      fetch(url,{headers:{'Accept':'application/json'}}).then(function(r){
+          if(isId&&r.status===404)return {response:{}};
+          if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
+        .then(function(j){
+          var rsp=j&&j.response||{};var t=isId?rsp:(rsp.results&&rsp.results[0]);
+          if(!t||!t.name){if(gxTry<2){setTimeout(load,1200);return;}gxNotFound(raw);return;}   // noindex only after a second look
+          render(t);seo(t);gxSeoHandoff();armRelated(t);})
+        .catch(function(){if(gxTry<3){setTimeout(load,gxTry*1500);return;}gxLoadFailed();});
+    })();
   }
 
   // ── Orbit-card helpers — faithful port of GAD renderOrbitArtwork ────────────
@@ -2145,7 +2167,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
   // ── Browse mode (no template in URL) ────────────────────────────────────────
   var browseEl=document.getElementById('browse');
   var PAGE_SIZE=24;   // cards rendered per page — keeps the DOM light so scroll/click stay snappy
-  var browseState={query:'',cat:'',integ:'',list:[],page:1};
+  var browseState={query:'',cat:'',integ:'',list:[],page:1,loading:false,seed:null};
   function startBrowse(){
     document.title=L.browseTitle;
     // 28.09 SEO: dizin sayfasi = 'AI agent templates' kategori sayfasi -> aciklama + canonical + CollectionPage schema (browse modunda hicbiri yoktu)
@@ -2178,25 +2200,41 @@ html #gxRail.gxr3 .gx3-burger{display:none}
       var _bp=new URLSearchParams(location.search);
       var _bq=_bp.get('q')||'',_bc=_bp.get('category')||'',_bi=_bp.get('integration')||'';
       if(_bq){browseState.query=_bq;document.getElementById('browseQ').value=_bq;}
-      function _preSel(id,v){if(!v)return;var s=document.getElementById(id);if(!s)return;var o=document.createElement('option');o.value=v;o.textContent=v;s.appendChild(o);s.value=v;}
+      function _preSel(id,v,l){if(!v)return;var s=document.getElementById(id);if(!s)return;var o=document.createElement('option');o.value=v;o.textContent=l||v;s.appendChild(o);s.value=v;}
       if(_bc){browseState.cat=_bc;_preSel('browseCat',_bc);}
-      if(_bi){browseState.integ=_bi;_preSel('browseInteg',_bi);}
+      if(_bi){browseState.integ=_bi;_preSel('browseInteg',_bi,_bi.charAt(0).toUpperCase()+_bi.slice(1));}
     }catch(e){}
     fetchBrowseAll();
   }
   function fetchBrowseAll(){
-    var pages=[],cursor=0,limit=50;
+    var pages=[],cursor=0,limit=50,tries=0;
+    browseState.loading=true;browseState.seed=null;browseState.seedFor=(browseState.integ||'').toLowerCase();
+    // 02.12 SEO-UX BROWSE-SEED: a list opened for one app (?integration=, e.g. from the menu of a guide) asks for that app's
+    // cards first: one request (0.5-1 s) instead of 12 pages. The full list keeps loading behind it for the other filters.
+    if(browseState.integ){
+      fetch(API+'?limit=100&sort_field=is_featured&descending=true&constraints='+encodeURIComponent(JSON.stringify([{key:'integrations',constraint_type:'contains',value:browseState.integ}])),{headers:{Accept:'application/json'}})
+        .then(function(r){return r.ok?r.json():null;})
+        .then(function(j){
+          var a=((j&&j.response&&j.response.results)||[]).filter(function(t){return t&&t.name;});
+          if(a.length&&browseState.loading){browseState.seed=a;paintBrowse();}
+        }).catch(function(){});
+    }
     (function next(){
       fetch(API+'?limit='+limit+'&cursor='+cursor+'&sort_field=is_featured&descending=true',{headers:{Accept:'application/json'}})
         .then(function(r){return r.ok?r.json():null;})
         .then(function(j){
-          var res=j&&j.response;if(!res)return;
+          var res=j&&j.response;if(!res)throw 0;   // 429 / 503: same way as a network error (catch below), never an endless "Loading"
+          tries=0;
           (res.results||[]).forEach(function(t){if(t.name)pages.push(t);});
           browseState.list=pages;paintBrowse();   // progressive: paint page 1 after the first batch, then again as more load
           if(res.remaining>0){cursor+=limit;next();return;}
+          browseState.loading=false;browseState.seed=null;
           populateBrowseFilters();paintBrowse();   // full set loaded → real facet counts + final paint
           translateBrowseList();   // non-EN → translate card names/descriptions + category facets
-        }).catch(function(){});
+        }).catch(function(){
+          if(browseState.loading&&tries++<3){setTimeout(next,700*tries);return;}   // ask the same page again, three times
+          browseState.loading=false;populateBrowseFilters();paintBrowse();
+        });
     })();
   }
   // Browse-grid content translation (non-EN) — client-side, no backend. Gathers the
@@ -2209,11 +2247,10 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     if(LANG==='en'||_i18nBrowseDone||!browseState.list.length)return;
     _i18nBrowseDone=true;
     var list=browseState.list,strs=[];
-    list.forEach(function(t){[t.name,t.short_desc,t.category].forEach(function(s){if(_mtTranslatable(s))strs.push(s);});});
+    list.forEach(function(t){[t.short_desc,t.category].forEach(function(s){if(_mtTranslatable(s))strs.push(s);});});   // 03.12: names stay English (24.11 decision)
     if(!strs.length)return;
     function apply(map){
       list.forEach(function(t){
-        if(t.name!=null&&map[t.name]!=null)t.name=map[t.name];
         if(t.short_desc!=null&&map[t.short_desc]!=null)t.short_desc=map[t.short_desc];
         if(t.category!=null&&map[t.category]!=null)t.category=map[t.category];
       });
@@ -2244,7 +2281,9 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     var q=(browseState.query||'').toLowerCase().trim();
     var cat=(browseState.cat||'').toLowerCase();
     var integ=(browseState.integ||'').toLowerCase();
-    var list=browseState.list.filter(function(t){
+    var src=browseState.list;
+    if(browseState.seed&&integ===browseState.seedFor){var have={};src=browseState.seed.concat(src).filter(function(t){var k=t._id||t.Slug||t.slug||t.name;if(have[k])return false;have[k]=1;return true;});}
+    var list=src.filter(function(t){
       var hay=[t.name,t.short_desc,t.full_desc,t.category,arr(t.tags).join(' '),arr(t.integrations).join(' '),arr(t.use_cases).join(' ')]
         .map(function(x){return String(x==null?'':x).toLowerCase();}).join(' ');
       var mq=!q||hay.indexOf(q)!==-1;
@@ -2259,6 +2298,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     if(browseState.page<1)browseState.page=1;
     var start=(browseState.page-1)*PAGE_SIZE, slice=list.slice(start,start+PAGE_SIZE);
     if(total){g.innerHTML=slice.map(bcard).join('');}
+    else if(browseState.loading){g.innerHTML='<div class="state" style="grid-column:1/-1"><div class="spin"></div>'+L.loading+'</div>';}   // not "no results" while cards are still arriving
     else{
       // 30.07 (redesign-plan alimi): no-result cikmaz sokak degil -- temizle butonu + canli app hub
       // onerileri + sifir-sonuc olayi. Hub linkleri canli /apps yuzeyiyle birlikte elle guncellenir.
@@ -2275,7 +2315,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
       if(zs!==gxZeroLast&&(q.length>=2||cat||integ)){gxZeroLast=zs;gxTrackZero();}
     }
     var c=document.getElementById('browseCount');
-    if(c)c.textContent=total?((start+1)+'–'+(start+slice.length)+' / '+total+' '+(total===1?L.assistant1:L.assistantN)):('0 '+L.assistantN);
+    if(c)c.textContent=(!total&&browseState.loading)?'':total?((start+1)+'–'+(start+slice.length)+' / '+total+' '+(total===1?L.assistant1:L.assistantN)):('0 '+L.assistantN);
     renderBrowsePager(pageCount);
   }
   // Compact page-number window with … gaps (e-commerce style): always show first/last,
@@ -2586,6 +2626,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     var _fsD=flagship(t);
     if(_fsD&&g('gxCtaA'))g('gxCtaA').innerHTML=fsCtaLabel(_fsD)+ARRW;   // a flagship is connected and previewed, not customized (same label as the hero CTA)
     g('gxCtaA').onclick=function(e){e.preventDefault();
+      if(!gxUseBusy(this))return;
       gxTrack('use_template',{template_name:t.name||'',template_slug:t.Slug||t.slug||'',category:t.category||'',flagship:!!_fsD,cta:'demo'});gxClarity('upgrade','use_template');
       if(_fsD){fsGo(t,'template_demo');return;}
       // 30.09 os6: the featured branch was missing here (the demo CTA of a ready-to-use card fell to use_template).
@@ -2818,7 +2859,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     if(typeof node==='object'){var o={};for(var k in node){o[k]=MT_SKIP_KEYS[k]?node[k]:applyStrings(node[k],map);}return o;}
     return node;
   }
-  var I18N_FIELDS=['name','short_desc','full_desc','category','good_to_know','how_it_works','benefits','use_cases','prep_checklist'];
+  var I18N_FIELDS=['short_desc','full_desc','category','good_to_know','how_it_works','benefits','use_cases','prep_checklist'];
   function collectContent(t){
     var c={};
     I18N_FIELDS.forEach(function(k){var v=t[k];if(v==null)return;if(typeof v==='string'&&!v.length)return;if(Array.isArray(v)&&!v.length)return;c[k]=v;});
@@ -2913,6 +2954,40 @@ html #gxRail.gxr3 .gx3-burger{display:none}
   // of that contract, so the page never depends on the card block being present.
   // surface: 'template_hero' | 'template_demo'.
   // 30.09 os6: the app base follows the page (a /version-test page opens the version-test app).
+  // 02.12 SEO-UX USE-BUSY: the app needs 5-11 s to open (Clarity: the Google visitors of 26 + 28.11 waited 11 and 7 s) and the
+  // button said nothing meanwhile. One press = one navigation. The label comes back when the page stays (15 s) or Back restores it.
+  // 03.12 SEO-UX APP-WARM: the setup chat is one 0.85 MB file that /app asks for late (after Bubble's own bundles). It is fetched here
+  // while the visitor reads (3.5 s on the page, or the moment he reaches for the button), with the loader's own request settings, so
+  // /app finds it in the browser cache. Not on data saver / 2g, not for crawlers, once per page.
+  var gxWarmed=false;
+  function gxWarmApp(btn){
+    function go(){
+      if(gxWarmed)return;
+      try{
+        var c=navigator.connection||{};if(c.saveData||/2g$/.test(String(c.effectiveType||''))||/bot|crawl|spider|slurp|inspection|lighthouse/i.test(navigator.userAgent||'')){gxWarmed=true;return;}
+        var G=window.__gxEl,a=G&&!G.local&&G.manifest&&G.manifest.elements&&G.manifest.elements.architect;
+        if(!a||!/^[0-9a-f]{7,40}$/.test(String(a.commit))||!/^[A-Za-z0-9._\/-]{1,200}$/.test(String(a.path)))return;
+        gxWarmed=true;
+        fetch('https://cdn.jsdelivr.net/gh/SaltukKirac/gaia-elements@'+a.commit+'/'+a.path,{cache:'default',credentials:'omit',mode:'cors',priority:'low'}).then(function(r){return r.text();}).catch(function(){});
+      }catch(e){}
+    }
+    if(gxWarmed||!btn)return;
+    ['pointerenter','touchstart','focus'].forEach(function(ev){btn.addEventListener(ev,go,{once:true,passive:true});});
+    setTimeout(function(){if(document.visibilityState!=='hidden'){if(window.requestIdleCallback)requestIdleCallback(go,{timeout:3000});else go();}},3500);
+  }
+  var gxBusyBack=null;
+  function gxUseBusy(b){
+    if(!b||!b.setAttribute)return true;
+    if(b.getAttribute('aria-busy')==='true')return false;
+    if(gxBusyBack)gxBusyBack();   // another button was pressed before: its label comes back, this one waits its own 15 s
+    var html=b.innerHTML,css=b.getAttribute('style'),tm=0;
+    b.style.minWidth=Math.ceil(b.getBoundingClientRect().width)+'px';b.style.opacity='.75';b.style.cursor='progress';b.style.textAlign='center';b.style.justifyContent='center';
+    b.setAttribute('aria-busy','true');b.textContent=L.opening||MSG_EN.opening;
+    gxBusyBack=function(){gxBusyBack=null;clearTimeout(tm);try{b.innerHTML=html;b.removeAttribute('aria-busy');if(css===null)b.removeAttribute('style');else b.setAttribute('style',css);}catch(e){}};
+    tm=setTimeout(function(){if(gxBusyBack)gxBusyBack();},15000);
+    return true;
+  }
+  window.addEventListener('pageshow',function(){if(gxBusyBack)gxBusyBack();});
   function gxAppBase(){ return (/^\/version-test(\/|$)/.test(location.pathname) ? 'https://gaiasphere.io/version-test' : 'https://gaiasphere.io') + '/app'; }
   // 30.09 os6 (OCTO_KNOW_BUILD_PLAN 0.c): one intent record for the app, in BOTH storages, because Bubble's
   // login round trip drops the query string (sessionStorage = same tab; localStorage = a signup finished in
@@ -3174,13 +3249,16 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     // 20.10 AITHIA packages: each package starts the same setup; the choice rides to the packages window
     Array.prototype.forEach.call(root.querySelectorAll('.ax-pk-cta'),function(b){
       b.addEventListener('click',function(){
+        if(!gxUseBusy(b))return;
         var plan=b.getAttribute('data-plan')||'compose';
         try{sessionStorage.setItem('gx_aithia_plan',plan);localStorage.setItem('gx_aithia_plan',plan);}catch(e){}
         gxTrack('use_template',{template_name:t.name||'',template_slug:t.Slug||t.slug||'',category:t.category||'',ready_to_use:true,flagship:true,cta:'aithia_package_'+plan});
         fsGo(t,'aithia_package');
       });
     });
+    gxWarmApp(document.getElementById('useBtn'));
     document.getElementById('useBtn').onclick=function(){
+      if(!gxUseBusy(this))return;
       // analytics — the money event: intent to use this assistant. Mark as a Key Event in GA4.
       gxTrack('use_template',{template_name:t.name||'',template_slug:t.Slug||t.slug||'',category:t.category||'',ready_to_use:!!(t.source_assistant_id||fs),flagship:!!fs,cta:'hero'});
       gxClarity('upgrade','use_template');
