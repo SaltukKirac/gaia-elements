@@ -3562,6 +3562,38 @@
 }
 #dynamic-table-wrapper #dt-search-hint.is-none { border-color: var(--gx-primary, #6366f1); }
 #dynamic-table-wrapper #dt-search-hint .dt-search-hint-btn { flex-shrink: 0; }
+/* GX-ARAMA-SUREC (02.12): search matches in the table's other processes, above the grid, grouped by process */
+#dynamic-table-wrapper #dt-search-else {
+  margin: 8px 0; border: 1px solid var(--gx-line, #e2e8f0); border-radius: var(--gx-r-md, 10px); background: #fff; font-family: inherit;
+  color: var(--gx-ink, #0f172a); overflow: hidden; flex: none;   /* the grid's column is a fixed-height flex box: never squeezed */
+}
+#dynamic-table-wrapper #dt-search-else .dt-else-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 8px 6px 12px; min-height: 32px; }
+#dynamic-table-wrapper #dt-search-else .dt-else-ico { width: 16px; height: 16px; color: var(--gx-primary, #6366f1); flex: none; }
+#dynamic-table-wrapper #dt-search-else .dt-else-title { font-size: 13px; font-weight: 600; }
+#dynamic-table-wrapper #dt-search-else.is-loading .dt-else-title { font-weight: 500; color: var(--gx-ink-2, #475569); }
+#dynamic-table-wrapper #dt-search-else .dt-else-spin { width: 12px; height: 12px; border: 2px solid rgba(99, 102, 241, .25); border-top-color: var(--gx-primary, #6366f1); border-radius: 50%; animation: dt-else-spin .8s linear infinite; flex: none; }
+@keyframes dt-else-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #dynamic-table-wrapper #dt-search-else .dt-else-spin { animation: none; } }
+#dynamic-table-wrapper #dt-search-else .dt-else-groups { display: flex; gap: 6px; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
+#dynamic-table-wrapper #dt-search-else .dt-else-pill { font-size: 12px; line-height: 20px; padding: 0 8px; border-radius: 999px; background: #eef2ff; color: var(--gx-primary-deep, #4f46e5); white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+#dynamic-table-wrapper #dt-search-else .dt-else-pill b { font-weight: 700; }
+#dynamic-table-wrapper #dt-search-else .dt-else-toggle { margin: 0 0 0 auto; height: 32px; min-width: 64px; padding: 0 12px; border: 1px solid var(--gx-line, #e2e8f0); border-radius: 999px; background: #fff; color: var(--gx-ink, #0f172a); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+#dynamic-table-wrapper #dt-search-else .dt-else-toggle:hover { background: #f8fafc; }
+#dynamic-table-wrapper #dt-search-else .dt-else-toggle:focus-visible, #dynamic-table-wrapper #dt-search-else .dt-else-row:focus-visible { outline: 2px solid var(--gx-primary, #6366f1); outline-offset: -2px; }
+#dynamic-table-wrapper #dt-search-else .dt-else-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--gx-line-soft, #eef2f7); max-height: 288px; overflow-y: auto; }
+#dynamic-table-wrapper #dt-search-else .dt-else-list li { margin: 0; padding: 0; }
+#dynamic-table-wrapper #dt-search-else .dt-else-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; margin: 0; padding: 6px 12px; border: 0; border-bottom: 1px solid var(--gx-line-soft, #eef2f7); background: transparent; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+#dynamic-table-wrapper #dt-search-else .dt-else-list li:last-child .dt-else-row { border-bottom: 0; }
+#dynamic-table-wrapper #dt-search-else .dt-else-row:hover { background: #f8fafc; }
+#dynamic-table-wrapper #dt-search-else .dt-else-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#dynamic-table-wrapper #dt-search-else .dt-else-stage { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; padding: 0 8px; line-height: 20px; border-radius: 999px; background: #f1f5f9; color: var(--gx-ink-2, #475569); }
+#dynamic-table-wrapper #dt-search-else .dt-else-go { flex: none; font-size: 12px; font-weight: 600; color: var(--gx-primary-deep, #4f46e5); }
+#dynamic-table-wrapper #dt-search-else .dt-else-note { padding: 6px 12px 8px; font-size: 12px; color: var(--gx-ink-2, #475569); border-top: 1px solid var(--gx-line-soft, #eef2f7); }
+@media (max-width: 767px) {
+  #dynamic-table-wrapper #dt-search-else .dt-else-row { min-height: 44px; }
+  #dynamic-table-wrapper #dt-search-else .dt-else-toggle { height: 36px; }
+  #dynamic-table-wrapper #dt-search-else .dt-else-go { display: none; }
+}
 /* GX-ARAMA-DIS (30.11): search matches outside the filters, under a line, faded (slate 500 on slate 50 keeps 4.5:1) */
 #dynamic-table-wrapper .handsontable td.dt-row--outside { background: #f8fafc !important; color: #64748b !important; }   /* the base td rule is !important */
 #dynamic-table-wrapper .handsontable td.dt-row--outside-first,
@@ -5682,6 +5714,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       return none ? { title: 'No matches for "' + q + '"', desc: 'No record matches, in or outside your filters.', action: 'search', label: 'Clear search' } : null;
     }
     if (!none) return null;
+    if (!names.length && o.elsewhere > 0) return { title: 'No matches in this process', desc: 'Found in other processes, listed below.', action: 'search', label: 'Clear search' };   // GX-ARAMA-SUREC
     if (!names.length) return { title: 'No matches for "' + q + '"', desc: 'Try another word.', action: 'search', label: 'Clear search' };
     return { title: 'No rows match the filter', desc: 'The filter on ' + what + ' hides every row.', action: 'filters', label: 'Clear filters' };
   }
@@ -5704,7 +5737,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       const m = shown ? dtSearchHintModel({
         term, names, visible, hidden, loading: hold === 'loading' || !!state._mounting,
         outside: out ? out.sids.size : 0, inside: out ? out.inside : -1, held: !!(term && state._gxOutHeld),
-        windowed, paused: !!(windowed && term && state._gxPause)
+        windowed, paused: !!(windowed && term && state._gxPause),
+        elsewhere: (typeof _dtElse !== 'undefined' && _dtElse.key && !_dtElse.loading && _dtElse.rows) ? _dtElse.rows.length : 0   // GX-ARAMA-SUREC
       }) : null;
       if (!m) { if (h) h.remove(); return; }
       const html = '<div class="dt-first-run-body"><div class="dt-first-run-title"></div><div class="dt-first-run-desc"></div></div>' +
@@ -5814,6 +5848,165 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   }
   // an emptied search box (or a new view) forgets "Hide them" and the paused filters
   function dtOutForget() { state._gxOutHeld = false; state._gxPause = false; }
+  // ── GX-ARAMA-SUREC (02.12, Saltuk: "bir süreçteyken arama yaptığımda ilgili süreçte değilse kayıt çıkmıyor; filtrelerden ve
+  // süreçten bağımsız olanları göstermek zorlayıcı bir UI, doğru yaklaşımı bul"). A process screen holds only that process's
+  // records, so a search never found a record that sits in another process. The grid stays this process (its columns, its
+  // buttons and its filters belong to it; GX-ARAMA-DIS already shows matches outside the filters); the same search runs once
+  // more on the mirror over the whole table, minus this process, and its answer is a short list ABOVE the grid, grouped by
+  // process ("Results in other folders", as mail apps do): each record names its process and opens in the form on a click.
+  // Only on a process screen (a list or whole-table screen has no "other process"), only for 2+ characters, 450 ms after the
+  // last key. Data: bridge mirror_query {table, text, where _surec ne <stage>} (the mirror: no Bubble call, the server's company
+  // and outside-expert walls) + process names from mirror_stage_menu (once per table, 10 min). Off: window.__gxNoAramaSurec = true.
+  const DT_ELSE = { minChars: 2, waitMs: 450, limit: 30, show: 8, namesTtlMs: 600000 };
+  const _dtElse = { key: '', seq: 0, timer: 0, rows: null, total: 0, loading: false, open: null, names: null, namesAt: 0, namesTable: '' };
+  function dtElseT(en, tr) { try { return (window.__gxTr && window.__gxTr.lang === 'tr') ? tr : en; } catch (e) { return en; } }
+  // the screen's process and table, or null (not a process screen / not known yet / mirror off)
+  function dtElseScope() {
+    if (window.__gxNoAramaSurec || typeof AYNA === 'undefined' || !AYNA.cfg) return null;
+    const sc = typeof dtPeopleScope === 'function' ? dtPeopleScope() : null;
+    const stage = sc && sc[0] && sc[0].field === '_surec' ? String(sc[0].value || '') : '';
+    const table = AYNA.stats && AYNA.stats.table && AYNA.stats.table.id ? String(AYNA.stats.table.id) : '';
+    return stage && table ? { stage: stage, table: table } : null;
+  }
+  // the record's name in the list: the first fields of this screen that have a value (the person knows the record by them)
+  function dtElseTitle(row) {
+    const parts = [];
+    (state._mountedCols || state.columns || []).some(col => {
+      if (!col || col.__uiOnly || !col.id) return false;
+      let s = '';
+      try { const raw = pickValue(row, col); s = (raw == null || raw === '') ? '' : String(dtCellText(col, dtTypedValue(col, raw)) || '').trim(); } catch (e) { s = ''; }
+      if (s) parts.push(s.length > 48 ? s.slice(0, 48) + '...' : s);
+      return parts.length >= 2;
+    });
+    return parts.join(' · ') || dtElseT('Untitled record', 'Adsız kayıt');
+  }
+  function dtElseFields() { return (state._mountedCols || state.columns || []).filter(c => c && !c.__uiOnly && c.id).slice(0, 4).map(c => String(c.id)); }
+  // a key typed: one ask 450 ms later (a newer key cancels it; the answer of an older term is never painted)
+  function dtElseSoon() {
+    if (_dtElse.timer) { clearTimeout(_dtElse.timer); _dtElse.timer = 0; }
+    const term = dtOutTerm(), sc = dtElseScope();
+    if (!sc || term.length < DT_ELSE.minChars) { dtElseReset(); return; }
+    const key = sc.table + '|' + sc.stage + '|' + term.toLocaleLowerCase('tr');
+    if (key === _dtElse.key && (_dtElse.rows || _dtElse.loading)) { dtElsePaint(); return; }
+    _dtElse.timer = setTimeout(() => { _dtElse.timer = 0; dtElseAsk(sc, term, key); }, DT_ELSE.waitMs);
+  }
+  function dtElseReset() {
+    if (_dtElse.timer) { clearTimeout(_dtElse.timer); _dtElse.timer = 0; }
+    _dtElse.seq++; _dtElse.key = ''; _dtElse.rows = null; _dtElse.total = 0; _dtElse.loading = false; _dtElse.open = null;
+    const el = document.getElementById('dt-search-else');
+    if (el) el.remove();
+  }
+  async function dtElseAsk(sc, term, key) {
+    const seq = ++_dtElse.seq;
+    _dtElse.key = key; _dtElse.loading = true; _dtElse.rows = null; _dtElse.total = 0; _dtElse.open = null;
+    dtElsePaint();
+    const q = { table: sc.table, text: term, where: [{ field: '_surec', op: 'ne', value: sc.stage }], select: ['_id', '_surec'].concat(dtElseFields()), limit: DT_ELSE.limit, order_by: '_modified desc' };
+    let r = null;
+    try { r = await aynaBridge('mirror_query', { query: q }); } catch (e) { r = null; }
+    if (seq !== _dtElse.seq) return;
+    _dtElse.loading = false;
+    if (!r || !r.ok || !r.data) { log('[ELSE] other processes search failed', r); _dtElse.rows = []; _dtElse.total = 0; dtElsePaint(); return; }
+    try { dtUserIngestMirror(r.data); } catch (e) {}
+    const rows = (Array.isArray(r.data.rows) ? r.data.rows : []).filter(x => x && /^\d{10,16}x\d{6,22}$/.test(String(x._id || '')) && String(x._surec || '') !== sc.stage);
+    _dtElse.rows = rows;
+    _dtElse.total = Math.max(rows.length, Number(r.data.total) || 0);
+    dtSearchHintSync();   // "No matches in this process" when the grid is empty
+    dtElsePaint();
+    if (rows.length) await dtElseNames(sc.table, rows, seq);
+  }
+  // process names: mirror_stage_menu (the table's processes) once per table, kept 10 minutes; an outside expert gets none
+  // (the list then says "Another process")
+  async function dtElseNames(table, rows, seq) {
+    const fresh = _dtElse.names && _dtElse.namesTable === table && Date.now() - _dtElse.namesAt < DT_ELSE.namesTtlMs;
+    if (fresh && rows.every(x => !x._surec || _dtElse.names.has(String(x._surec)))) return;
+    let r = null;
+    try { r = await aynaBridgeCall('mirror_stage_menu', { ids: rows.slice(0, 50).map(x => String(x._id)) }, null, { timeoutMs: 25000 }); } catch (e) { r = null; }
+    if (r && r.ok && r.data && Array.isArray(r.data.stages)) {
+      const m = new Map();
+      r.data.stages.forEach(s => { if (s && s.id) m.set(String(s.id), String(s.name || '').trim()); });
+      _dtElse.names = m; _dtElse.namesTable = table; _dtElse.namesAt = Date.now();
+    } else if (!_dtElse.names || _dtElse.namesTable !== table) { _dtElse.names = new Map(); _dtElse.namesTable = table; _dtElse.namesAt = Date.now(); }
+    if (seq === _dtElse.seq) dtElsePaint();
+  }
+  function dtElseName(sid) {
+    const n = _dtElse.names && sid ? _dtElse.names.get(String(sid)) : '';
+    return n || (sid ? dtElseT('Another process', 'Başka süreç') : dtElseT('No process', 'Süreçsiz'));
+  }
+  // the panel above the grid: one line with the count and the processes; the records under it (open by itself when this
+  // process has no match, so a search that "found nothing" shows where the record is)
+  function dtElsePaint() {
+    try {
+      const c = els.container;
+      let el = document.getElementById('dt-search-else');
+      const term = dtOutTerm();
+      const on = !!(c && c.parentNode && c.style.display !== 'none' && dtElseScope() && term.length >= DT_ELSE.minChars && _dtElse.key);
+      const rows = _dtElse.rows || [];
+      if (!on || (!_dtElse.loading && !rows.length)) { if (el) el.remove(); return; }
+      if (!el) {
+        el = document.createElement('section');
+        el.id = 'dt-search-else';
+        el.setAttribute('data-gx-notr', '1'); el.setAttribute('translate', 'no');
+        el.addEventListener('click', ev => {
+          const t = ev.target && ev.target.closest ? ev.target.closest('[data-else]') : null;
+          if (!t) return;
+          ev.preventDefault();
+          if (t.dataset.else === 'toggle') { _dtElse.open = !dtElseIsOpen(); dtElsePaint(); return; }
+          if (t.dataset.else === 'open') dtElseOpenRecord(t.dataset.id);
+        });
+      }
+      // right above the grid, under the search line (dt-search-hint) when there is one
+      if (el.nextSibling !== c || el.parentNode !== c.parentNode) c.parentNode.insertBefore(el, c);
+      if (_dtElse.loading) {
+        el.className = 'is-loading';
+        el.setAttribute('aria-busy', 'true');
+        const msg = dtElseT('Looking in other processes...', 'Diğer süreçlerde aranıyor...');
+        if (el.dataset.paint !== 'loading|' + msg) { el.dataset.paint = 'loading|' + msg; el.innerHTML = '<div class="dt-else-head" role="status"><span class="dt-else-spin" aria-hidden="true"></span><span class="dt-else-title"></span></div>'; el.querySelector('.dt-else-title').textContent = msg; }
+        return;
+      }
+      el.removeAttribute('aria-busy');
+      const open = dtElseIsOpen();
+      const groups = new Map();
+      rows.forEach(x => { const k = String(x._surec || ''); groups.set(k, (groups.get(k) || 0) + 1); });
+      const more = _dtElse.total > rows.length ? _dtElse.total : rows.length;
+      const title = more === 1 ? dtElseT('1 match in another process', 'Başka bir süreçte 1 eşleşme')
+        : dtElseT(more + (_dtElse.total > rows.length ? '+' : '') + ' matches in other processes', 'Diğer süreçlerde ' + more + (_dtElse.total > rows.length ? '+' : '') + ' eşleşme');
+      const sig = [open ? 1 : 0, more, rows.map(x => x._id + ':' + x._surec).join(','), _dtElse.names ? _dtElse.names.size : 0, dtElseT('en', 'tr')].join('|');
+      if (el.dataset.paint === sig) return;
+      el.dataset.paint = sig;
+      el.className = open ? 'is-open' : '';
+      const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+      let h = '<div class="dt-else-head"><svg class="dt-else-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>' +
+        '<span class="dt-else-title">' + esc(title) + '</span><span class="dt-else-groups">';
+      Array.from(groups.keys()).slice(0, 4).forEach(k => { h += '<span class="dt-else-pill">' + esc(dtElseName(k)) + ' <b>' + groups.get(k) + '</b></span>'; });
+      if (groups.size > 4) h += '<span class="dt-else-pill">+' + (groups.size - 4) + '</span>';
+      h += '</span><button type="button" class="dt-else-toggle" data-else="toggle" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="dt-else-list">' +
+        esc(open ? dtElseT('Hide', 'Gizle') : dtElseT('Show', 'Göster')) + '</button></div>';
+      if (open) {
+        h += '<ul class="dt-else-list" id="dt-else-list">';
+        rows.slice(0, DT_ELSE.show).forEach(x => {
+          h += '<li><button type="button" class="dt-else-row" data-else="open" data-id="' + esc(x._id) + '" title="' + esc(dtElseT('Open this record', 'Bu kaydı aç')) + '">' +
+            '<span class="dt-else-name">' + esc(dtElseTitle(x)) + '</span><span class="dt-else-stage">' + esc(dtElseName(x._surec)) + '</span>' +
+            '<span class="dt-else-go" aria-hidden="true">' + esc(dtElseT('Open', 'Aç')) + ' ›</span></button></li>';
+        });
+        h += '</ul>';
+        if (more > DT_ELSE.show) h += '<div class="dt-else-note">' + esc(dtElseT('Showing the ' + Math.min(DT_ELSE.show, rows.length) + ' most recently changed. Type more to narrow the search.', 'Son değişen ' + Math.min(DT_ELSE.show, rows.length) + ' kayıt gösteriliyor. Aramayı daraltmak için daha çok yazın.')) + '</div>';
+      }
+      el.innerHTML = h;
+    } catch (e) { log('[ELSE] paint failed', e && e.message); }
+  }
+  // open by itself when this process shows no row for the search; the person's own Show / Hide wins after that
+  function dtElseIsOpen() {
+    if (_dtElse.open !== null) return _dtElse.open;
+    let visible = 1;
+    try { visible = (state.hot && !state.hot.isDestroyed && typeof state.hot.countRows === 'function') ? state.hot.countRows() : (state.displayRows || []).length; } catch (e) { visible = 1; }
+    return !visible || !(state.displayRows || []).length;
+  }
+  // the record opens in the form, as a row click does (the form shows that record with its own process's buttons)
+  function dtElseOpenRecord(id) {
+    if (!/^\d{10,16}x\d{6,22}$/.test(String(id || ''))) return;
+    if (typeof window.bubble_fn_start !== 'function') { showWakeToast(dtElseT('Records cannot be opened on this page.', 'Bu sayfada kayıt açılamıyor.'), 'error'); return; }
+    try { window.bubble_fn_start([String(id)]); aynaLiveBoost('start'); } catch (e) { log('[ELSE] open failed', e && e.message); }
+  }
   function dtClearAllFilters() {
     if (!Object.keys(state.filterConfigs || {}).length) { dtFilterChipSync(); return; }
     state.filterConfigs = {};
@@ -5838,6 +6031,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     try { hideFilterPanel(); } catch (e) {}
     dtFilterChipSync();
     dtSearchHintSync();
+    dtElseReset();   // GX-ARAMA-SUREC: another process: its own "other processes"
     if (announce && had) showWakeToast('New view, filters cleared', 'info');
   }
   function dtRenderClaimWait(td, st, row) {
@@ -11487,6 +11681,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     dtXlRestoreSel();   // GX-EXCEL: after a cell edit the selected cells stay cells (not whole records)
     dtFilterChipSync();   // GX-FILTRE-SUREC
     dtSearchHintSync();   // GX-ARAMA-FILTRE
+    dtElsePaint();   // GX-ARAMA-SUREC: stays right above the grid, opens by itself when this process shows no match
 
     updateFooter();
     attachDoubleClickListener();
@@ -12047,6 +12242,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       els.search.value = '';
       applySearch('');
     }
+    if (clearValue) dtElseReset();   // GX-ARAMA-SUREC
   }
 
   function attachSearchListener() {
@@ -12055,6 +12251,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     let searchTimer = null;
     els.search.addEventListener('input', () => {
       dtFilterChipSync();   // GX-ARAMA-FILTRE: the filter chip turns loud as soon as a search is typed
+      dtElseSoon();   // GX-ARAMA-SUREC: the same search in the table's other processes
       if (searchTimer) clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
         searchTimer = null;
