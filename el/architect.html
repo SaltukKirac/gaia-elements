@@ -5046,18 +5046,32 @@
         }
       } catch (_he) { heroHTML = ''; }
 
+      // GALERI-SABIT (02.12): acilista renderTmplGrid 4-5 kez cagriliyor (liste, toolkits x3,
+      // hero satiri). Her cagri ayni icerigi innerHTML ile bastan kuruyordu: kartlar silinip
+      // yeniden geliyor, resimler yeniden yukleniyor, lang-tr Turkcesi bir kare Ingilizceye
+      // donuyordu = ekranda titreme. Uretilen HTML bir oncekiyle AYNIYSA ve grid'e baskasi
+      // dokunmadiysa DOM'a hic dokunulmaz. Kapatma: window.__gxNoGaleriSabit = true.
+      const _gxSameGrid = function (html) {
+        return !window.__gxNoGaleriSabit && grid.__gxHtml === html
+          && grid.firstElementChild && grid.firstElementChild === grid.__gxFirst;
+      };
+      const _gxMarkGrid = function (html) { grid.__gxHtml = html; grid.__gxFirst = grid.firstElementChild; };
+
       if (page.length === 0 && !draftCardHTML && !heroHTML) {
-        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px 0;color:#94a3b8;font-size:13px;">No results found</div>';
+        const _noRes = '<div style="grid-column:1/-1;text-align:center;padding:40px 0;color:#94a3b8;font-size:13px;">No results found</div>';
+        if (!_gxSameGrid(_noRes)) { grid.innerHTML = _noRes; _gxMarkGrid(_noRes); }
         if (pagination) pagination.style.display = 'none';
         return;
       }
 
       if (pagination) pagination.style.display = total <= tmplState.pageSize ? 'none' : 'flex';
-      if (pageInfo) pageInfo.textContent = `${tmplState.itemsFrom}–${until} / ${total}`;
+      const _pageTxt = `${tmplState.itemsFrom}–${until} / ${total}`;
+      if (pageInfo && pageInfo.__gxTxt !== _pageTxt) { pageInfo.textContent = _pageTxt; pageInfo.__gxTxt = _pageTxt; }
       if (prevBtn) prevBtn.disabled = tmplState.itemsFrom <= 1;
       if (nextBtn) nextBtn.disabled = until >= total;
 
-      grid.innerHTML = heroHTML + draftCardHTML + page.map(t => {
+      const _hadGridNoHero = !!(grid.__gxHtml && grid.firstElementChild && !document.getElementById('tmpl-hero-mount'));
+      const _gridHtml = heroHTML + draftCardHTML + page.map(t => {
         const orbit = renderOrbitArtwork(t.integrations);
         const [diffText, diffCls] = diffLabel(t.difficulty);
         const integPills = (t.integrations || []).slice(0, 2).map(i =>
@@ -5077,6 +5091,14 @@
           </div>`;
       }).join('');
 
+      if (_gxSameGrid(_gridHtml)) {
+        // Ayni icerik: kartlar ve hero yerinde kalir; yalniz ana sayfadaki kart tazelenir.
+        try { _gxCardRepaintAll(document.getElementById('tmpl-hero-mount')); } catch (_hp0) {}
+        return;
+      }
+      grid.innerHTML = _gridHtml;
+      _gxMarkGrid(_gridHtml);
+
       // Hero'yu ORTAK cizici dolduruyor. Cizemezse (satir bu arada kayboldu) bos mount
       // DOM'dan cikarilir: veriyle desteklenmeyen bos kutu ekranda kalmaz.
       var _hm = null;
@@ -5087,6 +5109,23 @@
           try { _ok = _gxRenderFlagshipCard(_hm, { source: 'templates_hero', secondary: 'detail' }); } catch (_hr) { _ok = false; }
           if (!_ok) { try { _hm.parentNode.removeChild(_hm); } catch (_hx) {} _hm = null; }
         }
+      }
+      // GALERI-SABIT: hero satiri liste geldikten sonra (acilistan ~8-11 sn sonra) cozuluyor;
+      // kartlar ekrandayken en uste birden ~200 px eklenince butun galeri sicriyordu. Kartlar
+      // zaten gorunuyorsa hero yumusak acilir (yukseklik + saydamlik), sert itme olmaz.
+      if (_hm && _hadGridNoHero && !window.__gxNoGaleriSabit) {
+        try {
+          if (!document.getElementById('gx-hero-enter-css')) {
+            const _st = document.createElement('style');
+            _st.id = 'gx-hero-enter-css';
+            _st.textContent = '@keyframes gxHeroEnter{from{opacity:0;max-height:0}to{opacity:1;max-height:640px}}'
+              + '#tmpl-hero-mount.gx-hero-enter{overflow:hidden;animation:gxHeroEnter .38s ease-out both}'
+              + '@media (prefers-reduced-motion:reduce){#tmpl-hero-mount.gx-hero-enter{animation:none}}';
+            document.head.appendChild(_st);
+          }
+          _hm.classList.add('gx-hero-enter');
+          _hm.addEventListener('animationend', function () { try { _hm.classList.remove('gx-hero-enter'); } catch (_) {} }, { once: true });
+        } catch (_he2) {}
       }
       // Liste bu render'da yuklendiyse ana sayfadaki mount da ayni satiri yeni gordu → tazele.
       // Kapi hero'ya BAGLI DEGIL: arama/filtre acikken veya 2. sayfada heroHTML bos olur ama
