@@ -9348,7 +9348,284 @@
         return badge;
       }
 
-      function buildCalendarPopover(config, { initialDate = "", onSelect, onClose, quickActionLabel = "Today", onQuickAction, closeLabel = "Close" }) {
+      /* TARIH-SECICI (01.12.2026, Saltuk: "form elementi day picker ux zayıf"): takvim konum dilinde (lang-tr TR ise Türkçe
+         ay / gün / düğme adları), başlıkta ay + yıl seçimi (doğum / ehliyet tarihi için ay ay geri tıklamak yok), komşu ay
+         günleri soluk ve tıklanabilir (ızgara hep 6 satır, panel zıplamaz), Temizle düğmesi, masaüstünde altta yer yoksa
+         yukarı açılır / kaydırma kutusunda kesilmez, elle yazımda "1.3.1990" → 01.03.1990 ve "010390" → 01.03.1990.
+         Kapatma: window.__bdfNoTarihSecici = true (eski takvim + eski yazım maskesi). */
+      function bdf_calOn() { try { return window.__bdfNoTarihSecici !== true; } catch (_) { return true; } }
+      function bdf_calTr() { try { return !!(window.__gxTr && window.__gxTr.lang === "tr"); } catch (_) { return false; } }
+      const BDF_CAL_TXT = {
+        Today: "Bugün", Now: "Şimdi", Close: "Kapat", Done: "Tamam", Clear: "Temizle",
+        "Previous month": "Önceki ay", "Next month": "Sonraki ay", Month: "Ay", Year: "Yıl", Calendar: "Takvim"
+      };
+      function bdf_calT(s) { return bdf_calTr() && BDF_CAL_TXT[s] ? BDF_CAL_TXT[s] : s; }
+      function bdf_calMonthNames() {
+        if (bdf_calTr()) return ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+        return ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+      }
+      function bdf_calWeekdays() {
+        return bdf_calTr() ? ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+      }
+      function bdf_datePlaceholder(withTime) {
+        if (!bdf_calOn() || !bdf_calTr()) return withTime ? "DD.MM.YYYY HH:MM" : "DD.MM.YYYY";
+        return withTime ? "GG.AA.YYYY SS:DD" : "GG.AA.YYYY";
+      }
+
+      // Elle yazım: rakam + ayraç (. / - boşluk :) → "GG.AA.YYYY[ SS:DD]". Ayraçla kapanan tek haneli gün / ay / saat başına
+      // 0 alır ("1.3." → "01.03."); finalize (blur / Enter) iki haneli yılı tamamlar (90 → 1990, 24 → 2024; eşik bu yıl + 5).
+      // Rakam / ayraç dışı ya da yıl başta (ISO, "Sep 23, 2026", yapıştırılan "2024-04-15T…") → null: eski çözümleyici kalır.
+      function bdf_dateSmart(raw, withTime, finalize) {
+        const s = String(raw || "");
+        if (!bdf_calOn() || !s.trim() || !/^[\d\s.\/\-:,]+$/.test(s) || /^\s*\d{4}[\-\/.]/.test(s)) return null;
+        const widths = withTime ? [2, 2, 4, 2, 2] : [2, 2, 4];
+        const slots = widths.map(() => "");
+        let slot = 0;
+        for (let i = 0; i < s.length && slot < widths.length; i += 1) {
+          const ch = s[i];
+          if (ch >= "0" && ch <= "9") {
+            if (slots[slot].length >= widths[slot]) { slot += 1; if (slot >= widths.length) break; }
+            slots[slot] += ch;
+          } else if (slots[slot].length) {
+            if (widths[slot] === 2 && slots[slot].length === 1) slots[slot] = "0" + slots[slot];
+            if (slot === 2 && slots[2].length === 2) slots[2] = bdf_dateExpandYear(slots[2]);
+            if (slots[slot].length === widths[slot] && slot + 1 < widths.length) slot += 1;
+          }
+        }
+        if (finalize && slots[2].length === 2 && slots[0].length === 2 && slots[1].length === 2 && !slots[3]) {
+          slots[2] = bdf_dateExpandYear(slots[2]);
+        }
+        const seps = [".", ".", " ", ":"];
+        let out = "";
+        for (let k = 0; k < widths.length; k += 1) {
+          if (!slots[k] && k > slot) break;
+          if (k > 0) out += seps[k - 1];
+          out += slots[k];
+        }
+        return out.replace(/\s+$/, "");
+      }
+      function bdf_dateExpandYear(yy) {
+        const n = Number(yy);
+        const y = new Date().getFullYear();
+        return String(2000 + n > y + 5 ? 1900 + n : 2000 + n);
+      }
+
+      // Masaüstü: takvimin altında yer yoksa (pencere ya da formun kaydırma kutusu) yukarı açılır; yine sığmazsa kutu kayar.
+      // Mobil (≤ 900 px) alt panel olduğundan dokunulmaz.
+      function bdf_placePicker(pop, anchor) {
+        if (!pop) return;
+        pop.classList.remove("is-up");
+        if (!bdf_calOn()) return;
+        try {
+          if (window.matchMedia && window.matchMedia("(max-width: 900px)").matches) return;
+          const a = (anchor || pop.parentElement).getBoundingClientRect();
+          let top = 0;
+          let bottom = window.innerHeight || document.documentElement.clientHeight || 0;
+          for (let el = pop.parentElement; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+            const oy = getComputedStyle(el).overflowY;
+            if (oy !== "visible" && el.scrollHeight > el.clientHeight + 1) {
+              const r = el.getBoundingClientRect();
+              top = Math.max(top, r.top);
+              bottom = Math.min(bottom, r.bottom);
+            }
+          }
+          const h = pop.offsetHeight || 330;
+          const below = bottom - a.bottom;
+          const above = a.top - top;
+          // Yukarı yalnız tam sığarsa: üstte içerik başı kaydırılamaz, alta taşan takvimi ise kutu kaydırarak gösterir.
+          if (below < h + 12 && above >= h + 12) pop.classList.add("is-up");
+          requestAnimationFrame(() => {
+            try {
+              const r = pop.getBoundingClientRect();
+              if (r.top < top || r.bottom > bottom) pop.scrollIntoView({ block: "nearest", inline: "nearest" });
+            } catch (_) { }
+          });
+        } catch (_) { }
+      }
+
+      function buildCalendarPopover(config, { initialDate = "", onSelect, onClose, quickActionLabel = "Today", onQuickAction, closeLabel = "Close", onClear }) {
+        if (!bdf_calOn()) return buildCalendarPopoverLegacy(config, { initialDate, onSelect, onClose, quickActionLabel, onQuickAction, closeLabel });
+        const popover = document.createElement("div");
+        popover.className = "picker-popover gx-cal";
+        popover.setAttribute("aria-hidden", "true");
+        popover.setAttribute("role", "dialog");
+        popover.setAttribute("aria-label", bdf_calT("Calendar"));
+        const header = document.createElement("div");
+        header.className = "picker-header";
+        const prevBtn = document.createElement("button");
+        prevBtn.type = "button";
+        prevBtn.tabIndex = -1;
+        prevBtn.className = "picker-nav";
+        prevBtn.textContent = "‹";
+        prevBtn.setAttribute("aria-label", bdf_calT("Previous month"));
+        const nextBtn = document.createElement("button");
+        nextBtn.type = "button";
+        nextBtn.tabIndex = -1;
+        nextBtn.className = "picker-nav";
+        nextBtn.textContent = "›";
+        nextBtn.setAttribute("aria-label", bdf_calT("Next month"));
+        const title = document.createElement("div");
+        title.className = "picker-title";
+        const monthSel = document.createElement("select");
+        monthSel.className = "picker-select picker-month";
+        monthSel.tabIndex = -1;
+        monthSel.setAttribute("aria-label", bdf_calT("Month"));
+        bdf_calMonthNames().forEach((name, i) => {
+          const o = document.createElement("option");
+          o.value = String(i);
+          o.textContent = name;
+          monthSel.append(o);
+        });
+        const yearSel = document.createElement("select");
+        yearSel.className = "picker-select picker-year";
+        yearSel.tabIndex = -1;
+        yearSel.setAttribute("aria-label", bdf_calT("Year"));
+        title.append(monthSel, yearSel);
+        header.append(prevBtn, title, nextBtn);
+
+        const grid = document.createElement("div");
+        grid.className = "picker-grid";
+
+        const actions = document.createElement("div");
+        actions.className = "picker-actions";
+        const todayBtn = document.createElement("button");
+        todayBtn.type = "button";
+        todayBtn.tabIndex = -1;
+        todayBtn.className = "ghost picker-quick";
+        todayBtn.textContent = bdf_calT(quickActionLabel);
+        const clearBtn = document.createElement("button");
+        clearBtn.type = "button";
+        clearBtn.tabIndex = -1;
+        clearBtn.className = "ghost picker-clear";
+        clearBtn.textContent = bdf_calT("Clear");
+        const closeBtn = document.createElement("button");
+        closeBtn.type = "button";
+        closeBtn.tabIndex = -1;
+        closeBtn.className = "ghost picker-close";
+        closeBtn.textContent = bdf_calT(closeLabel);
+        const left = document.createElement("div");
+        left.className = "picker-actions-left";
+        left.append(todayBtn);
+        if (typeof onClear === "function") left.append(clearBtn);
+        actions.append(left, closeBtn);
+
+        popover.append(header, grid, actions);
+
+        const pad2 = (n) => String(n).padStart(2, "0");
+        const isoOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+        let selectedDate = initialDate;
+        let viewDate = initialDate ? new Date(`${initialDate}T00:00:00`) : new Date(`${getDateFromIso(getCurrentDateTime(config))}T00:00:00`);
+        if (isNaN(viewDate.getTime())) viewDate = new Date();
+        let yearRange = "";
+
+        const fillYears = (viewYear) => {
+          const thisYear = new Date().getFullYear();
+          const lo = Math.min(1900, viewYear);
+          const hi = Math.max(thisYear + 10, viewYear);
+          if (yearRange === `${lo}-${hi}`) return;
+          yearRange = `${lo}-${hi}`;
+          yearSel.innerHTML = "";
+          for (let y = hi; y >= lo; y -= 1) {
+            const o = document.createElement("option");
+            o.value = String(y);
+            o.textContent = String(y);
+            yearSel.append(o);
+          }
+        };
+
+        const selectDate = (dateValue, emitChange = true) => {
+          selectedDate = dateValue;
+          if (dateValue) {
+            const d = new Date(`${dateValue}T00:00:00`);
+            if (!isNaN(d.getTime())) viewDate = d;
+          }
+          render();
+          if (emitChange) onSelect(dateValue);
+        };
+
+        const render = () => {
+          grid.innerHTML = "";
+          bdf_calWeekdays().forEach((label, i) => {
+            const weekday = document.createElement("div");
+            weekday.className = "picker-weekday" + (i >= 5 ? " is-weekend" : "");
+            weekday.textContent = label;
+            grid.append(weekday);
+          });
+          const year = viewDate.getFullYear();
+          const month = viewDate.getMonth();
+          fillYears(year);
+          monthSel.value = String(month);
+          yearSel.value = String(year);
+          const monthNames = bdf_calMonthNames();
+          const firstDay = new Date(year, month, 1);
+          const startDay = (firstDay.getDay() + 6) % 7;
+          const todayValue = getDateFromIso(getCurrentDateTime(config));
+          // Hep 6 hafta (42 gün): panel yüksekliği aydan aya değişmez; komşu ay günleri soluk ama seçilebilir.
+          for (let i = 0; i < 42; i += 1) {
+            const d = new Date(year, month, 1 - startDay + i);
+            const dateValue = isoOf(d);
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "picker-day";
+            button.tabIndex = -1;
+            button.textContent = String(d.getDate());
+            button.setAttribute("aria-label", `${d.getDate()} ${monthNames[d.getMonth()]} ${d.getFullYear()}`);
+            if (d.getMonth() !== month) button.classList.add("is-outside");
+            const wd = (d.getDay() + 6) % 7;
+            if (wd >= 5) button.classList.add("is-weekend");
+            if (dateValue === todayValue) { button.classList.add("is-today"); button.setAttribute("aria-current", "date"); }
+            if (dateValue === selectedDate) { button.classList.add("is-selected"); button.setAttribute("aria-pressed", "true"); }
+            button.addEventListener("click", () => {
+              selectDate(dateValue);
+            });
+            grid.append(button);
+          }
+        };
+
+        const updateView = (direction) => {
+          viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth() + direction, 1);
+          render();
+        };
+
+        prevBtn.addEventListener("click", () => updateView(-1));
+        nextBtn.addEventListener("click", () => updateView(1));
+        monthSel.addEventListener("change", () => {
+          viewDate = new Date(viewDate.getFullYear(), Number(monthSel.value), 1);
+          render();
+        });
+        yearSel.addEventListener("change", () => {
+          viewDate = new Date(Number(yearSel.value), viewDate.getMonth(), 1);
+          render();
+        });
+        todayBtn.addEventListener("click", () => {
+          if (onQuickAction) {
+            onQuickAction({ selectDate });
+            return;
+          }
+          const todayValue = getDateFromIso(getCurrentDateTime(config));
+          selectDate(todayValue);
+        });
+        clearBtn.addEventListener("click", () => {
+          selectedDate = "";
+          render();
+          if (typeof onClear === "function") onClear();
+        });
+        closeBtn.addEventListener("click", () => {
+          popover.classList.remove("open");
+          if (onClose) onClose();
+        });
+
+        render();
+
+        return {
+          element: popover,
+          setSelectedDate(dateValue) {
+            selectDate(dateValue, false);
+          }
+        };
+      }
+
+      function buildCalendarPopoverLegacy(config, { initialDate = "", onSelect, onClose, quickActionLabel = "Today", onQuickAction, closeLabel = "Close" }) {
         const popover = document.createElement("div");
         popover.className = "picker-popover";
         popover.setAttribute("aria-hidden", "true");
@@ -18691,7 +18968,8 @@
             dateInput.className = "field-input is-date-input";
             dateInput.id = `field-${field.key}`;
             dateInput.setAttribute("aria-describedby", `error-${field.key}`);
-            dateInput.placeholder = field.placeholder || "DD.MM.YYYY";
+            dateInput.placeholder = field.placeholder || bdf_datePlaceholder(false);
+            dateInput.autocomplete = "off";
             dateInput.inputMode = "numeric";
             inputEl = dateInput;
 
@@ -18716,7 +18994,8 @@
                 closePopover();
               },
               // Yalnız tıklamada çalışır (onSelect gibi) → aşağıdaki const tanımı sorun değil.
-              onClose: () => closePopover()
+              onClose: () => closePopover(),
+              onClear: () => { syncDate(""); closePopover(); }
             });
 
             control.append(dateInput, calendar.element);
@@ -18734,6 +19013,7 @@
               calendar.element.classList.add("open");
               calendar.element.setAttribute("aria-hidden", "false");
               document.addEventListener("click", handleOutside);
+              bdf_placePicker(calendar.element, dateInput);
             };
 
             const closePopover = () => {
@@ -18746,7 +19026,22 @@
             calendar.element.__bdfClosePopover = closePopover;
 
 
-            const syncDate = (raw) => {
+            const syncDate = (raw, finalize) => {
+              // TARIH-SECICI: yazım sürerken tek haneli gün / ay ve iki haneli yıl doğru okunur (bdf_dateSmart).
+              const smart = raw ? bdf_dateSmart(raw, false, finalize) : null;
+              if (smart !== null) {
+                dateInput.value = smart;
+                const parsed = parseDateDisplay(smart);
+                if (smart.length === 10 && parsed && isValidDateString(parsed)) {
+                  setFieldValue(field.key, parsed, field, smart);
+                  calendar.setSelectedDate(parsed);
+                } else {
+                  setFieldValue(field.key, "", field, smart);
+                  calendar.setSelectedDate("");
+                }
+                updateError(control, field);
+                return;
+              }
               if (!raw) {
                 dateInput.value = "";
                 setFieldValue(field.key, "", field, "");
@@ -18784,7 +19079,7 @@
             dateInput.addEventListener("input", (event) => syncDate(event.target.value));
             dateInput.addEventListener("blur", (event) => {
               state.touched[field.key] = true;
-              syncDate(event.target.value);
+              syncDate(event.target.value, true);
             });
             dateInput.addEventListener("focus", () => {
               if (!calendar.element.classList.contains("open")) openPopover();
@@ -18810,7 +19105,8 @@
             datetimeInput.className = "field-input is-date-input";
             datetimeInput.id = `field-${field.key}`;
             datetimeInput.setAttribute("aria-describedby", `error-${field.key}`);
-            datetimeInput.placeholder = field.placeholder || "DD.MM.YYYY HH:MM";
+            datetimeInput.placeholder = field.placeholder || bdf_datePlaceholder(true);
+            datetimeInput.autocomplete = "off";
             datetimeInput.inputMode = "numeric";
             inputEl = datetimeInput;
 
@@ -18868,7 +19164,8 @@
               },
               // Gün seçince panel açık kalır → düğme "Done"; yalnız tıklamada çalışır.
               closeLabel: "Done",
-              onClose: () => closePopover()
+              onClose: () => closePopover(),
+              onClear: () => { selectedDate = ""; selectedTime = ""; syncDatetime(""); closePopover(); }
             });
 
             const timeRow = document.createElement("div");
@@ -18917,7 +19214,21 @@
             hourSelect.addEventListener("change", updateTime);
             minuteSelect.addEventListener("change", updateTime);
 
-            timeRow.append(hourSelect, minuteSelect);
+            if (bdf_calOn()) {
+              // TARIH-SECICI: "Saat  [SS] : [DD]" — kutuların ne olduğu yazılı.
+              timeRow.classList.add("gx-time");
+              const timeLabel = document.createElement("span");
+              timeLabel.className = "picker-time-label";
+              timeLabel.textContent = bdf_calTr() ? "Saat" : "Time";
+              const colon = document.createElement("span");
+              colon.className = "picker-time-colon";
+              colon.textContent = ":";
+              hourSelect.setAttribute("aria-label", bdf_calTr() ? "Saat" : "Hour");
+              minuteSelect.setAttribute("aria-label", bdf_calTr() ? "Dakika" : "Minute");
+              timeRow.append(timeLabel, hourSelect, colon, minuteSelect);
+            } else {
+              timeRow.append(hourSelect, minuteSelect);
+            }
             calendar.element.insertBefore(timeRow, calendar.element.lastElementChild);
 
             control.append(datetimeInput, calendar.element);
@@ -18936,6 +19247,9 @@
               calendar.element.classList.add("open");
               calendar.element.setAttribute("aria-hidden", "false");
               document.addEventListener("click", handleOutside);
+              // Saat seçilmemişse kutular 00:00 yerine şimdiki saati gösterir (gün seçilince yazılacak saat budur).
+              if (!selectedTime && bdf_calOn()) setTimeSelects(getTimeFromIso(getCurrentDateTime(config)));
+              bdf_placePicker(calendar.element, datetimeInput);
             };
 
             const closePopover = () => {
@@ -18948,7 +19262,28 @@
             calendar.element.__bdfClosePopover = closePopover;
 
 
-            const syncDatetime = (raw) => {
+            const syncDatetime = (raw, finalize) => {
+              // TARIH-SECICI: "1.3.2024 9:05" gibi yazım doğru okunur; tam değer GG.AA.YYYY SS:DD (16 karakter).
+              const smart = raw ? bdf_dateSmart(raw, true, finalize) : null;
+              if (smart !== null) {
+                datetimeInput.value = smart;
+                const parsed = smart.length === 16 ? parseDateTimeDisplay(smart, config) : "";
+                if (parsed) {
+                  selectedDate = getDateFromIso(parsed);
+                  selectedTime = getTimeFromIso(parsed);
+                  calendar.setSelectedDate(selectedDate);
+                  setTimeSelects(selectedTime);
+                  setFieldValue(field.key, parsed, field, smart);
+                } else if (finalize && smart.length === 10 && isValidDateString(parseDateDisplay(smart))) {
+                  // Yalnız tarih yazıldı: saat 00:00 (eski davranış, normalizeDateTimeInput ile aynı).
+                  syncDatetime(`${smart} 00:00`);
+                  return;
+                } else {
+                  setFieldValue(field.key, "", field, smart);
+                }
+                updateError(control, field);
+                return;
+              }
               if (!raw) {
                 datetimeInput.value = "";
                 setFieldValue(field.key, "", field, "");
@@ -18985,7 +19320,7 @@
             datetimeInput.addEventListener("input", (event) => syncDatetime(event.target.value));
             datetimeInput.addEventListener("blur", (event) => {
               state.touched[field.key] = true;
-              syncDatetime(event.target.value);
+              syncDatetime(event.target.value, true);
             });
             datetimeInput.addEventListener("focus", () => {
               if (!calendar.element.classList.contains("open")) openPopover();
@@ -21663,6 +21998,226 @@
       /* Açıkken hafif bir backdrop */
       #bdf-root .picker-popover.open {
         box-shadow: 0 -8px 32px -12px rgba(15, 23, 42, .25) !important;
+      }
+    }
+  </style>
+
+  <!-- TARIH-SECICI (01.12.2026): yeni takvimin görünümü. Yalnız .gx-cal (yeni takvim) seçicileri; kapatma
+       window.__bdfNoTarihSecici = true eski takvimi kurar, bu kurallar ona dokunmaz. -->
+  <style data-bdf-tarih-secici>
+    #bdf-root .picker-popover.gx-cal {
+      width: 296px;
+      padding: 12px;
+      gap: 8px;
+    }
+
+    /* Altta yer yoksa alanın üstünde açılır (bdf_placePicker). Mobil alt panelde kurallar !important ile ezilir. */
+    #bdf-root .picker-popover.gx-cal.is-up {
+      top: auto;
+      bottom: calc(100% + 8px);
+    }
+
+    #bdf-root .gx-cal .picker-header {
+      gap: 4px;
+    }
+
+    #bdf-root .gx-cal .picker-title {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    #bdf-root .gx-cal select.picker-select {
+      width: auto !important;
+      min-width: 0 !important;
+      max-width: none !important;
+      height: 30px !important;
+      min-height: 30px !important;
+      padding: 0 20px 0 8px !important;
+      border: 1px solid transparent !important;
+      border-radius: var(--gx-r-sm, 6px) !important;
+      background-color: transparent !important;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2394a3b8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+      background-repeat: no-repeat !important;
+      background-position: right 6px center !important;
+      -webkit-appearance: none;
+      appearance: none;
+      font-size: 0.86rem !important;
+      font-weight: 650 !important;
+      color: var(--gx-ink, #0f172a) !important;
+      cursor: pointer;
+      box-shadow: none !important;
+    }
+
+    #bdf-root .gx-cal select.picker-select:hover,
+    #bdf-root .gx-cal select.picker-select:focus {
+      background-color: var(--gx-field, #f6f7f9) !important;
+      border-color: var(--gx-line, #e2e8f0) !important;
+    }
+
+    #bdf-root .gx-cal .picker-nav {
+      width: 30px;
+      height: 30px;
+      flex: 0 0 auto;
+      font-size: 1.05rem;
+      line-height: 1;
+      border-color: transparent;
+      background: transparent;
+    }
+
+    #bdf-root .gx-cal .picker-nav:hover {
+      background: var(--gx-field, #f6f7f9);
+      border-color: var(--gx-line, #e2e8f0);
+    }
+
+    #bdf-root .gx-cal .picker-grid {
+      gap: 2px;
+      font-size: 0.8rem;
+    }
+
+    #bdf-root .gx-cal .picker-weekday {
+      font-size: 0.7rem;
+      color: var(--gx-ink-3, #94a3b8);
+      padding: 2px 0 4px;
+    }
+
+    #bdf-root .gx-cal .picker-day {
+      height: 34px;
+      padding: 0;
+      border-radius: 8px;
+      font-variant-numeric: tabular-nums;
+      color: var(--gx-ink, #0f172a);
+      position: relative;
+    }
+
+    #bdf-root .gx-cal .picker-day:hover {
+      background: var(--gx-field, #f1f5f9);
+    }
+
+    #bdf-root .gx-cal .picker-day.is-weekend {
+      color: var(--gx-ink-2, #475569);
+    }
+
+    #bdf-root .gx-cal .picker-day.is-outside {
+      color: #cbd5e1;
+    }
+
+    #bdf-root .gx-cal .picker-day.is-today {
+      border-color: transparent;
+      color: var(--gx-primary-deep, #4f46e5);
+      font-weight: 700;
+    }
+
+    #bdf-root .gx-cal .picker-day.is-today::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      bottom: 4px;
+      width: 4px;
+      height: 4px;
+      margin-left: -2px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    #bdf-root .gx-cal .picker-day.is-selected,
+    #bdf-root .gx-cal .picker-day.is-selected:hover {
+      background: var(--gx-primary, #6366f1);
+      border-color: var(--gx-primary, #6366f1);
+      color: #fff;
+      font-weight: 700;
+    }
+
+    #bdf-root .gx-cal .picker-time.gx-time {
+      display: grid;
+      grid-template-columns: 1fr 64px auto 64px;
+      align-items: center;
+      gap: 6px;
+      border-top: 1px solid var(--gx-line-soft, #eef2f7);
+      padding-top: 8px;
+    }
+
+    #bdf-root .gx-cal .picker-time-label {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--gx-ink-2, #475569);
+    }
+
+    #bdf-root .gx-cal .picker-time-colon {
+      font-weight: 700;
+      color: var(--gx-ink-2, #475569);
+    }
+
+    #bdf-root .gx-cal .picker-time.gx-time select {
+      width: 64px !important;
+      height: 32px !important;
+      min-height: 32px !important;
+      padding: 0 8px !important;
+      border: 1px solid var(--gx-line, #e2e8f0) !important;
+      border-radius: var(--gx-r-sm, 6px) !important;
+      background-color: var(--gx-field, #f6f7f9) !important;
+      font-variant-numeric: tabular-nums;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    #bdf-root .gx-cal .picker-actions {
+      border-top: 1px solid var(--gx-line-soft, #eef2f7);
+      padding-top: 8px;
+    }
+
+    #bdf-root .gx-cal .picker-actions-left {
+      display: flex;
+      gap: 4px;
+    }
+
+    #bdf-root .gx-cal .picker-actions button {
+      font-size: 0.78rem;
+      padding: 6px 10px;
+    }
+
+    #bdf-root .gx-cal .picker-actions .picker-quick {
+      color: var(--gx-primary-deep, #4f46e5);
+      font-weight: 600;
+    }
+
+    #bdf-root .gx-cal .picker-actions .picker-close {
+      font-weight: 600;
+      color: var(--gx-ink, #0f172a);
+    }
+
+    @media (max-width: 900px) {
+      #bdf-root .picker-popover.gx-cal {
+        width: auto !important;
+      }
+
+      #bdf-root .gx-cal select.picker-select {
+        height: 44px !important;
+        min-height: 44px !important;
+        font-size: 16px !important;
+      }
+
+      #bdf-root .gx-cal .picker-day {
+        height: auto;
+        min-height: 44px;
+      }
+
+      #bdf-root .gx-cal .picker-time.gx-time {
+        grid-template-columns: 1fr 80px auto 80px;
+      }
+
+      #bdf-root .gx-cal .picker-time.gx-time select {
+        width: 80px !important;
+        height: 44px !important;
+        min-height: 44px !important;
+      }
+
+      #bdf-root .gx-cal .picker-actions button {
+        min-height: 44px;
+        font-size: 0.9rem;
       }
     }
   </style>
