@@ -204,7 +204,8 @@
   .shot{max-width:100%;border-radius:var(--r);box-shadow:0 14px 44px rgba(0,0,0,.1);border:1px solid var(--line)}
 
   /* ── browse mode — same card system as AI Architect template grid ── */
-  .browse-hero{text-align:center;padding:72px 0 40px}
+  .browse-hero{text-align:center;padding:56px 0 28px}
+  .browse-hero+section{padding-top:0}
   .browse-hero h1{font-size:clamp(34px,5vw,50px);font-weight:700;letter-spacing:-.016em;line-height:1.08;margin-bottom:14px}
   .browse-hero p{font-size:18px;color:var(--sec);max-width:540px;margin:0 auto 36px}
   .browse-search{max-width:560px;margin:0 auto;position:relative}
@@ -216,6 +217,9 @@
   .browse-select:focus{border-color:var(--blue)}
   .browse-count{text-align:center;font-size:13.5px;color:var(--sec);margin:16px auto 0}
   .browse-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px;max-width:980px;margin:0 auto}
+  /* on a phone the heading and the two stacked filter boxes filled the whole first screen: a visitor with a search link saw no card */
+  @media(max-width:640px){.browse-hero{padding:24px 0 16px}.browse-hero .eyebrow{font-size:14px;margin-bottom:8px}.browse-hero h1{font-size:28px;margin-bottom:10px;text-wrap:balance}.browse-hero h1 br{display:none}.browse-hero p{font-size:16px;line-height:1.45;margin-bottom:18px}.browse-filters{flex-wrap:nowrap;margin-top:10px}.browse-select{flex:1 1 0;min-width:0;min-height:44px;padding:10px 28px 10px 12px;text-overflow:ellipsis}.browse-count{margin-top:12px}}
+  @media(max-width:640px),(pointer:coarse){.browse-select{font-size:16px}}   /* iPhone and iPad zoom the page into a field with text under 16px */
   /* pagination — e-commerce product-listing style; renders one page of cards so the DOM stays light */
   .browse-pager{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px;max-width:980px;margin:38px auto 0}
   .browse-pager button{min-width:40px;height:40px;padding:0 12px;border:1px solid var(--line);background:#fff;border-radius:var(--gx-r-md,10px);font-family:var(--font);font-size:14px;font-weight:600;color:var(--ink);cursor:pointer;transition:border-color .18s,background .18s,color .18s,box-shadow .18s}
@@ -1409,11 +1413,12 @@ html #gxRail.gxr3 .gx3-burger{display:none}
   function gxTrack(name,params){gxGA(name,params||{});gxClarity('event',name);}
   function gxTag(k,v){if(v==null||v==='')return;gxClarity('set',k,String(v));}
   function gxDebounce(fn,ms){var t;return function(){var a=arguments,c=this;clearTimeout(t);t=setTimeout(function(){fn.apply(c,a);},ms||700);};}
-  var gxTrackSearch=gxDebounce(function(q){q=(q||'').trim();if(q.length<2)return;gxTag('searched','yes');gxTrack('view_search_results',{search_term:q});},900);
+  var gxTrackSearch=gxDebounce(function(q){q=(q||'').trim();if(q.length<2)return;gxTag('searched','yes');gxTrack('view_search_results',{search_term:gxAraSafe(q)});},900);
   // 30.07 (redesign-plan alimi): sifir-sonuc aramalari olay olarak kaydet (Quality dashboard sinyali;
   // otomatik yayin sinyali DEGIL). Ayni kombinasyon icin bir kez atesler.
   var gxZeroLast='';
-  var gxTrackZero=gxDebounce(function(){gxTrack('zero_result_search',{search_term:(browseState.query||'').trim(),category:browseState.cat||'',integration:browseState.integ||''});},1200);
+  var gxTrackZero=gxDebounce(function(){var b=browseState,k=(b.query||'').toLowerCase().trim()+'|'+b.cat+'|'+b.integ;if(!b.miss||k===gxZeroLast)return;gxZeroLast=k;   // still without a fitting card, once per search
+    gxTrack('zero_result_search',{search_term:gxAraSafe(b.query),category:b.cat||'',integration:b.integ||''});},1200);
   // one delegated listener covers card clicks (browse + "more like this") and pricing intent
   document.addEventListener('click',function(e){
     var el=e.target;if(!el||!el.closest)return;
@@ -1499,11 +1504,11 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     browseEyebrow:'AI Agent Templates',
     browseH1:'Ready-to-use AI agent templates<br>for every business task.',
     browseSub:'Pick a template, connect your apps, and the agent starts reading, triaging, reviewing and drafting - you decide how much runs on its own.',
-    searchPh:'Search by name, category, integration…',searchAria:'Search templates',
+    searchPh:'Search by name, category, app…',searchAria:'Search templates',
     catAria:'Filter by category',integAria:'Filter by integration',
     allCats:'All categories',allIntegs:'All integrations',
     assistant1:'assistant',assistantN:'assistants',
-    noResults:'No results found.',
+    noResults:'No results found.',nearRes:'No template matches every word. These come closest.',
     noResultsHelp:'Try fewer filters or a shorter search.',clearFilters:'Clear filters',exploreByApp:'Or explore by app:',
     popular:'Popular',customize:'Customize →',
     diffEasy:'Easy',diffMedium:'Medium',diffHard:'Hard',
@@ -1559,6 +1564,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     prepChanMsg:'A test {app} channel or workspace you can connect for the run.',
     trust1b:'No code',trust1x:'Describe it in plain language — Gaia builds it.',
     trust2b:'Free to start',trust2x:'100 free flows every month, then pay-as-you-go.',
+    trust2bAx:'One subscription',trust2xAx:'No per-email or per-flow charges.',   // AITHIA mail cards only (sold as packages)
     /* 14.09 G4b: the absolute "never used to train models" claim had nothing behind it in the repo; this
        sentence is verifiable and points at the policy. G2c: no event-time claim over a polled trigger. */
     trust3b:'Private &amp; isolated',trust3x:'Your results live in your own workspace. See the privacy policy for how your data is handled.',
@@ -1602,11 +1608,11 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     browseEyebrow:'AI Asistanları',
     browseH1:'Her iş görevi için<br>hazır bir AI asistanı.',
     browseSub:'Kütüphaneye göz atın, bir şablon seçin ve AI Architect ile kodsuz özelleştirin.',
-    searchPh:'İsim, kategori veya entegrasyon ara…',searchAria:'Şablonlarda ara',
-    catAria:'Kategoriye göre filtrele',integAria:'Entegrasyona göre filtrele',
-    allCats:'Tüm kategoriler',allIntegs:'Tüm entegrasyonlar',
+    searchPh:'Ad, kategori, uygulama ara…',searchAria:'Şablonlarda ara',
+    catAria:'Kategoriye göre filtrele',integAria:'Uygulamaya göre filtrele',
+    allCats:'Tüm kategoriler',allIntegs:'Tüm uygulamalar',
     assistant1:'asistan',assistantN:'asistan',
-    noResults:'Sonuç bulunamadı.',
+    noResults:'Sonuç bulunamadı.',nearRes:'Bütün kelimeleri taşıyan şablon yok. En yakınları bunlar.',
     noResultsHelp:'Daha az filtre veya daha kısa bir arama deneyin.',clearFilters:'Filtreleri temizle',exploreByApp:'Ya da uygulamaya göre keşfedin:',
     popular:'Popüler',customize:'Özelleştir →',
     diffEasy:'Kolay',diffMedium:'Orta',diffHard:'Zor',
@@ -1637,6 +1643,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     prepChanMsg:'Koşu için bağlayabileceğiniz bir test {app} kanalı veya çalışma alanı.',
     trust1b:'Kod yok',trust1x:'Sade bir dille anlatın — Gaia sizin için kursun.',
     trust2b:'Ücretsiz başlayın',trust2x:'Her ay 100 ücretsiz flow, sonrası kullandıkça öde.',
+    trust2bAx:'Tek abonelik',trust2xAx:'Mail ya da flow başına ücret yok.',
     trust3b:'Özel &amp; izole',trust3x:'Sonuçlarınız kendi çalışma alanınızda durur. Verilerinizin nasıl işlendiğini gizlilik politikasında bulabilirsiniz.',
     trust4b:'Kontrol sizde',trust4x:'Elle çalıştırın ya da yeni öğeleri kendisi alsın. Otonomi seviyesini siz belirlersiniz.',
     dHeadDefault:'Ham girdiden yapılandırılmış sonuca.',
@@ -1678,7 +1685,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     catAria:'Filtrar por categoría',integAria:'Filtrar por integración',
     allCats:'Todas las categorías',allIntegs:'Todas las integraciones',
     assistant1:'asistente',assistantN:'asistentes',
-    noResults:'No se encontraron resultados.',
+    noResults:'No se encontraron resultados.',nearRes:'Ninguna plantilla tiene todas las palabras. Estas son las más parecidas.',
     noResultsHelp:'Prueba con menos filtros o una búsqueda más corta.',clearFilters:'Borrar filtros',exploreByApp:'O explora por aplicación:',
     popular:'Popular',customize:'Personalizar →',
     diffEasy:'Fácil',diffMedium:'Media',diffHard:'Difícil',
@@ -1749,7 +1756,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     catAria:'Nach Kategorie filtern',integAria:'Nach Integration filtern',
     allCats:'Alle Kategorien',allIntegs:'Alle Integrationen',
     assistant1:'Assistent',assistantN:'Assistenten',
-    noResults:'Keine Ergebnisse gefunden.',
+    noResults:'Keine Ergebnisse gefunden.',nearRes:'Keine Vorlage enthält alle Wörter. Diese kommen am nächsten.',
     noResultsHelp:'Versuchen Sie weniger Filter oder eine kürzere Suche.',clearFilters:'Filter zurücksetzen',exploreByApp:'Oder nach App entdecken:',
     popular:'Beliebt',customize:'Anpassen →',
     diffEasy:'Leicht',diffMedium:'Mittel',diffHard:'Schwer',
@@ -1820,7 +1827,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     catAria:'Filtrer par catégorie',integAria:'Filtrer par intégration',
     allCats:'Toutes les catégories',allIntegs:'Toutes les intégrations',
     assistant1:'assistant',assistantN:'assistants',
-    noResults:'Aucun résultat trouvé.',
+    noResults:'Aucun résultat trouvé.',nearRes:'Aucun modèle ne contient tous les mots. Voici les plus proches.',
     noResultsHelp:'Essayez moins de filtres ou une recherche plus courte.',clearFilters:'Effacer les filtres',exploreByApp:'Ou explorez par application :',
     popular:'Populaire',customize:'Personnaliser →',
     diffEasy:'Facile',diffMedium:'Moyen',diffHard:'Difficile',
@@ -1891,7 +1898,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     catAria:'Filtrar por categoria',integAria:'Filtrar por integração',
     allCats:'Todas as categorias',allIntegs:'Todas as integrações',
     assistant1:'assistente',assistantN:'assistentes',
-    noResults:'Nenhum resultado encontrado.',
+    noResults:'Nenhum resultado encontrado.',nearRes:'Nenhum modelo tem todas as palavras. Estes são os mais próximos.',
     noResultsHelp:'Tente menos filtros ou uma busca mais curta.',clearFilters:'Limpar filtros',exploreByApp:'Ou explore por aplicativo:',
     popular:'Popular',customize:'Personalizar →',
     diffEasy:'Fácil',diffMedium:'Médio',diffHard:'Difícil',
@@ -2113,7 +2120,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     (function load(){
       gxTry++;
       fetch(url,{headers:{'Accept':'application/json'}}).then(function(r){
-          if(isId&&r.status===404)return {response:{}};
+          if((isId&&r.status===404)||(qid&&!isId&&r.status===400))return {response:{}};   // an old ?id=tmpl_002: the API knows no such field
           if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
         .then(function(j){
           var rsp=j&&j.response||{};var t=isId?rsp:(rsp.results&&rsp.results[0]);
@@ -2158,9 +2165,9 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     return '<a class="bcard" href="'+esc(href)+'">'
       +feat+cust
       +orbitArtwork(arr(x.integrations))
-      +'<div class="bcard-cat">'+esc(x.category||'')+'</div>'
+      +'<div class="bcard-cat">'+esc(x.gxCat||x.category||'')+'</div>'
       +'<div class="bcard-name">'+esc(x.name)+'</div>'
-      +'<div class="bcard-desc">'+esc(x.short_desc||'')+'</div>'
+      +'<div class="bcard-desc">'+esc(x.gxDesc||x.short_desc||'')+'</div>'
       +'<div class="bcard-footer"><div style="display:flex;gap:4px;flex-wrap:wrap;flex:1">'+integ+'</div>'+diff+'</div>'
       +'</a>';
   }
@@ -2170,7 +2177,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
   // ── Browse mode (no template in URL) ────────────────────────────────────────
   var browseEl=document.getElementById('browse');
   var PAGE_SIZE=24;   // cards rendered per page — keeps the DOM light so scroll/click stay snappy
-  var browseState={query:'',cat:'',integ:'',list:[],page:1,loading:false,seed:null};
+  var browseState={query:'',cat:'',integ:'',list:[],page:1,loading:false,part:false,at:0,seed:null};
   function startBrowse(){
     document.title=L.browseTitle;
     // 28.09 SEO: dizin sayfasi = 'AI agent templates' kategori sayfasi -> aciklama + canonical + CollectionPage schema (browse modunda hicbiri yoktu)
@@ -2182,10 +2189,10 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     browseEl.style.display='';
     browseEl.innerHTML='<div class="browse-hero"><div class="container">'
       +'<div class="eyebrow">'+L.browseEyebrow+'</div>'
-      +'<h1>'+L.browseH1+'</h1>'
+      +'<h1>'+L.browseH1.replace('<br>',' <br>')+'</h1>'
       +'<p>'+L.browseSub+'</p>'
       +'<div class="browse-search"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>'
-      +'<input id="browseQ" type="text" placeholder="'+L.searchPh+'" autocomplete="off" aria-label="'+L.searchAria+'"></div>'
+      +'<input id="browseQ" type="text" placeholder="'+L.searchPh+'" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="'+L.searchAria+'"></div>'
       +'<div class="browse-filters">'
         +'<select id="browseCat" class="browse-select" aria-label="'+L.catAria+'"><option value="">'+L.allCats+'</option></select>'
         +'<select id="browseInteg" class="browse-select" aria-label="'+L.integAria+'"><option value="">'+L.allIntegs+'</option></select>'
@@ -2194,6 +2201,8 @@ html #gxRail.gxr3 .gx3-burger{display:none}
       +'</div></div>'
       +'<section><div class="container"><div id="browseGrid" class="browse-grid"><div class="state"><div class="spin"></div>'+L.loading+'</div></div><div id="browsePager" class="browse-pager" style="display:none"></div></div></section>';
     document.getElementById('browseQ').oninput=function(){browseState.query=this.value;browseState.page=1;paintBrowse();gxTrackSearch(this.value);};
+    // on a phone the Search key closes the keyboard and brings the results into view
+    document.getElementById('browseQ').onkeydown=function(e){if(e.key!=='Enter'||e.isComposing||!window.matchMedia('(pointer: coarse)').matches)return;this.blur();var c=document.getElementById('browseCount');if(c)window.scrollTo({top:Math.max(0,c.getBoundingClientRect().top+window.pageYOffset-72),behavior:'smooth'});};
     document.getElementById('browseCat').onchange=function(){browseState.cat=this.value;browseState.page=1;paintBrowse();gxTrack('filter_apply',{filter_type:'category',filter_value:this.value||'(all)'});};
     document.getElementById('browseInteg').onchange=function(){browseState.integ=this.value;browseState.page=1;paintBrowse();gxTrack('filter_apply',{filter_type:'integration',filter_value:this.value||'(all)'});};
     // Deep-linkable browse (2026-07-20): ?q= / ?category= / ?integration= prefill the filters, so a
@@ -2210,8 +2219,8 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     fetchBrowseAll();
   }
   function fetchBrowseAll(){
-    var pages=[],cursor=0,limit=50,tries=0;
-    browseState.loading=true;browseState.seed=null;browseState.seedFor=(browseState.integ||'').toLowerCase();
+    var goOn=browseState.part===true,pages=goOn?browseState.list:[],cursor=goOn?browseState.at:0,limit=50,tries=0;   // part: only a part of the list came, "Try again" goes on from there
+    browseState.loading=true;browseState.part=false;browseState.seed=null;browseState.seedFor=(browseState.integ||'').toLowerCase();
     // 02.12 SEO-UX BROWSE-SEED: a list opened for one app (?integration=, e.g. from the menu of a guide) asks for that app's
     // cards first: one request (0.5-1 s) instead of 12 pages. The full list keeps loading behind it for the other filters.
     if(browseState.integ){
@@ -2219,13 +2228,15 @@ html #gxRail.gxr3 .gx3-burger{display:none}
         .then(function(r){return r.ok?r.json():null;})
         .then(function(j){
           var a=((j&&j.response&&j.response.results)||[]).filter(function(t){return t&&t.name;});
-          if(a.length&&browseState.loading){browseState.seed=a;paintBrowse();}
+          if(a.length&&(browseState.loading||browseState.part||!browseState.list.length)){browseState.seed=a;paintBrowse();}   // also when the full list gave up first
         }).catch(function(){});
     }
     (function next(){
-      fetch(API+'?limit='+limit+'&cursor='+cursor+'&sort_field=is_featured&descending=true',{headers:{Accept:'application/json'}})
+      var ctl=typeof AbortController==='function'?new AbortController():null,late=setTimeout(function(){if(ctl){tries=Math.max(tries,2);ctl.abort();}},60000);   // a request that hangs on a weak line ends after 60 s and is sent once more; then "Try again" is there
+      fetch(API+'?limit='+limit+'&cursor='+cursor+'&sort_field=is_featured&descending=true',{headers:{Accept:'application/json'},signal:ctl?ctl.signal:undefined})
         .then(function(r){return r.ok?r.json():null;})
         .then(function(j){
+          clearTimeout(late);
           var res=j&&j.response;if(!res)throw 0;   // 429 / 503: same way as a network error (catch below), never an endless "Loading"
           tries=0;
           (res.results||[]).forEach(function(t){if(t.name)pages.push(t);});
@@ -2235,8 +2246,9 @@ html #gxRail.gxr3 .gx3-burger{display:none}
           populateBrowseFilters();paintBrowse();   // full set loaded → real facet counts + final paint
           translateBrowseList();   // non-EN → translate card names/descriptions + category facets
         }).catch(function(){
+          clearTimeout(late);
           if(browseState.loading&&tries++<3){setTimeout(next,700*tries);return;}   // ask the same page again, three times
-          browseState.loading=false;if(pages.length)populateBrowseFilters();paintBrowse();   // nothing came: the chosen app stays in its box
+          browseState.loading=false;browseState.part=pages.length>0;browseState.at=cursor;if(pages.length)populateBrowseFilters();paintBrowse();   // nothing came: the chosen app stays in its box
         });
     })();
   }
@@ -2252,10 +2264,12 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     var list=browseState.list,strs=[];
     list.forEach(function(t){[t.short_desc,t.category].forEach(function(s){if(_mtTranslatable(s))strs.push(s);});});   // 03.12: names stay English (24.11 decision)
     if(!strs.length)return;
+    // the translation is only what a card shows (gxDesc, gxCat): the filters, the search and shared links keep working on its own English text.
+    // 03.12: it used to replace that text, and a list opened for one category (/templates?category=Finance) turned into "no results" two seconds later
     function apply(map){
       list.forEach(function(t){
-        if(t.short_desc!=null&&map[t.short_desc]!=null)t.short_desc=map[t.short_desc];
-        if(t.category!=null&&map[t.category]!=null)t.category=map[t.category];
+        if(t.short_desc!=null&&map[t.short_desc]!=null)t.gxDesc=map[t.short_desc];
+        if(t.category!=null&&map[t.category]!=null)t.gxCat=map[t.category];
       });
       populateBrowseFilters();paintBrowse();
     }
@@ -2268,62 +2282,149 @@ html #gxRail.gxr3 .gx3-burger{display:none}
       var keys=Object.keys(counts).sort(function(a,b){return counts[b]-counts[a]||a.localeCompare(b);});
       var html='<option value="">'+allLabel+'</option>';
       keys.forEach(function(k){html+='<option value="'+esc(k)+'">'+esc(labelFn(k))+' ('+counts[k]+')</option>';});
-      sel.innerHTML=html;if(cur)sel.value=cur;
+      sel.innerHTML=html;if(cur){sel.value=cur;if(sel.value!==cur)keys.some(function(k){if(k.toLowerCase()!==cur.toLowerCase())return false;sel.value=k;return true;});}
     }
-    var catC={},intC={};
+    var catC={},catL={},intC={};
     browseState.list.forEach(function(t){
-      var c=String(t.category||'').trim();if(c)catC[c]=(catC[c]||0)+1;
+      var c=String(t.category||'').trim();if(c){catC[c]=(catC[c]||0)+1;if(t.gxCat)catL[c]=t.gxCat;}
       arr(t.integrations).forEach(function(i){i=String(i||'').trim();if(i)intC[i]=(intC[i]||0)+1;});
     });
-    fill('browseCat',catC,function(x){return x;},L.allCats);
+    fill('browseCat',catC,function(x){return catL[x]||x;},L.allCats);
     fill('browseInteg',intC,function(x){return x.charAt(0).toUpperCase()+x.slice(1);},L.allIntegs);
+  }
+  // TMPL-ARA (03.12.2026): every typed word counts on its own, in any order ("invoice gmail"); the first beginning of a Turkish word finds the English
+  // cards (fatura, siparis, toplanti); accents and I / i / dotless i never matter. Words of 4 letters and more match anywhere, shorter ones only as a whole word, the last one at its start.
+  var GX_ARA_TR = {'fatura':'invoice','siparis':'order','satinal':'purchase procurement','satin':'purchase','tedarik':'supplier vendor','teklif':'quote proposal bid','sozlesme':'contract agreement','toplanti':'meeting','notlar':'note notes','notu':'note notes','aday':'candidate applicant','ozgecmis':'resume','basvuru':'application applicant','isealim':'hiring recruit','musteri':'customer client','destek':'support','sikayet':'complaint','talep':'request ticket requisition','bilet':'ticket','iade':'refund return','odeme':'payment','tahsilat':'collection receivable','gider':'expense','masraf':'expense','rapor':'report','ozet':'summar','ceviri':'translat','tercume':'translat','takvim':'calendar','randevu':'appointment booking','takip':'follow track','hatirlat':'remind','eposta':'email inbox','posta':'email inbox','mail':'email inbox','gelen':'inbox incoming','yanit':'reply response','cevap':'reply response','taslak':'draft','tablo':'sheet spreadsheet airtable','belge':'document','evrak':'document','dosya':'document file','satis':'sales','potansiyel':'lead','pazarlama':'marketing','kampanya':'campaign','sosyal':'social','icerik':'content','urun':'product','stok':'inventory stock','kargo':'shipping shipment','sevkiyat':'shipment freight','gumruk':'customs','sigorta':'insurance','hasar':'claim','kira':'lease rental tenant','emlak':'estate property','muhasebe':'accounting','butce':'budget','vergi':'tax','bordro':'payroll','maas':'payroll','izin':'leave off','egitim':'training education','ogrenci':'student','odev':'homework assignment','proje':'project','gorev':'task','hata':'bug error','yazilim':'software','onay':'approv','inceleme':'review','kontrol':'review check','denetim':'audit','guvenlik':'security','hukuk':'legal','avukat':'legal','hasta':'patient','saglik':'patient healthcare','otel':'hotel','seyahat':'travel','telefon':'phone call','arama':'call','mesaj':'message','sohbet':'chat','anket':'survey feedback nps csat','geribildirim':'feedback','yorum':'reviews comment feedback','karsilastir':'compar','oncelik':'priorit','etiket':'label tag','siniflandir':'classif categor','veri':'data','asistan':'assistant','banka':'bank','mutabakat':'reconcil','taleb':'request ticket requisition','deste':'support','cevab':'reply response','icerig':'content','takib':'follow track','stog':'inventory stock','izni':'leave off','tarama':'screen scan','eleme':'screen','degerlendir':'evaluat assess review scor','analiz':'analy','olustur':'creat generat','hazirla':'prepar draft','yazma':'writ draft','gonder':'send','topla':'collect','ayikla':'extract triage','cikar':'extract','aktar':'sync import','esitle':'sync','planla':'schedul plan','otoma':'automat','yonet':'manag','calisan':'employee','personel':'employee','sirket':'company business','hizmet':'service support','reklam':'ad advertis campaign','rezervasyon':'booking reservation','lojistik':'logistic shipment freight','nakliye':'freight shipment','ihracat':'export customs','ithalat':'import customs','klinik':'clinic patient','sinav':'grading student','dava':'legal litigation','insaat':'construction','restoran':'restaurant','fiyat':'pricing price quote','haber':'news','bulten':'newsletter','sunum':'presentation slide','slayt':'presentation slide','transkript':'transcript','kayit':'record log logg','kaydi':'record log logg','ilan':'job posting listing','mulakat':'interview','nakit':'cash','akis':'flow','hesap':'account','irsaliye':'delivery shipment','kalite':'quality','kutu':'inbox','gizlilik':'privacy','ticaret':'commerce','medya':'media','acikla':'descri','magaza':'store ecommerce','kredi':'credit loan','borc':'debt overdue','alacak':'receivable overdue','gecik':'overdue late','arsiv':'archive','yedek':'backup','surum':'release','ekip':'team','davet':'invit','etkinlik':'event','abone':'subscri','iptal':'cancel churn','memnuniyet':'satisfaction feedback','oltalama':'phishing','ihale':'tender bid proposal','makbuz':'receipt','bakim':'maintenance','ariza':'maintenance issue','garanti':'warranty','tazminat':'claim compensation','dogrula':'verif validat','bildirim':'notif alert','uyari':'alert notif','eksik':'missing','yaklasan':'upcoming deadline','vade':'due overdue','yenile':'renew','harcama':'expense','maliyet':'cost','finans':'financ','dekont':'receipt payment','ekstre':'statement','indirim':'discount','komisyon':'commission','yatirim':'investor','bagis':'donor donation gift','dokuman':'document','klasor':'folder file','sertifika':'certificate','konsimento':'lading','kontrat':'contract agreement','mektu':'letter','makale':'article blog content','metin':'text copy content','metni':'text copy content','tutana':'minutes','gundem':'agenda','prosedur':'sop procedure','talimat':'sop procedure','formu':'form','forml':'form','liste':'list','fisl':'receipt','fisi':'receipt','cvle':'resume','excel':'sheet spreadsheet','mesai':'overtime timesheet','puantaj':'timesheet payroll','vardiya':'shift','tatil':'leave off','ogretmen':'teacher lesson','ders':'lesson course teacher','burs':'scholarship','eleman':'candidate hiring','cikis':'exit','ayril':'exit separation','haftalik':'weekly','gunluk':'daily','aylik':'monthly month','yillik':'annual yearly','tarih':'deadline due','bitis':'expir renew deadline','bitim':'expir renew deadline','biten':'expir renew deadline','dolan':'expir','dolandir':'fraud phishing','rakip':'compet','rakib':'compet','kucuk':'small','isletme':'business','kobi':'business','firma':'company business','satici':'vendor seller supplier','danisman':'consult','ajans':'agency','okul':'school student','turizm':'travel hotel','hastane':'patient healthcare','doktor':'patient healthcare','musavir':'accounting tax','fabrika':'manufactur','santiye':'construction','gayrimenkul':'estate property','mahkeme':'court legal','teslim':'delivery','uretim':'manufactur production','envanter':'inventory','tasima':'freight shipment','surec':'process workflow','hedef':'goal okr','tahmin':'forecast estimat','duyuru':'announc','tesekkur':'thank','sorun':'issue problem','soru':'question','istek':'request','isteg':'request','cagri':'call ticket','iletisim':'contact communicat','gorusme':'interview call meeting','nerede':'wismo','yardim':'support help','karar':'decision','sonuc':'result','giris':'entry','yapilacak':'task todoist','cari':'account','cevir':'translat','duzenle':'organiz','sirala':'sort priorit','ayir':'sort triage categor','yazan':'writ','yazi':'writ content article text','kayde':'record log logg','hesapla':'calculat estimat','denetl':'audit','incele':'review','taram':'screen scan','taray':'screen scan','toplu':'merge campaign bulk','gonderi':'post','gonderim':'send','gonderin':'send','bulma':'generat find prospect','puan':'scor','kayb':'churn lost','ayarla':'schedul','sesli':'voice transcript','plani':'plan priorit','gtip':'hs tariff','kodu':'code','kodl':'code','navlun':'freight','depo':'warehouse inventory','okum':'extract read','okuy':'extract read','resim':'image','gorsel':'image','fotograf':'image photo','sites':'website','mukerrer':'duplicat','kopya':'duplicat copy','basin':'press media','trendyol':'ecommerce commerce','hepsiburada':'ecommerce commerce','gmail':'gmail','outlook':'outlook','slack':'slack','jira':'jira','confluence':'confluence','notion':'notion','hubspot':'hubspot','zendesk':'zendesk','freshdesk':'freshdesk','intercom':'intercom','airtable':'airtable','trello':'trello','linear':'linear','stripe':'stripe','pipedrive':'pipedrive','salesforce':'salesforce','gorgias':'gorgias','calendly':'calendly','todoist':'todoist','monday':'monday','apollo':'apollo','sheets':'sheet','police':'insurance','eksper':'adjuster claim','ekspertiz':'appraisal adjuster claim','girisim':'startup entrepreneur','depoz':'deposit','uyum':'complian','erisim':'access','sifre':'password','kaza':'incident accident','kazan':'lead prospect','olay':'incident','filo':'fleet vehicle','yakit':'fuel','sofor':'driver','recete':'prescription','arac':'tools vehicle','dernek':'nonprofit donor','kazanc':'revenue','taslag':'draft','guvenlig':'security safety','saglig':'patient healthcare','klinig':'clinic patient','gizlilig':'privacy','etkinlig':'event','onceli':'priorit','hesab':'account','hesaplar':'account','gumrug':'customs','lojistig':'freight logistics','yedeg':'backup','derneg':'nonprofit donor','ekib':'team','alacag':'receivable collection','cekme':'extract','ceken':'extract','sure':'deadline expir'};
+  var GX_ARA_EN = {'cv':'resume','bill':'invoice','bills':'invoice','mails':'email inbox','crm':'hubspot salesforce pipedrive monday crm','spreadsheet':'sheet','todo':'task todoist','hr':'human resources recruit employee','helpdesk':'support zendesk freshdesk','ik':'human resources recruit employee','not':'note notes','fis':'receipt','kod':'code','quotation':'quote','quotations':'quote','quoting':'quote','chatbot':'chat support','routing':'triage assign','faq':'help center knowledge','kvkk':'privacy gdpr','eticaret':'ecommerce commerce shopify','po':'purchase','csv':'sheet spreadsheet','rfq':'quote','jd':'job','survey':'feedback nps csat','surveys':'feedback nps csat','satisfaction':'csat nps feedback','clients':'customer','note':'notes','sort':'triage organiz categor','sorting':'triage organiz categor','late':'delay overdue','court':'legal','courts':'legal','litigation':'legal','lawsuit':'legal','lawsuits':'legal','ses':'voice transcript','sss':'help center knowledge','shopify':'ecommerce commerce','woocommerce':'ecommerce commerce','amazon':'ecommerce commerce','etsy':'ecommerce commerce','ebay':'ecommerce commerce','calender':'calendar','reciept':'receipt','reciepts':'receipt','recipt':'receipt','invioce':'invoice','invoce':'invoice','invoces':'invoice','gmial':'gmail','gamil':'gmail','acounting':'accounting','recrutment':'recruit','custumer':'customer','costumer':'customer','custmer':'customer','summerize':'summar','sumarize':'summar','shedule':'schedul','vacation':'leave off','vacations':'leave off','holiday':'leave off','holidays':'leave off','pto':'leave off','unpaid':'overdue','retention':'churn cancel','leaving':'churn cancel','shipping':'shipment','shipment':'shipping','shipments':'shipping','ads':'copy campaign','advertising':'copy campaign','advertisement':'copy campaign','instagram':'social','facebook':'social','twitter':'social','tiktok':'social','caption':'post','captions':'post','law':'legal','lawyer':'legal','lawyers':'legal','attorney':'legal','attorneys':'legal','accountant':'accounting','accountants':'accounting','doctor':'patient healthcare','doctors':'patient healthcare','hospital':'patient healthcare','hospitals':'patient healthcare','clinic':'patient healthcare','medical':'patient healthcare','parser':'extract','parse':'extract','parsing':'extract','testimonial':'study reviews','testimonials':'study reviews','mailbox':'inbox','autoresponder':'reply','autoreply':'reply','replies':'reply','replying':'reply','respond':'reply response','responding':'reply response','answer':'reply response','answers':'reply response','answering':'reply response','inquiries':'inquiry','enquiry':'inquiry','enquiries':'inquiry','generator':'writ draft creat','maker':'generat writ draft creat','builder':'generat writ draft creat','creator':'generat writ draft','writer':'generat draft','kdv':'tax','vat':'tax','taxes':'tax','realtor':'estate','realtors':'estate','reservation':'booking','reservations':'booking','offboarding':'exit separation','copywriting':'copy','copywriter':'copy','scraping':'extract','scraper':'extract','school':'education student','schools':'education student','gsheet':'googlesheets','gsheets':'googlesheets','gdoc':'googledocs','gdocs':'googledocs','gdrive':'googledrive','gcal':'googlecalendar','gcalendar':'googlecalendar','notetaker':'notes','payslip':'payroll','payslips':'payroll','cvs':'resume','sops':'sop','rfps':'rfp','faqs':'help center knowledge','stock':'inventory','audio':'voice transcript','speech':'voice transcript','voice':'phone transcript','trip':'travel','trips':'travel','purchasing':'purchase','leasing':'lease','banking':'bank','sesi':'voice transcript','package':'shipment delivery','packages':'shipment delivery','parcel':'shipment delivery','parcels':'shipment delivery'};
+  // a typed form of these words also finds the other forms (invoicing, summarizer, translator)
+  var GX_ARA_ROOT = /^(draft|enrich|ticket|budget|repurpos|personaliz|audit|monitor|invoic|translat|transcri|summar|schedul|recruit|reconcil|approv|classif|categor|prioriti|escalat|onboard|remind|collect|extract|bookkeep|creat|generat|track|writ|qualif|report|compar|verif|duplicat|automat|analy|calculat|estimat|subscri|evaluat|notif)/;
+  // words nearly every card could carry: they lift a card, but never decide whether it is found ("ai invoice", "fatura otomasyonu")
+  var GX_ARA_SOFT = /^(ai|auto|agents?|assistants?|bots?|tools?|copilot|automat\w*|otomat\w*|otomasyon\w*|asistan\w*|yapay|zeka\w*|taki[pb]\w*|yonet\w*|hazirla\w*|olustur\w*|islem\w*|arac\w*|management|manager|system|software|apps?|platform|free|best|online|generators?|makers?|builders?|creators?|writers?|virtual|smart|digital|firms?|new|simple|easy|sync\w*|integrat\w*|connect\w*|program\w*|yazilim\w*|uygulama\w*|sistem\w*|entegrasyon\w*|ekle\w*|cikar\w*|aktar\w*|sonuc\w*|analiz\w*|isley\w*|ucretsiz|turkce|save|kaydet\w*|gelen\w*|oku(?:ma|yan)\w*|surec\w*)$/;
+  var GX_ARA_HALF = ' assistant automation automatically management manager system software platform asistan otomasyon otomatik yapay zeka takip yonetim hazirlama olusturma islem arac ';
+  var GX_ARA_STOP = {'a':1,'an':1,'the':1,'for':1,'to':1,'of':1,'and':1,'with':1,'in':1,'on':1,'my':1,'from':1,'ile':1,'icin':1,'ve':1,'bir':1,'ya':1,'da':1,'de':1,'bana':1,'i':1,'me':1,'we':1,'us':1,'you':1,'your':1,'our':1,'want':1,'need':1,'help':1,'how':1,'do':1,'does':1,'can':1,'that':1,'which':1,'please':1,'istiyorum':1,'lazim':1,'nasil':1,'template':1,'templates':1,'sablon':1,'sablonu':1,'when':1,'into':1,'get':1,'getting':1,'about':1,'is':1,'are':1,'be':1,'if':1,'what':1,'who':1,'why':1,'this':1,'these':1,'those':1,'at':1,'by':1,'or':1,'as':1,'using':1,'use':1,'would':1,'like':1,'make':1,'making':1,'all':1,'any':1,'have':1,'has':1,'should':1,'could':1,'there':1,'each':1,'every':1,'so':1,'just':1,'e':1,'ye':1,'yi':1,'den':1,'dan':1,'ten':1,'tan':1,'te':1,'ta':1,'nin':1,'nun':1,'olarak':1,'nedir':1,'ne':1,'veya':1,'hem':1,'her':1,'tum':1,'cok':1,'en':1,'iyi':1,'olan':1,'eden':1,'etmek':1,'etme':1,'yapmak':1,'yapma':1,'yapan':1,'yapilir':1,'yazilir':1,'veririm':1,'verir':1,'vermek':1,'verme':1,'veren':1,'veriyor':1,'gerek':1,'ister':1,'istiyoruz':1,'ornek':1,'ornegi':1,'ornekleri':1,'sablonlar':1,'sablonlari':1,'hakkinda':1,'ilgili':1,'benim':1,'bizim':1,'leri':1,'lari':1,'lerini':1,'larini':1};
+  function gxAraNorm(s) {
+    s = String(s == null ? '' : s).replace(/[\u0130\u0131I]/g, 'i').toLowerCase();
+    try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { /* old browser: accents stay */ }
+    return s.replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  // open = the last word may still be half typed: it also counts as the beginning of a Turkish word (fatu, sipar)
+  function gxAraWords(q, open) {
+    var out = [], w = gxAraNorm(q).replace(/\be posta/g, 'eposta').replace(/\bperformans gorusme[a-z]*/g, 'performance review').replace(/\bis gorusme[a-z]*/g, 'mulakat').replace(/\b(yaziya|metne) (dok|cevir|aktar|donustur)[a-z]*/g, 'transkript').replace(/\bkira soz[a-z]*/g, 'lease').replace(/\bterms (and|of) (conditions|service|use)\b/g, 'contract clause').replace(/\be mail/g, 'email').replace(/\bfollowups?\b/g, 'follow up').replace(/\b([wi])9s?\b/g, '$1 9').replace(/\bbusiness (trip|travel)s?\b/g, 'travel').replace(/\bto do\b/g, 'todo').replace(/\bwhere is (my|the) /g, 'wismo ').replace(/\bgeri odeme/g, 'iade').replace(/\bis (ilan|basvur)/g, 'job $1').replace(/\bis (taki[pb])/g, 'gorev $1').replace(/\bmusteri aday[a-z]*/g, 'lead').replace(/\bmusteri (taki[pb]|iliski)[a-z]*/g, 'crm').replace(/\bgizlilik soz[a-z]*/g, 'nda').replace(/\bbasin bulten[a-z]*/g, 'press release').replace(/\bsik(ca)? sorulan( soru[a-z]*)?/g, 'faq').replace(/\bses kay[a-z]*/g, 'transkript').replace(/\b((repl(y|ying)|respond(ing)?) to ([a-z]+ )?|negative |bad |product |yelp )reviews?\b/g, 'review response').replace(/\bgoogle (?=review|yorum)/g, 'customer ').replace(/\bthree way match/g, '3 way match').replace(/\bise al(im|ma)/g, 'isealim').replace(/\bsatin al/g, 'satinal').replace(/\bgeri bildirim/g, 'geribildirim')
+      .replace(/\binsan kayna[a-z]*/g, 'ik').replace(/\be ticaret/g, 'eticaret').replace(/\byapay zeka[a-z]*/g, 'ai').split(' ');
+    w = w.filter(function (x) { return x && GX_ARA_STOP[x] !== 1; }).slice(0, 12);
+    w.forEach(function (x, at) {
+      var alt = [x], k, n, root = GX_ARA_ROOT.exec(x);
+      if (typeof GX_ARA_EN[x] === 'string') alt = alt.concat(GX_ARA_EN[x].split(' '));
+      if (root) alt.push(root[0]);
+      // (verify, satisfaction, mailchimp, element, formula, listen ... only begin like a Turkish word)
+      if (!/^(verif|satisf|mailch|element|formul|listen|deposi|sites?$)/.test(x)) for (n = Math.min(x.length, 12); n >= 4; n--) { k = x.slice(0, n); if (typeof GX_ARA_TR[k] === 'string') { alt = alt.concat(GX_ARA_TR[k].split(' ')); break; } }
+      if (open && at === w.length - 1 && x.length > 2) for (k in GX_ARA_TR) if (k.length > x.length && k.indexOf(x) === 0 && typeof GX_ARA_TR[k] === 'string') alt = alt.concat(GX_ARA_TR[k].split(' '));
+      if (x.length > 4 && /s$/.test(x) && !/ss$|^customs$/.test(x)) alt.push(/ies$/.test(x) ? x.slice(0, -3) + 'y' : x.slice(0, -1));
+      out.push({ a: alt, soft: GX_ARA_SOFT.test(x) || (!!open && at === w.length - 1 && x.length > 2 && GX_ARA_HALF.indexOf(' ' + x) !== -1) });
+    });
+    // analysis, tracking, processing step back when another word decides (refund processing); alone they decide themselves (tracking system)
+    if (out.some(function (o) { return !o.soft && !/^(analy|track|process)/.test(o.a[0]); })) out.forEach(function (o) { if (/^(analy|track|process)/.test(o.a[0])) o.soft = true; });
+    if (out.every(function (o) { return o.soft; })) out.forEach(function (o) { o.soft = false; });
+    return out;
+  }
+  // these also stand inside other words of the cards (invoice, stripe, current, description, candidate, orders, disclosure): they count only from the beginning of a word, veri (verification) only as a whole word
+  var GX_ARA_START = /^(voice|trips?|rents?|scripts?|edit|print|dates?|ders|sure|burs|izin)$/;
+  // 0 = no, 1 = part of a word, 1.2 = a whole word; hay: normalized text with one space at both ends
+  function gxAraHas(hay, alt, last) {
+    var best = 0;
+    alt.forEach(function (a) {
+      if (hay.indexOf(' ' + a + ' ') !== -1) best = 1.2;
+      else if (!best && a !== 'veri' && (a.length >= 4 ? hay.indexOf(GX_ARA_START.test(a) ? ' ' + a : a) !== -1 : last && hay.indexOf(' ' + a) !== -1)) best = 1;
+    });
+    return best;
+  }
+  var GX_ARA_C = typeof WeakMap === 'function' ? new WeakMap() : null;
+  // how well a card answers: [words found, weight, words found in the name]; a word in the name counts most, then app / category / tags, then the short text
+  function gxAraScore(t, words) {
+    var c = GX_ARA_C && GX_ARA_C.get(t), k = t.short_desc + '|' + t.category, f;
+    if (!c || c.k !== k) {   // a card's text is prepared once (again only when its short text or category changed)
+      var J = function (v) { return Array.isArray(v) ? v.join(' ') : String(v == null ? '' : v); }, P = function (v) { return ' ' + gxAraNorm(v) + ' '; };
+      c = { k: k, f: [[P(t.name), 6], [P(J(t.integrations) + ' ' + J(t.category) + ' ' + J(t.tags)), 4], [P(t.short_desc), 3], [P(J(t.use_cases) + ' ' + J(t.full_desc)), 1]] };
+      if (GX_ARA_C) GX_ARA_C.set(t, c);
+    }
+    f = c.f; var hit = 0, sum = 0, inName = 0;
+    words.forEach(function (o, w) { for (var i = 0, b; i < f.length; i++) { b = gxAraHas(f[i][0], o.a, w === words.length - 1); if (b) { if (!o.soft) { hit++; if (!i) inName++; } sum += f[i][1] * b * (o.soft ? 0.3 : 1); return; } } });
+    return [hit, sum, inName];
+  }
+  // cards for the query: every card that carries all words. When there is none, or none of them has a word of it in the name, the closest cards with a word in
+  // the name join in: those that carry the most of the words, at least half (near = only such cards). Best answer first, the list's own order breaks ties.
+  function gxAraPass(list, words) {
+    var need = words.filter(function (o) { return !o.soft; }).length, sc = list.map(function (t, i) { return { t: t, i: i, s: gxAraScore(t, words) }; });
+    var full = sc.filter(function (x) { return x.s[0] >= need; }), r = full, near = false;
+    if (need > 1 && !full.some(function (x) { return x.s[2]; })) {
+      var part = sc.filter(function (x) { return x.s[2] && x.s[0] < need; }), most = part.reduce(function (m, x) { return Math.max(m, x.s[0]); }, 0);
+      if (most * 2 >= need) r = full.concat(part.filter(function (x) { return x.s[0] === most; }));
+      near = !full.length && r.length > 0;
+    }
+    r = r.sort(function (a, b) { return b.s[1] - a.s[1] || a.i - b.i; }).map(function (x) { return x.t; });
+    return { list: r, near: near };
+  }
+  function gxAraFind(list, q) {
+    var words = gxAraWords(q), r, r2;
+    if (!words.length) return { list: gxAraNorm(q) || !/[^\x00-\x7F]/.test(String(q == null ? '' : q)) ? list : [], near: false };   // another alphabet is a search too, without a card
+    r = gxAraPass(list, words);
+    if (r.near || !r.list.length) { r2 = gxAraPass(list, gxAraWords(q, true)); if (r2.list.length && (!r2.near || !r.list.length)) r = r2; }
+    return r;
+  }
+  // what may be counted about a search: its words, never an address, a link, a phone, an ID or a number plate (a name looks like any other word, so it cannot be told apart)
+  function gxAraSafe(q) {
+    var s = String(q == null ? '' : q).trim().slice(0, 60);
+    return /@|:\/\/|www\.|[a-z0-9]\.[a-z]{2,}/i.test(s) || s.replace(/\D/g, '').length > 3 ? '(hidden)' : s;
   }
   // Search now spans name + short/full desc + CATEGORY + INTEGRATIONS + use_cases (null-safe);
   // category + integration dropdowns apply as AND filters. (Old: name/short_desc/tags only.)
+  function shownCard(t){var d=t.gxDesc||'',c=t.gxCat||'',v=t.gxShown;if(!v||v.short_desc!==d||v.category!==c)v=t.gxShown={name:t.name,short_desc:d,category:c,integrations:t.integrations,tags:t.tags,card:t};return v;}
   function paintBrowse(){
-    var q=(browseState.query||'').toLowerCase().trim();
+    var q=(browseState.query||'').toLowerCase().trim();   // 03.12 TMPL-ARA: only for the zero-result note; the matching is gxAraFind
     var cat=(browseState.cat||'').toLowerCase();
     var integ=(browseState.integ||'').toLowerCase();
     var src=browseState.list;
     if(browseState.seed&&integ===browseState.seedFor){var have={};src=browseState.seed.concat(src).filter(function(t){var k=t._id||t.Slug||t.slug||t.name;if(have[k])return false;have[k]=1;return true;});}
     var list=src.filter(function(t){
-      var hay=[t.name,t.short_desc,t.full_desc,t.category,arr(t.tags).join(' '),arr(t.integrations).join(' '),arr(t.use_cases).join(' ')]
-        .map(function(x){return String(x==null?'':x).toLowerCase();}).join(' ');
-      var mq=!q||hay.indexOf(q)!==-1;
       var mc=!cat||String(t.category==null?'':t.category).toLowerCase()===cat;
       var mi=!integ||arr(t.integrations).some(function(i){return String(i).toLowerCase()===integ;});
-      return mq&&mc&&mi;
+      return mc&&mi;
     });
+    var ara=q?gxAraFind(list,browseState.query):{list:list,near:false};
+    if(q&&(ara.near||!ara.list.length)){   // a word that only stands in the translated text the visitor sees
+      var sh=gxAraFind(list.filter(function(t){return t.gxDesc||t.gxCat;}).map(shownCard),browseState.query);
+      if(sh.list.length&&(!sh.near||!ara.list.length))ara={list:sh.list.map(function(v){return v.card;}),near:sh.near};
+    }
+    list=ara.near&&(browseState.loading||browseState.part)?[]:ara.list;   // the exact card may still be on its way, or in the part that did not come
     var g=document.getElementById('browseGrid');if(!g)return;
     var total=list.length;
     var pageCount=Math.max(1,Math.ceil(total/PAGE_SIZE));
     if(browseState.page>pageCount)browseState.page=pageCount;
     if(browseState.page<1)browseState.page=1;
     var start=(browseState.page-1)*PAGE_SIZE, slice=list.slice(start,start+PAGE_SIZE);
-    if(total){g.innerHTML=slice.map(bcard).join('');}
-    else if(browseState.loading){g.innerHTML='<div class="state" style="grid-column:1/-1"><div class="spin"></div>'+L.loading+'</div>';}   // not "no results" while cards are still arriving
-    else if(!browseState.list.length){   // 03.12 SEO-UX: the list did not come at all (not a search without results)
-      g.innerHTML='<div class="state" role="alert" style="grid-column:1/-1">'+esc(L.loadFail||MSG_EN.loadFail)
+    var again='<div class="state" role="alert" style="grid-column:1/-1'+(total?';padding:24px 20px':'')+'">'+esc(L.loadFail||MSG_EN.loadFail)
         +'<p style="margin:16px 0 0"><button type="button" class="btn btn-primary" id="gxListRetry">'+esc(L.retry||MSG_EN.retry)+'</button></p></div>';
-      document.getElementById('gxListRetry').onclick=function(){location.reload();};
-    }
+    if(total){g.innerHTML=(ara.near&&browseState.page===1?'<div role="status" style="grid-column:1/-1;font-size:14px;color:#475569">'+esc(L.nearRes||MSG_EN.nearRes)+'</div>':'')+slice.map(bcard).join('')+(browseState.part?again:browseState.loading&&q?'<div role="status" style="grid-column:1/-1;font-size:14px;color:#475569">'+L.loading+'</div>':'');}   // under the cards of a search: more may come
+    else if(browseState.loading){g.innerHTML='<div class="state" style="grid-column:1/-1"><div class="spin"></div>'+L.loading+'</div>';}   // not "no results" while cards are still arriving
+    else if(!browseState.list.length||browseState.part){g.innerHTML=again;}   // 03.12 SEO-UX: the list, or a part of it, did not come (not a search without results)
     else{
       // 30.07 (redesign-plan alimi): no-result cikmaz sokak degil -- temizle butonu + canli app hub
       // onerileri + sifir-sonuc olayi. Hub linkleri canli /apps yuzeyiyle birlikte elle guncellenir.
       g.innerHTML='<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--sec)">'+L.noResults
         +'<div style="margin-top:8px;font-size:13.5px">'+L.noResultsHelp+'</div>'
-        +'<div style="margin-top:14px"><button type="button" id="gxClearF" style="height:40px;padding:0 18px;border:1.5px solid #e2e8f0;background:#fff;border-radius:12px;font-family:inherit;font-size:14px;font-weight:600;color:#0f172a;cursor:pointer">'+L.clearFilters+'</button></div>'
+        +'<div style="margin-top:14px"><button type="button" id="gxClearF" style="height:44px;padding:0 18px;border:1.5px solid #e2e8f0;background:#fff;border-radius:12px;font-family:inherit;font-size:14px;font-weight:600;color:#0f172a;cursor:pointer">'+L.clearFilters+'</button></div>'
         +'<div style="margin-top:16px;font-size:13.5px">'+L.exploreByApp+' <a href="/apps/slack">Slack</a> · <a href="/apps/jira">Jira</a> · <a href="/apps/confluence">Confluence</a> · <a href="/apps/intercom">Intercom</a></div>'
         +'</div>';
       var cb=document.getElementById('gxClearF');
       if(cb)cb.onclick=function(){browseState.query='';browseState.cat='';browseState.integ='';browseState.page=1;
         var e;(e=document.getElementById('browseQ'))&&(e.value='');(e=document.getElementById('browseCat'))&&(e.value='');(e=document.getElementById('browseInteg'))&&(e.value='');
         paintBrowse();};
-      var zs=q+'|'+cat+'|'+integ;
-      if(zs!==gxZeroLast&&(q.length>=2||cat||integ)){gxZeroLast=zs;gxTrackZero();}
     }
+    var rb=document.getElementById('gxListRetry');if(rb)rb.onclick=function(){fetchBrowseAll();paintBrowse();};   // no reload: the search and the boxes keep their values
+    browseState.miss=(!total||ara.near)&&!browseState.loading&&!browseState.part&&browseState.list.length>0&&(q.length>=2||!!cat||!!integ);   // no card, or only the closest ones
+    if(browseState.miss)gxTrackZero();
     var c=document.getElementById('browseCount');
-    if(c)c.textContent=(!total&&(browseState.loading||!browseState.list.length))?'':total?((start+1)+'–'+(start+slice.length)+' / '+total+' '+(total===1?L.assistant1:L.assistantN)):('0 '+L.assistantN);
+    if(c)c.textContent=(!total&&(browseState.loading||browseState.part||!browseState.list.length))?'':total?((start+1)+'–'+(start+slice.length)+' / '+total+' '+(total===1?L.assistant1:L.assistantN)):('0 '+L.assistantN);
     renderBrowsePager(pageCount);
   }
   // Compact page-number window with … gaps (e-commerce style): always show first/last,
@@ -3241,7 +3342,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     }
     html+='<section'+B()+'><div class="container"><div class="trust">'
       + '<div class="t"><b>'+L.trust1b+'</b><span>'+L.trust1x+'</span></div>'
-      + '<div class="t"><b>'+L.trust2b+'</b><span>'+L.trust2x+'</span></div>'
+      + '<div class="t"><b>'+(axCard?(L.trust2bAx||MSG_EN.trust2bAx):L.trust2b)+'</b><span>'+(axCard?(L.trust2xAx||MSG_EN.trust2xAx):L.trust2x)+'</span></div>'   // 03.12: the AITHIA pages promised both "one subscription" and "100 free flows"
       + '<div class="t"><b>'+L.trust3b+'</b><span>'+L.trust3x+'</span></div>'
       + '<div class="t"><b>'+L.trust4b+'</b><span>'+L.trust4x+'</span></div>'
       + '</div></div></section>';
