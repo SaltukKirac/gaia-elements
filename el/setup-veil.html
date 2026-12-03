@@ -4,15 +4,19 @@
      (measured 03.12 on the live site: 2-8 s on a fast line, 20 s and more on a slow phone). This shows what is being set up, from the moment
      the element system is there until the setup chat is in front (html.gx-setup-front, set by the Architect), then it goes away.
      It starts nothing and stops nothing: the Architect runs underneath exactly as before. A signed in visitor has the app under it:
-     "Go to the app" after 10 s, gone after 25 s at most or as soon as the Architect's file is reported lost. A guest has only the empty page under it: after 25 s, or as soon as the loader
-     reports that the Architect's file did not come, the veil says so and offers "Try again" and the template list; it still goes away by
-     itself when the setup comes. Never for a link that already ran once (nonce ledger gx_use_done), no veil when the setup is in front.
+     "Go to the app" after 10 s, gone after 25 s at most or as soon as the Architect's file is reported lost. A guest has only the empty
+     page under it: after 25 s, or as soon as the loader reports that the Architect's file did not come, the veil says so and offers
+     "Try again" and the template list; it still goes away by itself when the setup comes. No veil when the setup is in front.
+     A link that already ran once (nonce ledger gx_use_done) starts nothing again: a reload in the middle of a setup, or Back from the sign
+     up page, left a guest on a white page (computer) or the bare menu (phone). SETUP-AGAIN: a small card names the template and offers
+     "Start again" (same address, fresh nonce) and the template list. Guests only, under the Architect and Bubble's own windows; it can be
+     closed where something stands under it (the phone menu, a table), not on the empty page of a computer.
      The name comes from the record the template page wrote (gx_use_pending). Language by location like lang-tr: Turkey Turkish, else English. -->
 <script>
 (function (W, D) {
   'use strict';
   if (W.__gxSetupVeil) return;
-  var V = W.__gxSetupVeil = { v: 1, state: 'off', why: '' };
+  var V = W.__gxSetupVeil = { v: 2, state: 'off', why: '' };
   var q, id, n;
   try { q = new URLSearchParams(location.search || ''); id = q.get('use_template') || ''; n = q.get('gxu') || ''; } catch (e) { return; }
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) { V.why = 'no-id'; return; }
@@ -29,13 +33,23 @@
     if (r === null || r === undefined) { try { r = fn(W.localStorage); } catch (e2) { r = null; } }
     return r;
   }
-  if (n && stores(function (s) {
-    var a = JSON.parse(s.getItem('gx_use_done') || '[]');
-    return Array.isArray(a) && a.some(function (x) { return x && x.n === n; }) ? true : null;
-  })) { V.why = 'done'; return; }
+  // when this link was marked as used; a mark of THIS page view is the setup that is starting right now (on a slow line the cached
+  // Architect can be there before this file), only an older one is a reload or a Back
+  var ranAt = n ? stores(function (s) {
+    var a = JSON.parse(s.getItem('gx_use_done') || '[]'), t = null, i;
+    for (i = 0; Array.isArray(a) && i < a.length; i++) if (a[i] && a[i].n === n) t = Number(a[i].ts) || 1;
+    return t;
+  }) : null;
+  var ran = !!ranAt && ranAt < Date.now() - (W.performance && W.performance.now ? W.performance.now() : 0);
   var name = stores(function (s) {
     var p = JSON.parse(s.getItem('gx_use_pending') || 'null');
     return p && p.kind === 'template' && String(p.id) === id && Date.now() - Number(p.ts) < 1800000 ? (String(p.fname || '').trim().slice(0, 120) || null) : null;
+  }) || '';
+  // the Architect clears that record when it starts; the name is kept for this tab (reload, Back, "Try again")
+  if (name) { try { W.sessionStorage.setItem('gx_veil_name', JSON.stringify({ id: id, name: name })); } catch (e) { /* storage blocked */ } }
+  else name = stores(function (s) {
+    var p = JSON.parse(s.getItem('gx_veil_name') || 'null');
+    return p && String(p.id) === id ? (String(p.name || '').trim().slice(0, 120) || null) : null;
   }) || '';
   var tr = false;
   try {
@@ -44,8 +58,30 @@
     tr = sv === 'tr' || (sv !== 'en' && (tz === 'Europe/Istanbul' || tz === 'Asia/Istanbul'));
   } catch (e) { tr = false; }
   var T = tr
-    ? { k: 'Kuruluyor', n: 'Asistanınız', s: 'Kurulum sohbeti açılıyor. Birkaç saniye sürer.', b: 'Uygulamaya geç', f: 'Kurulum sohbeti yüklenemedi.', w: 'Beklenenden uzun sürüyor.', r: 'Yeniden dene', l: 'Tüm şablonlar' }
-    : { k: 'Setting up', n: 'Your assistant', s: 'Opening the setup chat. This takes a few seconds.', b: 'Go to the app', f: 'The setup chat did not load.', w: 'This is taking longer than usual.', r: 'Try again', l: 'See all templates' };
+    ? { k: 'Kuruluyor', n: 'Asistanınız', s: 'Kurulum sohbeti açılıyor. Birkaç saniye sürer.', b: 'Uygulamaya geç', f: 'Kurulum sohbeti yüklenemedi.', w: 'Beklenenden uzun sürüyor.', r: 'Yeniden dene', l: 'Tüm şablonlar',
+        ak: 'Tekrar hoş geldiniz', as: 'Sayfadan ayrılınca kurulum sohbeti kapandı.', ab: 'Yeniden başlat', ax: 'Kapat' }
+    : { k: 'Setting up', n: 'Your assistant', s: 'Opening the setup chat. This takes a few seconds.', b: 'Go to the app', f: 'The setup chat did not load.', w: 'This is taking longer than usual.', r: 'Try again', l: 'See all templates',
+        ak: 'Welcome back', as: 'The setup chat closed when you left the page.', ab: 'Start again', ax: 'Close' };
+  var LIST = (/^\/version-test(\/|$)/.test(location.pathname) ? '/version-test' : '') + '/templates';
+  function track(ev, p) { try { if (typeof W.gtag === 'function') W.gtag('event', ev, p); } catch (e) { /* no analytics */ } }
+  // the same setup with a FRESH nonce: the Architect marks a nonce as used the moment it starts, so the old address opens nothing any more
+  function restart() {
+    try {
+      var u = new URL(location.href);
+      u.searchParams.set('use_template', id); u.searchParams.delete('nav');
+      if (n) u.searchParams.set('gxu', ('0000000' + Math.floor(Math.random() * 4294967296).toString(16)).slice(-8));
+      location.replace(u.href);
+    } catch (e) { location.reload(); }
+  }
+  // the list takes the place of this empty page in the history: Back then leads to the template page
+  function toList(a, ev) {
+    a.addEventListener('click', function (e) {
+      if (ev) track('setup_again', { result: 'list' });
+      if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault(); location.replace(LIST);
+    });
+  }
+  if (ran) { V.why = 'done'; again(); return; }
 
   var css = D.createElement('style');
   css.id = 'gx-setup-veil-css';
@@ -82,8 +118,7 @@
   var say = el('div', 'gx-v-s', T.s), asked = '';
   var bar = el('div', 'gx-v-bar'); bar.setAttribute('aria-hidden', 'true'); bar.appendChild(D.createElement('i'));
   var go = el('button', 'gx-v-b', T.b); go.type = 'button'; go.hidden = true;
-  var all = el('a', 'gx-v-b', T.l); all.hidden = true;
-  all.href = (/^\/version-test(\/|$)/.test(location.pathname) ? '/version-test' : '') + '/templates';
+  var all = el('a', 'gx-v-b', T.l); all.hidden = true; all.href = LIST; toList(all);
   box.appendChild(av);
   box.appendChild(el('div', 'gx-v-k', T.k));
   box.appendChild(el('div', 'gx-v-n', name || T.n));
@@ -103,23 +138,14 @@
     if (mo) mo.disconnect();
     veil.classList.add('gx-out');
     setTimeout(function () { if (veil.parentNode) veil.parentNode.removeChild(veil); if (css.parentNode) css.parentNode.removeChild(css); }, 220);
-    try { if (typeof W.gtag === 'function') W.gtag('event', 'setup_wait', { result: why, wait_s: Math.round(V.ms / 100) / 10 }); } catch (e) { /* no analytics */ }
+    track('setup_wait', { result: why, wait_s: Math.round(V.ms / 100) / 10 });
   }
-  // "Try again" opens the same address with a FRESH nonce: the Architect marks the old one as used the moment it starts, so a plain
-  // reload after a slow start would open nothing at all
-  go.addEventListener('click', function () {
-    if (!asked) { off('dismissed'); return; }
-    try {
-      var u = new URL(location.href);
-      if (n) u.searchParams.set('gxu', ('0000000' + Math.floor(Math.random() * 4294967296).toString(16)).slice(-8));
-      location.replace(u.href);
-    } catch (e) { location.reload(); }
-  });
+  go.addEventListener('click', function () { if (asked) restart(); else off('dismissed'); });
   function ask(why, text) {
     if (asked === why) return;
     asked = why; say.textContent = text; go.textContent = T.r; go.hidden = false; all.hidden = false;
     if (why === 'failed') bar.style.display = 'none';
-    try { if (typeof W.gtag === 'function') W.gtag('event', 'setup_wait', { result: why, wait_s: Math.round((Date.now() - t0) / 100) / 10 }); } catch (e) { /* no analytics */ }
+    track('setup_wait', { result: why, wait_s: Math.round((Date.now() - t0) / 100) / 10 });
   }
   // signed in = the app stands under the veil; a guest on a computer would only meet the empty page
   function signedIn() { return !!D.querySelector('[id="gaia-appsumo-host"][data-logged="yes"]'); }
@@ -137,5 +163,66 @@
     if (s > 10000 && go.hidden && signedIn()) go.hidden = false;
     if (s > 25000) { if (signedIn()) off('timeout'); else ask('slow', T.w); }
   }, 200);
+
+  // SETUP-AGAIN. Shown only when the login flag has said 'no' for 3 s (it can read 'no' for a moment while a signed in page renders) and
+  // nothing of the Architect is open; gone as soon as the visitor signs in, opens the Architect, or closes it. Looks for one minute.
+  function again() {
+    var since = 0, opened = 0, card = null, started = Date.now(), timer = setInterval(tick, 300);
+    function end(why) {
+      clearInterval(timer); V.again = why;
+      if (card && card.parentNode) card.parentNode.removeChild(card);
+      card = null;
+    }
+    function tick() {
+      var st = '', m = D.getElementById('gaia-automation-module');
+      try { st = typeof W._gadLoginState === 'function' ? String(W._gadLoginState() || '') : ''; } catch (e) { st = ''; }
+      if (st === 'yes') { end('signed_in'); return; }
+      opened = front() || (m && !m.classList.contains('is-hidden') && m.getClientRects().length) ? opened + 1 : 0;
+      if (opened > 1) { end('architect'); return; }
+      if (card) return;
+      if (Date.now() - started > 60000) { end('none'); return; }
+      if (st !== 'no' || opened || H.classList.contains('gx-auth-open') || D.getElementById('gad-noacct')) { since = 0; return; }
+      since = since || Date.now();
+      if (Date.now() - since >= 3000) show();
+    }
+    function seen(e) {
+      var r = e.getBoundingClientRect(), p;
+      if (r.width < 8 || r.height < 8 || r.right <= 0 || r.bottom <= 0 || r.left >= W.innerWidth || r.top >= W.innerHeight || W.getComputedStyle(e).visibility !== 'visible') return false;
+      for (p = e; p && p !== H; p = p.parentElement) if (parseFloat(W.getComputedStyle(p).opacity) < 0.05) return false;
+      return true;
+    }
+    function show() {
+      var st = D.createElement('style'), under = Array.prototype.some.call(D.querySelectorAll('#sideMenu, table, [role="grid"]'), seen);
+      st.textContent =
+        '#gx-setup-again{position:fixed;z-index:1990;left:50%;top:50%;transform:translate(-50%,-50%);box-sizing:border-box;width:min(420px,calc(100vw - 24px));padding:24px;' +
+        'border:1px solid #e2e8f0;border-radius:16px;background:#fff;box-shadow:0 18px 48px rgba(15,23,42,.14);font:400 15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#0f172a}' +
+        '@media (max-width:899.98px){#gx-setup-again{top:auto;bottom:calc(12px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);padding:18px}}' +
+        '#gx-setup-again .gx-a-k{font-size:13px;font-weight:600;color:#475569}' +
+        '#gx-setup-again .gx-a-n{margin:2px 36px 6px 0;font-size:19px;line-height:1.3;font-weight:700;overflow-wrap:anywhere}' +
+        '#gx-setup-again .gx-a-s{color:#475569}' +
+        '#gx-setup-again .gx-a-r{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}' +
+        '#gx-setup-again .gx-a-b{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;padding:0 16px;border:1px solid #4f46e5;border-radius:10px;font-size:14px;line-height:42px;font-weight:600;background:#4f46e5;color:#fff}' +
+        '#gx-setup-again .gx-a-b2{border-color:#c7d2fe;background:#fff;color:#4f46e5}' +
+        '#gx-setup-again .gx-a-x{all:unset;box-sizing:border-box;cursor:pointer;position:absolute;top:6px;right:6px;width:44px;height:44px;border-radius:10px;text-align:center;font-size:22px;line-height:44px;color:#475569}' +
+        '#gx-setup-again .gx-a-b:focus-visible,#gx-setup-again .gx-a-x:focus-visible{outline:2px solid #6366f1;outline-offset:2px}';
+      card = el('div', '');
+      card.id = 'gx-setup-again';
+      card.setAttribute('role', 'region'); card.setAttribute('aria-labelledby', 'gx-setup-again-n');
+      card.setAttribute('translate', 'no'); card.setAttribute('data-gx-notr', '1');
+      if (tr) card.setAttribute('lang', 'tr');
+      var row = el('div', 'gx-a-r'), b1 = el('button', 'gx-a-b', T.ab), b2 = el('a', 'gx-a-b gx-a-b2', T.l), x = el('button', 'gx-a-x', '\u00d7'), nm = el('div', 'gx-a-n', name || T.n);
+      nm.id = 'gx-setup-again-n'; b1.type = 'button'; x.type = 'button'; x.setAttribute('aria-label', T.ax); b2.href = LIST;
+      b1.addEventListener('click', function () { track('setup_again', { result: 'start' }); restart(); });
+      toList(b2, true);
+      x.addEventListener('click', function () { track('setup_again', { result: 'closed' }); end('closed'); });
+      row.appendChild(b1); row.appendChild(b2);
+      card.appendChild(st); card.appendChild(el('div', 'gx-a-k', T.ak)); card.appendChild(nm); card.appendChild(el('div', 'gx-a-s', T.as)); card.appendChild(row);
+      if (under) card.appendChild(x);
+      D.body.appendChild(card);
+      if (!under) { try { b1.focus({ preventScroll: true }); } catch (e) { /* no focus, no harm */ } }
+      V.again = 'shown';
+      track('setup_again', { result: 'shown' });
+    }
+  }
 })(window, document);
 </script>
