@@ -12660,7 +12660,7 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
       try { if (window.__gaiaDeployWd) { clearTimeout(window.__gaiaDeployWd); window.__gaiaDeployWd = null; } } catch (_e) {}
       // SEO-UX LAND-NEW: "Open your workspace" yalniz ONAYLANAN yeni kurulumu acar. Bitmis bir kurulumdan sonra gelen baska
       // bir onay (ornegin bir asistanin duzenlenmesi) eski hedefe goturmez.
-      try { var _ld = window._gxLanding; if (_ld) { if (!_ld.done) _ld.done = Date.now(); else if (Date.now() - _ld.done > 20000) window._gxLanding = null; } } catch (_ldE) {}
+      try { var _ld = window._gxLanding; if (_ld) { if (!_ld.done) { _ld.done = Date.now(); _gxUseIntentDone(); } else if (Date.now() - _ld.done > 20000) window._gxLanding = null; } } catch (_ldE) {}
       // D20 (fragile 11208/22301): create teyidi kancası ÖNCE tüketilir (tek atım), SONRA bu
       // create sırasında oluşturulan (DISABLED) trigger'lar enable edilir. Sinyal asistan id'si
       // taşımaz; kanca create'e özel işi buraya sızdırmadan bağlar.
@@ -12972,6 +12972,17 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
       try { if (b) n = b.landCount(); } catch (_e) { n = -1; }
       window._gxLanding = label ? { label: String(label), process: String(name || ''), fresh: state.lastActionMode === 'create_new', n0: n, done: 0, busy: false } : null;
     }
+    // Kayit olurken saklanan sablon istegi (gx_use_pending, 30 dk) asistan olusunca biter. Yerinde kayitta kimse silmiyordu:
+    // kurulumu bitiren kisi sayfayi yenileyince (elle ya da asagidaki yenileme) ayni kurulum kendiliginden yeniden basliyordu.
+    // Flagship kaydi kendi yolunda (_gadFlagshipClearDeepLink).
+    function _gxUseIntentDone() {
+      ['sessionStorage', 'localStorage'].forEach(function (k) {
+        try {
+          var st = window[k], p = JSON.parse(st.getItem('gx_use_pending') || 'null');
+          if (p && p.kind !== 'flagship') st.removeItem('gx_use_pending');
+        } catch (_e) {}
+      });
+    }
     // Acik tablosu olmayan sayfada (yeni hesap) kabuk ekrani acamadiysa: kurulum parametreleri dusmus adresle yenileme;
     // Bubble ilk tabloyu acilista secer. Tetikleyiciler o an acilmis olsun diye onaydan en az 12 sn sonra.
     function _gxLandReload(doneAt) {
@@ -13006,7 +13017,8 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
         var still = front(), empty = false;
         over = true;
         try { clearTimeout(guard); } catch (_e) {}
-        window._gxLanding = null;
+        // Kisi beklerken pencereyi kapatti ve ekran acilmadi: hedef kalir, sayfada acik bir sey yoksa kabuk yeni workspace'i acar.
+        if (!still && !r.at) L.busy = false; else if (window._gxLanding === L) window._gxLanding = null;
         try { gxaTrack('workspace_landed', { result: r.at || 'none', why: r.why || '', ms: Date.now() - t0 }); } catch (_e2) {}
         if (!still) { lock(false); return; }   // kisi pencereyi bu arada kapatti: sonuna karisilmaz
         if (!r.at) { try { empty = !b.diag().ctx; } catch (_e3) { empty = false; } }
@@ -13029,7 +13041,9 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
     const btnCloseDeploy = document.getElementById('btn-close-deploy');
     if (btnCreateFirst) {
       btnCreateFirst.addEventListener('click', function () {
-        window._gxLanding = null;   // SEO-UX LAND-NEW: bubble_fn_createfor workspace'i kendisi acar
+        // SEO-UX LAND-NEW: bubble_fn_createfor yeni workspace'i ve kayit formunu kendisi acar (sunucu aramasi). Kabuk o sirada
+        // satira tiklamaz (form kapanirdi); 20 sn icinde hicbir sey acilmadiysa bos sayfada yeni workspace'i o acar.
+        window._gxFirstHold = Date.now() + 20000;
         // Çekmeceyi kapat ve bubble_fn_createfor fonksiyonunu çağır
         closeRightDrawer(true);
         window.gaiaChatReset();
@@ -68020,8 +68034,9 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     emptyWait: 4000, reopenMob: 700, reopenWait: 1500, sheetMs: 200,
     // LAND-NEW: kabugun kurulmasi, yeni satirin ve surecinin gelmesi; hedefin vurgusu
     landUp: 6000, landRow: 8000, landStage: 6000, landGlow: 1800,
-    // OPEN-FIRST: satirlar bu kadar ayni kalinca acilir; mesgulken yoklama; adresteki kurulum en cok bu kadar beklenir
-    first: 700, firstPoll: 1000, firstSetup: 20000
+    // OPEN-FIRST: satirlar bu kadar ayni kalinca acilir; mesgulken yoklama; adresteki kurulum en cok bu kadar beklenir;
+    // onayi hic gelmeyen kurulum, penceresi kapandiktan bu kadar sonra yok sayilir
+    first: 700, firstPoll: 1000, firstSetup: 20000, firstLost: 20000
   };
   var T_DEFAULT = {};
   (function () { for (var k in T) { if (Object.prototype.hasOwnProperty.call(T, k)) { T_DEFAULT[k] = T[k]; } } })();
@@ -68077,7 +68092,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     snap: null, sig: '', sheetSig: '', ctxKey: '', ours: 0, touched: false,
     cur: null, counts: {}, names: {}, memoSig: {}, page: 0, scan: null, scannedAt: {},
     noBarSince: 0, noProc: {}, chromeErr: '', reopenAt: 0, reopenTries: 0, dropAt: 0, landing: false,
-    firstDone: false, firstSig: '', firstAt: 0, firstFront: false, firstTries: 0,   // OPEN-FIRST
+    firstDone: false, firstSig: '', firstAt: 0, firstFront: false, firstTries: 0, firstFree: 0, firstLate: false, picks: 0,   // OPEN-FIRST
     waiters: [], wheel: null, barWheel: null, gfSeen: false, blankAt: 0, findQ: '',
     lastErr: '', trace: [], covered: '', full: null,
     // os9c tek ust cubuk
@@ -71251,12 +71266,13 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       // Bubble'in '+ Add Table'i onaysiz hemen tablo yazar: iki adim.
       if (!S.blankAt || (now() - S.blankAt) >= T.blankConfirm) { S.blankAt = now(); paintMenu(); restoreFocus(S.pop, 'addtable'); return; }
       S.blankAt = 0;
+      firstPick();
       closeMenu(false);
       mobSide(blankWorkspace);
       return;
     }
     // os9m: mobSide masaustunde hemen calistirir (davranis aynen); telefonda gizli Bubble dugumune tik yok.
-    if (a === 'sheet') { closeMenu(true); mobSide(function () { return openSheet(name, idx); }, function () { return rowIn(snapshot().sheets, name); }); return; }
+    if (a === 'sheet') { firstPick(); closeMenu(true); mobSide(function () { return openSheet(name, idx); }, function () { return rowIn(snapshot().sheets, name); }); return; }
     if (a === 'list') { closeMenu(true); ensureTableTab(); mobSide(function () { return openView('list', name, idx); }, function () { return rowIn(snapshot().lists, name); }); return; }
     if (a === 'stage') { closeMenu(true); ensureTableTab(); zoomIn(idx, { kb: kb }); return; }
     if (a === 'add-stage') { closeMenu(false); proxyAdd('addStage'); return; }
@@ -71435,15 +71451,14 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     return (!s.side || (!s.sheets.length && !s.sideShown)) ? -1 : s.sheets.length;
   }
   // Yeni satir listenin SONUNA eklenir (Bubble: Current page User's permissionedsheets). Ad ekranda farkliysa (tarayici
-  // sayfayi cevirmis) ve liste uzadiysa son satir. Mevcut workspace'te acik olan, degilse tek eslesen; belirsizse -1.
+  // sayfayi cevirmis) ve liste uzadiysa son satir. Mevcut workspace'e eklemede (fresh degil) Bubble asistani o an ACIK olana
+  // yazar (bVBNb, currentsheet), label ise modelin yazdigi serbest metindir: secili satir neyse o; secili yoksa tek eslesen ad.
   // last: son deneme (liste uzamadiysa da tek eslesen ad yeter).
   function landRow(rows, o, last) {
     var n = 0, hit = -1, sel = -1;
     for (var i = 0; i < rows.length; i++) {
-      if (rows[i].name !== o.label) { continue; }
-      n++;
-      hit = i;
       if (rows[i].selected && sel < 0) { sel = i; }
+      if (rows[i].name === o.label) { n++; hit = i; }
     }
     if (!o.fresh) { return sel >= 0 ? sel : (n === 1 ? hit : -1); }
     if (o.n0 >= 0 && rows.length <= o.n0) { return (last && n === 1) ? hit : -1; }
@@ -71488,13 +71503,16 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     }, T.landGlow);
   }
   // o: label (workspace adi), process (surec adi), n0 (landCount, kurulumdan once), fresh (yeni workspace mi, mevcut birine
-  // surec mi eklendi), kb (klavye), live() (pencere hala onde mi; false: hicbir yere tiklanmaz). Hic reddetmez:
+  // surec mi eklendi), kb (klavye), live() (pencere hala onde mi; false: hicbir yere tiklanmaz), idle (OPEN-FIRST: kimse
+  // istemedi; bu arada bir tablo acildiysa birakilir). Kisi bu arada menuden bir workspace sectiyse (S.picks) her ikisi de
+  // orada biter. Hic reddetmez:
   // { at: 'process' | 'board' | 'sheet' | '', why }; 'sheet' = surec bari olmayan rol (All records), '' = acilamadi.
   function land(q) {
     q = q || {};
     var o = { label: clean(q.label), process: clean(q.process), fresh: q.fresh === true, n0: (typeof q.n0 === 'number' && q.n0 >= 0) ? q.n0 : -1 };
     if (!S.armed || S.landing || !o.label) { return Promise.resolve({ at: '', why: S.landing ? 'busy' : 'off' }); }
-    var live = function () { try { return typeof q.live !== 'function' || q.live() !== false; } catch (e) { return true; } };
+    var p0 = S.picks, at0 = -1;   // at0: acilan satir (kapali telefon menusunde bilinmez)
+    var live = function () { try { return S.picks === p0 && (typeof q.live !== 'function' || q.live() !== false); } catch (e) { return true; } };
     var done = function (at, why) {
       S.landing = false;
       trace('land:' + (at || why));
@@ -71503,15 +71521,18 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       if (at) { try { var r = rail(); if (r && typeof r.tableFirst === 'function') { r.tableFirst(); } } catch (e) { /* yut */ } }
       return { at: at, why: why || '' };
     };
+    var left = function () { return !live() || (q.idle === true && (!!ctx().key || snapshot().sheet >= 0)); };
+    // Surece girmeden once baska bir workspace'e gecildi mi: ad degil satir bakilir (rayin adi gec gelir, satir bir an okunmaz).
+    var moved = function () { return S.picks !== p0 || (at0 >= 0 && !!S.snap && S.snap.sheet >= 0 && S.snap.sheet !== at0); };
     S.landing = true;
     trace('land');
-    return landWait(function () { return !live() || (S.mounted && !S.chromeErr); }, T.landUp).then(function (up) {
-      if (!live()) { return 'left'; }
+    return landWait(function () { return left() || (S.mounted && !S.chromeErr); }, T.landUp).then(function (up) {
+      if (left()) { return 'left'; }
       if (!up) { return 'shell'; }
       // Telefonda kapali menunun satirlari yok: once Bubble menusu acilir (mobSide), satir o acikken beklenir.
       return mobSide(function () {
-        return landWait(function () { return !live() || landRow(snapshot().sheets, o, false) >= 0; }, T.landRow).then(function () {
-          if (!live()) { return 'left'; }
+        return landWait(function () { return left() || landRow(snapshot().sheets, o, false) >= 0; }, T.landRow).then(function () {
+          if (left()) { return 'left'; }
           var rows = snapshot().sheets, i = landRow(rows, o, true);
           if (i < 0) { return 'row'; }
           if (rows[i].selected) { return 'ok'; }
@@ -71524,9 +71545,11 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       });
     }).then(function (r) {
       if (r !== 'ok') { return done('', r || 'menu'); }
+      at0 = S.snap ? S.snap.sheet : -1;
       return landWait(function () {
-        return !live() || !!S.noProc[sheetKey()] || landStage(stageModel(S.snap), o, false) >= 0;
+        return !live() || moved() || !!S.noProc[sheetKey()] || landStage(stageModel(S.snap), o, false) >= 0;
       }, T.landStage).then(function () {
+        if (moved()) { return done('', 'moved'); }
         if (S.noProc[sheetKey()]) { return done('sheet', 'role'); }
         if (!live()) { return done('board', 'left'); }
         S.snap = snapshot();
@@ -71561,18 +71584,32 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   function freshSetup() {
     try { var L = W._gxLanding; return (L && L.label && L.fresh === true) ? L : null; } catch (e) { return null; }
   }
+  // "Add your first record": Bubble yeni workspace'i ve kayit formunu kendisi acar (bWDon, sunucu aramasi); o sirada tik yok.
+  function firstHold() { try { return Date.now() < (Number(W._gxFirstHold) || 0); } catch (e) { return false; } }
   function firstBusy() {
     if (archFront()) { S.firstFront = true; return true; }
-    return S.landing || !!S.menu || !!S.zoom || S.classic || wseHold() || railHome() || setupDue() ||
-      !pageUserNow() || viewingAs() || now() - S.ours < T.ours;
+    // Bekleyen vekil (kisinin kendi secimi, Bubble gec davraniyor) bitmeden araya girilmez.
+    return S.landing || S.waiters.length > 0 || !!S.menu || !!S.zoom || S.classic || wseHold() || railHome() || setupDue() ||
+      firstHold() || !pageUserNow() || viewingAs() || now() - S.ours < T.ours;
   }
+  function firstOff() { S.firstDone = true; cancel('first'); }
+  // Kisi bir workspace'i kendisi secti: kendiliginden acilis biter, suren varis birakir.
+  function firstPick() { S.picks++; S.firstLate = true; firstOff(); }
+  // Bubble ayni yanlislikla "Welcome to GAIA" sablon listesini de acmis olabilir: kimse dokunmadiysa kapanir.
+  function firstList() { try { if (typeof W._gxOnboardDone === 'function') { W._gxOnboardDone(); } } catch (e) { /* yut */ } }
   function firstTick(s, c) {
+    var open = !!c.key || s.sheet >= 0;
+    if (open && S.firstLate) { S.firstLate = false; firstList(); }   // denemeden sonra ya da kisinin secimiyle acildi
     if (S.firstDone) { return; }
-    if (c.key || s.sheet >= 0) { S.firstDone = true; cancel('first'); return; }
-    var L = freshSetup();
-    if (!L && !bareEntry()) { return; }
+    if (open) { firstOff(); return; }
+    var L = freshSetup(), bare = bareEntry();
+    if (!L && !bare) { return; }
+    var busy = firstBusy();
+    if (busy) { S.firstFree = 0; } else if (!S.firstFree) { S.firstFree = now(); }
     var ready = L ? (L.done > 0 || (L.n0 >= 0 && s.sheets.length > L.n0)) : s.sheets.length > 0;
-    var sig = (firstBusy() || !ready) ? '' : (L ? 'new|' : 'first|') + s.sheets.map(function (x) { return x.name; }).join('|');
+    // Penceresi kapanan kurulumun onayi hic gelmedi (Bubble yazamadi): kurulumsuz gibi ilk satir, sayfa bos kalmaz.
+    if (L && !ready && bare && s.sheets.length && S.firstFree && now() - S.firstFree >= T.firstLost) { L = null; ready = true; }
+    var sig = (busy || !ready) ? '' : (L ? 'new|' : 'first|') + s.sheets.map(function (x) { return x.name; }).join('|');
     if (!sig || sig !== S.firstSig) {
       S.firstSig = sig;
       S.firstAt = now();
@@ -71584,22 +71621,40 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     firstOpen(L);
   }
   function firstOpen(L) {
+    var p0 = S.picks, held = false;
+    // Kisi bu arada bir sey actiysa ya da kendisi sectiyse hicbir yere tiklanmaz.
+    var clear = function () { return S.picks === p0 && !S.menu && !S.classic && !archFront() && !wseHold(); };
     var after = function (ok) {
-      trace('first:' + (ok ? 'ok' : 'no'));
-      // Bubble tiki almadiysa bir kez daha; yine olmazsa cubuktaki Workspace secicisi kalir.
-      if (!ok && !ctx().key && ++S.firstTries < 2) { S.firstDone = false; S.firstSig = ''; later('first', tick, T.firstPoll); }
-      // Bubble ayni yanlislikla "Welcome to GAIA" sablon listesini de acmis olabilir: kimse dokunmadiysa kapanir.
-      if (ok) { try { if (typeof W._gxOnboardDone === 'function') { W._gxOnboardDone(); } } catch (e) { /* yut */ } }
-      return ok;
+      // Vekil zaman asimina ugrasa da workspace acilmis olabilir (tablo gec cizildi): acik olan sayilir.
+      ok = ok || !!ctx().key || snapshot().sheet >= 0;
+      trace('first:' + (ok ? 'ok' : (held ? 'held' : 'no')));
+      S.firstLate = !ok;
+      if (ok) { firstList(); return true; }
+      if (S.picks !== p0) { return false; }
+      // Tiklanmadiysa deneme sayilmaz; Bubble tiki almadiysa bir kez daha. Yine olmazsa cubuktaki Workspace secicisi kalir.
+      if (held || ++S.firstTries < 2) {
+        // Adreste kisi varsa tek hedef yeni workspace'tir; duz /app'te ikinci deneme ilk satirdir.
+        if (L && (held || !bareEntry()) && !freshSetup()) { try { W._gxLanding = L; } catch (e1) { /* yut */ } }
+        S.firstDone = false;
+        S.firstSig = '';
+        later('first', tick, T.firstPoll);
+      }
+      return false;
     };
     trace(L ? 'first:new' : 'first');
     if (L) {
       try { W._gxLanding = null; } catch (e0) { /* yut */ }
-      return land({ label: L.label, process: L.process, n0: L.n0, fresh: true }).then(function (r) { return after(!!r.at); });
+      return land({ label: L.label, process: L.process, n0: L.n0, fresh: true, idle: true, live: clear }).then(function (r) {
+        held = !r.at && r.why === 'left';
+        return after(!!r.at);
+      });
     }
     S.landing = true;   // kisi bir sey istemedi: kabugun hata bildirimi yok
     var end = function (ok) { S.landing = false; return after(ok === true); };
-    return mobSide(function () { return openSheet('', 0); }, function () { return snapshot().sheets.length > 0; }).then(end, function (e) { logErr(e); return end(false); });
+    return mobSide(function () {
+      held = !clear();
+      return held ? false : openSheet('', 0);
+    }, function () { return snapshot().sheets.length > 0; }).then(end, function (e) { logErr(e); return end(false); });
   }
 
   // ------------------------------------------------------------------ pano
@@ -72420,7 +72475,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     S.emptyAt = 0; S.emptyCond = ''; S.emptyDec = ''; S.emptyWhy = ''; S.emptySig = ''; S.pp = { n: 1, m: 5 }; S.ddxUrl = false; S.ddxU0 = null; S.modeAt = 0;
     S.emptyAt0 = 0; S.rowsPu = null;
     S.resizeDue = false; S.noFitKey = ''; S.gapAt = 0; S.landing = false;
-    S.firstDone = false; S.firstSig = ''; S.firstAt = 0; S.firstFront = false; S.firstTries = 0;
+    S.firstDone = false; S.firstSig = ''; S.firstAt = 0; S.firstFront = false; S.firstTries = 0; S.firstFree = 0; S.firstLate = false;
     S.dockNo = false; S.dockWhy = ''; S.dockOn = false;
     S.noFit = 0; S.fitSig = ''; S.fit = ''; S.fitDropW = 0; S.band.right = 0; S.band.pend = -1; S.band.at = 0; S.band.src = ''; S.band.aside = 0;
     cardsDrop(true);
