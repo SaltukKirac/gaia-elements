@@ -68201,7 +68201,9 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     landUp: 6000, landRow: 8000, landStage: 6000, landGlow: 1800,
     // OPEN-FIRST: satirlar bu kadar ayni kalinca acilir; mesgulken yoklama; adresteki kurulum en cok bu kadar beklenir;
     // onayi hic gelmeyen kurulum, penceresi kapandiktan bu kadar sonra yok sayilir
-    first: 700, firstPoll: 1000, firstSetup: 20000, firstLost: 20000
+    first: 700, firstPoll: 1000, firstSetup: 20000, firstLost: 20000,
+    // secili isareti var ama tablo baglami yok: en cok bu kadar beklenir (markSure)
+    mark: 5000
   };
   var T_DEFAULT = {};
   (function () { for (var k in T) { if (Object.prototype.hasOwnProperty.call(T, k)) { T_DEFAULT[k] = T[k]; } } })();
@@ -71548,15 +71550,39 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     ensureTableTab();
     return hideBoard(true).then(go);
   }
-  function openSheet(name, idx) {
-    var s = snapshot();
-    var sh = null;
-    if (typeof idx === 'number' && s.sheets[idx] && (!name || s.sheets[idx].name === name)) { sh = s.sheets[idx]; }
-    if (!sh) { for (var i = 0; i < s.sheets.length; i++) { if (s.sheets[i].name === name) { sh = s.sheets[i]; break; } } }
+  // Satirin secili isareti (SEL.sheetMark) tek basina "bu tablo acik" demek degildir. Bubble'daki kosulu "satirin tablosu = acik
+  // tablo": hicbir tablo acik degilken yeni cizilen, verisi daha gelmemis satirda iki yan da bostur ve isaret yanar; ad yazildiktan
+  // sonra da bir sure yanik kalir (canli 04.12, yavas sayfada 1,5 sn). Tablo baglami varsa isaret dogrudur; yoksa baglam gelene ya da
+  // isaret sonene dek beklenir (en cok T.mark; sonra dogru sayilir). pick satiri her bakista yeniden bulur (Bubble dugumleri yenileyebilir).
+  function markSure(pick) {
+    var on = function () { var r = pick(snapshot().sheets); return !!r && r.selected; };
+    if (!on() || ctx().key) { return Promise.resolve(on()); }
+    trace('mark:wait');
+    return landWait(function () { return !!ctx().key || !on(); }, T.mark).then(on);
+  }
+  function sheetAt(rows, name, idx) {
+    if (typeof idx === 'number' && rows[idx] && (!name || rows[idx].name === name)) { return rows[idx]; }
+    for (var i = 0; i < rows.length; i++) { if (rows[i].name === name) { return rows[i]; } }
+    return null;
+  }
+  // live: kabuk kendiliginden aciyor (OPEN-FIRST): beklemeden sonra yeniden sorulur, yanlissa hicbir yere dokunulmaz.
+  function openSheet(name, idx, live) {
+    var sh = sheetAt(snapshot().sheets, name, idx);
     if (!sh) { toast('Could not open', true); return Promise.resolve(false); }
     ensureTableTab();
+    if (!sh.selected) { return sheetGo(name, idx); }
     // Secili tablo yeniden secilmez (Bubble'da degisiklik olmaz, Creator'da kayit formu acilirdi): yalniz pano.
-    if (sh.selected) { return openBoard(false); }
+    if (ctx().key) { return openBoard(false); }
+    var p0 = S.picks;
+    return markSure(function (rows) { return sheetAt(rows, name, idx); }).then(function (on) {
+      if (S.picks !== p0 || (live && !live())) { return false; }   // kisi bu arada baska birini secti: yalniz sonuncusu
+      return on ? openBoard(false) : sheetGo(name, idx);
+    });
+  }
+  function sheetGo(name, idx) {
+    var s = snapshot();
+    var sh = sheetAt(s.sheets, name, idx);
+    if (!sh) { toast('Could not open', true); return Promise.resolve(false); }
     abortScan();
     var k0 = sheetKey(s);
     var g0 = S.gen;
@@ -71698,13 +71724,17 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       return mobSide(function () {
         return landWait(function () { return left() || landRow(snapshot().sheets, o, false) >= 0; }, T.landRow).then(function () {
           if (left()) { return 'left'; }
-          var rows = snapshot().sheets, i = landRow(rows, o, true);
-          if (i < 0) { return 'row'; }
-          if (rows[i].selected) { return 'ok'; }
-          var nm = rows[i].name;
-          return openSheet('', i).then(function (ok) {
-            if (ok) { return 'ok'; }
-            return landWait(function () { var n = sheetName(); return n === nm || n === o.label; }, T.zoomWait).then(function (late) { return late ? 'ok' : 'sheet'; });
+          // Acik tablosu olmayan hesapta yeni satir isareti yanik dogar (markSure): "zaten acik" sanilip gecilmez.
+          return markSure(function (r) { return r[landRow(r, o, true)]; }).then(function (on) {
+            if (on) { return 'ok'; }
+            if (left()) { return 'left'; }
+            var rows = snapshot().sheets, i = landRow(rows, o, true);
+            if (i < 0) { return 'row'; }
+            var nm = rows[i].name;
+            return openSheet('', i).then(function (ok) {
+              if (ok) { return 'ok'; }
+              return landWait(function () { var n = sheetName(); return n === nm || n === o.label; }, T.zoomWait).then(function (late) { return late ? 'ok' : 'sheet'; });
+            });
           });
         });
       });
@@ -71766,10 +71796,12 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var open = !!c.key || s.sheet >= 0;
     if (open && S.firstLate) { S.firstLate = false; firstList(); }   // denemeden sonra ya da kisinin secimiyle acildi
     if (S.firstDone) { return; }
-    if (open) { firstOff(); return; }
+    // Kesin olan tablo baglamidir. Yalniz isaret varsa ya Bubble aciyor (baglami birkac saniye sonra gelir) ya da satiri yeni cizdi
+    // (markSure): beklenir. Eskiden isaret de kesin sayiliyordu; ilk tik o ana dusunce sayfa bos kaliyordu (canli 04.12).
+    if (c.key) { firstOff(); return; }
     var L = freshSetup(), bare = bareEntry();
     if (!L && !bare) { return; }
-    var busy = firstBusy();
+    var busy = firstBusy() || s.sheet >= 0;
     if (busy) { S.firstFree = 0; } else if (!S.firstFree) { S.firstFree = now(); }
     var ready = L ? (L.done > 0 || (L.n0 >= 0 && s.sheets.length > L.n0)) : s.sheets.length > 0;
     // Penceresi kapanan kurulumun onayi hic gelmedi (Bubble yazamadi): kurulumsuz gibi ilk satir, sayfa bos kalmaz.
@@ -71790,8 +71822,9 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     // Kisi bu arada bir sey actiysa ya da kendisi sectiyse hicbir yere tiklanmaz.
     var clear = function () { return S.picks === p0 && !S.menu && !S.classic && !archFront() && !wseHold(); };
     var after = function (ok) {
-      // Vekil zaman asimina ugrasa da workspace acilmis olabilir (tablo gec cizildi): acik olan sayilir.
-      ok = ok || !!ctx().key || snapshot().sheet >= 0;
+      // Vekil zaman asimina ugrasa da workspace acilmis olabilir (tablo gec cizildi): acik olan sayilir. Tiklanmadiysa isaret
+      // kanit degildir (markSure).
+      ok = ok || !!ctx().key || (!held && snapshot().sheet >= 0);
       trace('first:' + (ok ? 'ok' : (held ? 'held' : 'no')));
       S.firstLate = !ok;
       if (ok) { firstList(); return true; }
@@ -71818,7 +71851,9 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var end = function (ok) { S.landing = false; return after(ok === true); };
     return mobSide(function () {
       held = !clear();
-      return held ? false : openSheet('', 0);
+      // Telefonda acilan menunun satirlari yeni cizilir: isaretin sonmesi beklendiyse kosul yeniden sorulur. Hala yaniksa ya da tablo
+      // geldiyse tiklanmaz ve deneme sayilmaz (held).
+      return held ? false : openSheet('', 0, function () { held = !clear() || snapshot().sheet >= 0; return !held; });
     }, function () { return snapshot().sheets.length > 0; }).then(end, function (e) { logErr(e); return end(false); });
   }
 
