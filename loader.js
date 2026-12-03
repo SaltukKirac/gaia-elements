@@ -342,12 +342,17 @@
   var AUTO = [{ name: 'lang-tr', path: /^\/(version-test\/)?app(\/|$)/ },
               { name: 'guide-ux', path: /^\/(version-test\/)?(guides|apps)\/[^\/?#.]+\/?$/ },
               // HOME-SEO (01.12.2026): ana sayfa başlık / açıklama yedeği (yalnız boş ya da eski metinse yazar)
-              { name: 'home-seo', path: /^\/(version-test\/?)?$/ }];
+              { name: 'home-seo', path: /^\/(version-test\/?)?$/ },
+              // SETUP-VEIL (03.12.2026): "Use this template" ile gelen ziyaretçi /app yüklenirken beyaz ekran yerine "Setting up <şablon>" görür.
+              // q = adresteki parametre koşulu (yalnız şablondan gelişte kurulur, öbür /app açılışları dosyayı istemez)
+              { name: 'setup-veil', path: /^\/(version-test\/)?app(\/|$)/, q: /[?&]use_template=[A-Za-z0-9_-]+/ }];
   var autoDone = {};
   function autoMount() {
     var want = [], i;
     for (i = 0; i < AUTO.length; i++) {
-      try { if (!autoDone[AUTO[i].name] && AUTO[i].path.test(location.pathname || '')) want.push(AUTO[i]); } catch (e) { /* no location */ }
+      try {
+        if (!autoDone[AUTO[i].name] && AUTO[i].path.test(location.pathname || '') && (!AUTO[i].q || AUTO[i].q.test(location.search || ''))) want.push(AUTO[i]);
+      } catch (e) { /* no location */ }
     }
     if (!want.length) return;
     getManifest().then(function (m) {

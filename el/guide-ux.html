@@ -14,12 +14,27 @@
           unless the page already has a quick-answer bridge (.g-qa-cta);
        5. adds a Copy button to every "Copy this" block and wraps its lines on phones;
        6. sends guide_cta_click {guide_slug, cta, target_slug} for every link to a template.
+     v2 (02.12.2026, Clarity recordings of Google visitors 25.11-02.12):
+       7. the fixed "On this page" column no longer covers long titles (12 of 12 guides at 1440 px, 10 of 12 at 1536 px):
+          between 1240 and 1640 px the content gets its own column;
+       8. on guides about automating a task the template card stands before the first section (those readers want the tool:
+          one left for the general template list after 12 s); how-to guides keep the answer first, the card second;
+       9. "Agent templates" / "Start building" in the menu open the list filtered to the app of the guide or app page
+          (only on click, the links themselves stay /templates).
      Record missing: noindex + a JS redirect for the slugs that have a successor, otherwise a "no longer here" card with a
      way back to the guides. The real fix is a 301 in Bubble (founder list); this keeps people and Google off a blank page.
      Copy is short and literal (gaia-ux); it adds no claim about the product. -->
 <style id="gxu-css">
 /* classes are set at mount, BEFORE Bubble draws the guide body: every rule below applies on first paint (no layout shift) */
 html.gxu-on .gx-guide .g-nav{display:none!important}
+/* v2: #gxToc is position:fixed at the right edge (216 px). The page header shows it when the space beside the ARTICLE is 236 px,
+   but the title is wider than the article and ran under it. The column below keeps hero, article and band clear of it. */
+/* .gxu-late: the module came after the page had already been laid out with the link box inside the article (cold cache): it stays so,
+   nothing jumps; there the title is not covered either */
+@media (min-width:1240px) and (max-width:1639.98px){
+  html.gxu-on:not(.gxu-late) .gx-guide{padding-right:230px}
+  html.gxu-on:not(.gxu-late) .gx-guide h1{font-size:40px}
+}
 @media (max-width:1079.98px){
   html.gxu-on #gxTocIn:not([data-gxu-open])>.t-in{display:none}
   html.gxu-on #gxTocIn:not([data-gxu-open])>summary:after{transform:rotate(90deg)}
@@ -30,6 +45,8 @@ html.gxu-on .gx-guide .g-nav{display:none!important}
 .gx-guide .gxu-cta .gxu-cta-t{font-weight:700;font-size:17px;line-height:1.3;margin:0 0 4px;color:var(--ink,#0f172a)}
 .gx-guide .gxu-cta .gxu-cta-s{margin:0 0 14px;font-size:15.5px;line-height:1.55;color:var(--sec,#475569)}
 .gx-guide .gxu-cta .g-btn{font-size:15.5px;padding:11px 22px;min-height:44px;box-sizing:border-box}
+.gx-guide .gxu-cta .g-btn:focus-visible{outline:2px solid #6366f1;outline-offset:2px}
+.gx-guide .gxu-cta.gxu-top{margin:4px 0 26px}
 .gx-guide .g-copy{position:relative}
 .gx-guide .gxu-copy{position:absolute;top:5px;right:8px;min-height:30px;padding:4px 12px;border:1px solid var(--line,#e2e8f0);border-radius:999px;background:#fff;font:600 12.5px/1.2 Inter,system-ui,-apple-system,'Segoe UI',sans-serif;color:var(--sec,#475569);cursor:pointer}
 .gx-guide .gxu-copy:hover{color:var(--ink,#0f172a);border-color:#cbd5e1}
@@ -38,6 +55,8 @@ html.gxu-on .gx-guide .g-nav{display:none!important}
   html.gxu-on .gx-guide .g-hero{padding:26px 0 18px}
   html.gxu-on .gx-guide .g-lockup,html.gxu-on .gx-guide .g-tags{display:none}
   html.gxu-on .gx-guide pre{white-space:pre-wrap;word-break:break-word}
+  .gx-guide .gxu-cta .g-btn{display:block;width:100%;text-align:center;border-radius:16px;line-height:1.35}
+  .gx-guide .gxu-cta.gxu-top .gxu-cta-s{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
   .gx-guide .gxu-copy{min-height:36px}
 }
 .gxu-moved{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1000;width:min(560px,calc(100vw - 32px));box-sizing:border-box;padding:28px 26px;border:1px solid #e2e8f0;border-radius:16px;background:#fff;box-shadow:0 12px 40px rgba(15,23,42,.12);font:16px/1.6 Inter,system-ui,-apple-system,'Segoe UI',sans-serif;color:#0f172a;text-align:left}
@@ -54,7 +73,7 @@ html.gxu-on .gx-guide .g-nav{display:none!important}
 (function (W, D) {
   'use strict';
   if (W.__gxGuideUx) return;
-  var G = W.__gxGuideUx = { v: 1, did: [] };
+  var G = W.__gxGuideUx = { v: 2, did: [] };
   function note(s) { try { G.did.push(s); } catch (e) {} }
 
   // ---- where are we: /guides/<slug> or /apps/<slug> (optionally under /version-test)
@@ -116,13 +135,47 @@ html.gxu-on .gx-guide .g-nav{display:none!important}
       var href = a.getAttribute('href') || '';
       var tm = /^(?:https?:\/\/(?:www\.)?gaiasphere\.io)?(?:\/version-test)?\/templates\/([a-z0-9\-]+)/i.exec(href);
       if (!tm) return;
-      var cta = a.closest('.gxu-cta') ? 'early' : a.closest('.g-qa') ? 'quick_answer' : a.closest('.g-band') ? 'band' :
+      var cta = a.closest('.gxu-top') ? 'top' : a.closest('.gxu-cta') ? 'early' : a.closest('.g-qa') ? 'quick_answer' : a.closest('.g-band') ? 'band' :
         (a.closest('li') && a.closest('ul') ? 'list' : 'inline');
       track('guide_cta_click', { surface: KIND, guide_slug: SLUG, cta: cta, target_slug: tm[1], transport_type: 'beacon' });
     } catch (err) {}
   }, true);
 
+  // ---- 9) the menu's template links carry the page's app: /templates?integration=<app> (the list reads the parameter itself).
+  //         The href stays /templates (no parameter URLs for crawlers); only a plain click is redirected.
+  var APPS = ['gmail', 'outlook', 'slack', 'jira', 'notion', 'hubspot', 'linear', 'confluence', 'trello', 'zendesk', 'airtable', 'salesforce',
+    'mailchimp', 'intercom', 'todoist', 'pipedrive', 'stripe', 'freshdesk', 'gorgias', 'apollo', 'calendly', 'googlesheets', 'googlecalendar',
+    'googledocs', 'googledrive'];
+  function appOf() {
+    if (KIND === 'apps') return APPS.indexOf(SLUG.replace(/[^a-z0-9]/g, '')) >= 0 ? SLUG.replace(/[^a-z0-9]/g, '') : '';
+    var s = '-' + SLUG.toLowerCase().replace(/google-(sheets|calendar|docs|drive)/g, 'google$1') + '-', best = '', at = 1e9;
+    s = s.replace(/-sheets-/g, '-googlesheets-');
+    for (var i = 0; i < APPS.length; i++) { var p = s.indexOf('-' + APPS[i] + '-'); if (p >= 0 && p < at) { at = p; best = APPS[i]; } }
+    return best;
+  }
+  D.addEventListener('click', function (e) {
+    try {
+      if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var a = e.target && e.target.closest ? e.target.closest('#gxRail a[href]') : null;
+      if (!a || !/^(\/version-test)?\/templates\/?$/.test(a.getAttribute('href') || '')) return;
+      var app = appOf();
+      if (!app) return;
+      e.preventDefault();
+      track('guide_cta_click', { surface: KIND, guide_slug: SLUG, cta: 'rail', target_slug: 'list-' + app, transport_type: 'beacon' });
+      location.href = PRE + '/templates?integration=' + app;
+    } catch (err) {}
+  }, true);
+
   if (KIND !== 'guides') return;   // the layout fixes below are for guides only
+  // 8) readers of these guides look for the tool itself: "how to automate ...", "... with AI", "... bot" (81 of 591 guides on 03.12).
+  //    Not the pages that answer a question first: "what AI can / cannot do", checklists, best practices, "... not sending",
+  //    and not "agents" meaning people ("route by agent skills").
+  var TOOL = /^how-to-automate-|^automated-|^ai-|-with-(an-)?ai(-agent)?$|-(bot|automation|ai)$|-an-ai-copilot-/.test(SLUG) &&
+    !/checklist|best-practices|^what-|^how-ai-/.test(SLUG) &&
+    // no template for exactly this task yet: the card keeps its place after the first section
+    !/^how-to-automate-(connect-airtable-to-slack|airtable-automate-csv-export|emergency-triage)$/.test(SLUG);
+  var tocBefore = D.getElementById('gxToc');
+  if (tocBefore && getComputedStyle(tocBefore).display === 'none') { D.documentElement.classList.add('gxu-late'); note('late'); }
   D.documentElement.classList.add('gxu-on');   // now, before the body is drawn (see the CSS note)
   // "On this page" below 1080 px: the guides header builds it as <details open>; CSS keeps the list folded until a tap
   D.addEventListener('click', function (e) {
@@ -171,16 +224,17 @@ html.gxu-on .gx-guide .g-nav{display:none!important}
           done.cta = true;
           var bt = g.querySelector('.g-band .g-bt'), bs = g.querySelector('.g-band .g-bs');
           var card = D.createElement('aside');
-          card.className = 'gxu-cta'; card.setAttribute('aria-label', 'Template for this task');
+          card.className = 'gxu-cta' + (TOOL ? ' gxu-top' : ''); card.setAttribute('aria-label', 'Template for this task');
           var t1 = D.createElement('div'); t1.className = 'gxu-cta-t'; t1.textContent = bt ? (bt.textContent || '').trim() : '';
           var t2 = D.createElement('p'); t2.className = 'gxu-cta-s'; t2.textContent = bs ? (bs.textContent || '').trim() : '';
           var b2 = btn.cloneNode(true); b2.removeAttribute('id');
           if (t1.textContent) card.appendChild(t1);
           if (t2.textContent) card.appendChild(t2);
           card.appendChild(b2);
-          hs[1].parentNode.insertBefore(card, hs[1]);
-          note('early_cta');
-        } else if (D.readyState === 'complete' && hs.length < 2) { done.cta = true; }
+          var spot = TOOL ? hs[0] : hs[1];
+          spot.parentNode.insertBefore(card, spot);
+          note(TOOL ? 'top_cta' : 'early_cta');
+        } else if (n > 12 && hs.length < 2) { done.cta = true; }   // 3 s after the start, not at the first look
       }
     }
 
@@ -220,13 +274,18 @@ html.gxu-on .gx-guide .g-nav{display:none!important}
     return done.base && done.cta && done.toc && done.copy;
   }
 
-  // Bubble draws the body after load; the TOC comes a beat later. Poll briefly, then stop (no observer left running).
-  var n = 0;
+  // Bubble draws the body after load; the TOC comes a beat later. v2: the observer runs before that paint, so the card is
+  // there from the first frame (no shift); the poll stays as the fallback. Both stop when done, after ~15 s at most.
+  var n = 0, mo = null;
+  function stop() { if (mo) { try { mo.disconnect(); } catch (e) {} mo = null; } }
+  function run() { try { return apply(); } catch (e) { return false; } }
+  if (W.MutationObserver) {
+    mo = new MutationObserver(function () { if (run()) stop(); });
+    mo.observe(D.documentElement, { childList: true, subtree: true });
+  }
   (function tick() {
-    var finished = false;
-    try { finished = apply(); } catch (e) { finished = false; }
+    if (run() || n > 60) { stop(); return; }
     n++;
-    if (finished || n > 60) return;   // ~15 s at most
     setTimeout(tick, 250);
   })();
 })(window, document);
