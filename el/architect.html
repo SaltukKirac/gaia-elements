@@ -4477,7 +4477,7 @@
     const TMPL_FIRST = 24, TMPL_STEP = 60, TMPL_SIDE = 4;   // rows of the first page, rows of the next ones, requests next to each other
     let tmplLoad = 'idle';   // idle = not asked for yet | loading | part = what the screen needs is here, the rest waits | ok = all here | failed
     let tmplAt = [], tmplTotal = -1, tmplWant = 0, tmplRun = [], tmplBroken = false;   // rows by their place in the list, how many there are (-1 = not known yet), how many are wanted, requests on their way
-    let tmplMem = 0, tmplSince = 0, tmplKept = 0, tmplKeepT = null, tmplHold = 0, tmplHoldT = null;
+    let tmplMem = 0, tmplSince = 0, tmplKept = 0, tmplKeepT = null, tmplHold = 0, tmplHoldT = null, tmplTwice = 0;
 
     // a row as the app uses it: lists are lists, and the texts that only the public template page shows stay out (they are four fifths of the weight)
     function tmplRow(row) {
@@ -4495,13 +4495,13 @@
     // The browser's own copy, for a day. A storage that is missing, full or does not answer changes nothing: then the list comes from Bubble.
     const TMPL_MEM = ['gx-templates', '/__gx/templates-v1'];
     function tmplMemRead(cb) {
-      var done = false, end = function (m) { if (!done) { done = true; cb(m); } };
+      var done = false, ticks = 0, end = function (m) { if (!done) { done = true; cb(m); } };
       try {
         if (window.__gxNoTmplWu || !window.caches) { end(null); return; }
-        setTimeout(end, 600);
+        (function wait() { if (done) return; if (++ticks > 12) end(null); else setTimeout(wait, 50); })();   // 0.6 s in which the page was free to answer (one long timer also runs out while a page that starts up is busy)
         caches.open(TMPL_MEM[0]).then(function (c) { return c.match(TMPL_MEM[1]); }).then(function (r) { return r ? r.json() : null; }).then(function (m) {
           var age = m && m.v === 1 ? Date.now() - m.since : -1;
-          end(age >= 0 && age < 864e5 && Array.isArray(m.rows) && m.rows.length && m.total >= m.rows.length ? m : null);
+          end(age >= 0 && age < 864e5 && Array.isArray(m.rows) && m.rows.length && m.total >= m.rows.length && m.rows.every(function (t) { return t && t.id; }) ? m : null);
         }).catch(function () { end(null); });
       } catch (e) { end(null); }
     }
@@ -4511,10 +4511,15 @@
       tmplKeepT = setTimeout(function () {
         try {
           var n = 0;
-          while (tmplAt[n]) n++;   // the rows without a gap
+          while (tmplAt[n] && !tmplAt[n].__gxOld) n++;   // the rows without a gap
           if (n <= tmplKept || !window.caches) return;
           var body = JSON.stringify({ v: 1, since: tmplSince, total: Math.max(tmplTotal, n), rows: tmplAt.slice(0, n) });
-          caches.open(TMPL_MEM[0]).then(function (c) { return c.put(TMPL_MEM[1], new Response(body, { headers: { 'Content-Type': 'application/json' } })); }).then(function () { tmplKept = n; }).catch(function () {});
+          caches.open(TMPL_MEM[0]).then(function (c) {
+            return c.match(TMPL_MEM[1]).then(function (r) {
+              if (r && +r.headers.get('x-rows') > n && Date.now() - r.headers.get('x-since') < 864e5) return;   // a longer copy that is still good stays (another tab wrote it, or it answered too late here)
+              return c.put(TMPL_MEM[1], new Response(body, { headers: { 'Content-Type': 'application/json', 'x-rows': String(n), 'x-since': String(tmplSince) } }));
+            });
+          }).then(function () { tmplKept = n; }).catch(function () {});
         } catch (e) { /* not kept */ }
       }, 1200);
     }
@@ -4522,7 +4527,7 @@
     // the first rows before `end` that are neither here nor on their way: [place, count]
     function tmplGap(end) {
       if (tmplTotal < 0) return tmplRun.length ? null : [0, TMPL_FIRST];   // how many there are is told by the first page
-      var has = function (i) { return !!tmplAt[i] || tmplRun.some(function (r) { return i >= r.a && i < r.b; }); };
+      var has = function (i) { return (tmplAt[i] && !tmplAt[i].__gxOld) || tmplRun.some(function (r) { return i >= r.a && i < r.b; }); };
       for (var i = 0, n; i < Math.min(end, tmplTotal); i++) {
         if (has(i)) continue;
         for (n = 1; n < TMPL_STEP && i + n < tmplTotal && !has(i + n); n++);
@@ -4532,6 +4537,9 @@
     }
     function tmplPump() {
       var g;
+      // Templates come and go every day: a part of the list from more than ten minutes ago does not go together with the rest of today's. When more than that part is needed,
+      // its cards stay on the screen and the list comes again from its start.
+      if (!tmplBroken && !tmplRun.length && tmplSince && Date.now() - tmplSince > 6e5 && tmplGap(tmplWant)) { tmplAt.forEach(function (t) { t.__gxOld = 1; }); tmplSince = tmplKept = 0; }
       while (!tmplBroken && tmplRun.length < TMPL_SIDE && (g = tmplGap(tmplWant))) tmplAsk(g[0], g[1]);
       tmplLoad = tmplRun.length ? 'loading' : tmplBroken ? 'failed' : tmplGap(Infinity) ? 'part' : 'ok';
     }
@@ -4555,6 +4563,7 @@
             clearTimeout(late);
             res.results.forEach(function (row, i) { tmplAt[from + i] = tmplRow(row); });
             tmplTotal = from + res.results.length + (res.results.length ? Math.max(0, res.remaining || 0) : 0);
+            while (tmplAt.length > tmplTotal && (!tmplAt[tmplAt.length - 1] || tmplAt[tmplAt.length - 1].__gxOld)) tmplAt.length--;   // the list has become shorter since then
             if (!tmplSince) tmplSince = Date.now();
             end();
           }, function () {
@@ -4566,7 +4575,8 @@
     }
     function tmplShow() {
       try {
-        var seen = {}, rows = tmplAt.filter(function (t) { return t && t.id && !seen[t.id] && (seen[t.id] = 1); });
+        var n = 0, seen = {}, rows = tmplAt.filter(function (t) { n++; return t && t.id && !seen[t.id] && (seen[t.id] = 1); });
+        tmplTwice = n - rows.length;   // the list changed while it came: a row can have come twice
         allTemplates = rows.concat(allTemplates.filter(function (t) { return t && t.__gxSetup && !seen[t.id || t._id]; }));   // the one being set up stays
         if (tmplLoad === 'ok') populateTmplFilters();
         renderTmplGrid();
@@ -4600,7 +4610,7 @@
     function tmplLook() {
       if (tmplLoad === 'ok' || tmplLoad === 'failed' || !tmplOnScreen()) return;
       if (Date.now() < tmplHold) { clearTimeout(tmplHoldT); tmplHoldT = setTimeout(tmplLook, tmplHold - Date.now() + 50); return; }   // a setup is about to take its place
-      tmplNeed(tmplPlain() ? Math.max(TMPL_FIRST, tmplState.itemsFrom + tmplState.pageSize) : Infinity);
+      tmplNeed(tmplPlain() ? Math.max(TMPL_FIRST, tmplState.itemsFrom + tmplState.pageSize + tmplTwice) : Infinity);
     }
     (function () {
       if (window.__gxNoTmplWu) { setTimeout(function () { tmplNeed(Infinity); }, 200); return; }
@@ -4715,6 +4725,18 @@
     // hiç eşleşmiyordu ve boş alan filtreyi komple patlatabiliyordu).
     // Sektör filtresi gerçek `category` alanına bağlandı (veride `sector` yok).
     function filterTemplates() {
+      // TMPL-WU: without a search or a filter every card keeps its place, also while cards before it are still on their way (null = not here yet): a page never shows the cards of another page
+      if (tmplLoad !== 'ok' && tmplAt.length && tmplPlain()) {
+        const hero = _gxHeroPoolSlug(), seen = {}, out = [];
+        for (let i = 0; i < Math.max(tmplTotal, tmplAt.length); i++) {
+          const t = tmplAt[i];
+          if (t && (!t.id || seen[t.id] || (hero && String(t.slug || '').toLowerCase() === hero))) continue;
+          if (t) seen[t.id] = 1;
+          out.push(t || null);
+        }
+        tmplState.near = false;
+        return out;
+      }
       const q = tmplState.query.trim();
       const sec = (tmplState.sector || '').toLowerCase();
       const integ = (tmplState.integration || '').toLowerCase();
@@ -4792,7 +4814,7 @@
       const total = filtered.length;
       const from = tmplState.itemsFrom - 1; // 0-indexed
       const until = from + tmplState.pageSize;
-      const page = filtered.slice(from, until);
+      const page = filtered.slice(from, until).filter(Boolean);
       const itemsUntil = Math.min(from + tmplState.pageSize, total);
       window.bubble_fn_gaia_tmpl({
         output1: tmplState.query,                     // arama metni
@@ -4975,12 +4997,7 @@
         return box('No template with these filters', 'Clear the filters, or say what you need and it gets built for you.', say + '<button type="button" onclick="window.gaiaTmplClear(true)" style="' + quiet + '">Clear filters</button>');
       return box('No template for this yet', 'Try another word, or say what you need and it gets built for you.', say + '<button type="button" onclick="window.gaiaTmplClear()" style="' + quiet + '">Clear search</button>');
     }
-    let tmplAgain = false;   // "Try again" was pressed: says under the cards that the rest is on its way
-    window.gaiaTmplReload = function () { tmplAgain = true; if (tmplLoad === 'failed') { tmplBroken = false; tmplPump(); } renderTmplGrid(); };
-    // how many cards there are: without a search or a filter Bubble has told it with the first page, long before they are all here (the big first card stands outside the pages)
-    function tmplCount(n) {
-      return tmplLoad === 'ok' || tmplLoad === 'failed' || tmplTotal < 0 || !tmplPlain() ? n : Math.max(n, tmplTotal - (_gxHeroPoolSlug() ? 1 : 0));
-    }
+    window.gaiaTmplReload = function () { if (tmplLoad === 'failed') { tmplBroken = false; tmplPump(); } renderTmplGrid(); };
 
     // Grid render
     function renderTmplGrid() {
@@ -5004,11 +5021,13 @@
       try { tmplLook(); } catch (_lk) {}   // TMPL-WU: asks for the cards this screen needs, when the gallery stands on it
 
       const filtered = filterTemplates();
-      const total = tmplCount(filtered.length);
+      const total = filtered.length;
+      if (total && tmplState.itemsFrom > total) tmplState.itemsFrom = Math.floor((total - 1) / tmplState.pageSize) * tmplState.pageSize + 1;   // the list has become shorter: the last page there is
       const from = tmplState.itemsFrom - 1;
       const until = Math.min(from + tmplState.pageSize, total);
-      const page = filtered.slice(from, until);
-      const _missing = tmplLoad === 'loading' && tmplPlain() ? until - from - page.length : 0;   // cards of this page that are still on their way
+      const page = filtered.slice(from, until).filter(Boolean);
+      const _missing = Math.max(0, until - from - page.length);   // cards of this page that have not come yet
+      const _more = tmplPlain() ? _missing > 0 : tmplLoad === 'loading' || tmplLoad === 'failed';   // cards of this page, or cards for this search, are not here yet
 
       // Taslak varsa grid'in üstünde göster
       var draftCardHTML = '';
@@ -5087,7 +5106,7 @@
             </div>
             <button class="tmpl-card-customize-btn" onclick="event.stopPropagation(); window.gaiaUseTmpl('${t.id}', 'custom')">Customize →</button>
           </div>`;
-      }).join('') + (page.length && tmplLoad !== 'failed' && !(tmplLoad === 'loading' && (tmplAgain || _missing > 0 || !tmplPlain())) ? '' : tmplEmptyHTML(page.length, _missing));   // also under the cards when a part of the list did not come, or is still coming for this page or a search
+      }).join('') + (page.length && !_more ? '' : tmplEmptyHTML(page.length, _missing));   // also under the cards when a part of this page or of a search did not come, or is still coming
 
       if (_gxSameGrid(_gridHtml)) {
         // Ayni icerik: kartlar ve hero yerinde kalir; yalniz ana sayfadaki kart tazelenir.
@@ -5138,7 +5157,7 @@
       renderTmplGrid(); tmplTop(); publishTmplSearch();
     };
     window.gaiaTmplNext = function () {
-      const total = tmplCount(filterTemplates().length);
+      const total = filterTemplates().length;
       if (tmplState.itemsFrom + tmplState.pageSize <= total) {
         tmplState.itemsFrom += tmplState.pageSize;
         renderTmplGrid(); tmplTop(); publishTmplSearch();
@@ -5153,17 +5172,29 @@
       if (!t) { t = Object.keys(kept).map(k => kept[k]).find(is); if (t) t = tmplRow(t); }
       return t || null;
     }
+    // A setup, or the product card on the home screen, waits for this one record, so a lost request does not end it: after a failure it is asked for again (1, 2, 3, 4 s later), and when no answer comes for 5 s once more
+    // next to the silent one (the first answer counts), for 40 s at most. A template that is gone is asked for once.
     const tmplOnes = {};
     function tmplOne(id) {
       id = String(id == null ? '' : id);
-      if (!tmplOnes[id]) {
-        tmplOnes[id] = fetch(/^\d+x\d+$/.test(id) ? _TMPL_API + '/' + encodeURIComponent(id) : _gflMpTemplateUrl(id), { headers: { Accept: 'application/json' } })
-          .then(r => r.ok ? r.json() : null)
-          .then(j => { const r = j && (j.response || j), row = r && (Array.isArray(r.results) ? r.results[0] : r); return row && (row._id || row.id) ? tmplRow(row) : null; })
-          .catch(e => { console.warn('[TMPL] one template:', e && e.message); return null; })
-          .then(t => { if (!t) delete tmplOnes[id]; return t; });   // not there: the next call asks again
-      }
-      return tmplOnes[id];
+      return tmplOnes[id] || (tmplOnes[id] = new Promise(function (done) {
+        const url = /^\d+x\d+$/.test(id) ? _TMPL_API + '/' + encodeURIComponent(id) : _gflMpTemplateUrl(id), until = Date.now() + 40000;
+        let n = 0, next = null, over = false;
+        const end = function (t, gone) { over = true; clearTimeout(next); if (!t && !gone) delete tmplOnes[id]; done(t); };   // no answer at all: the next call asks again
+        (function ask() {
+          if (Date.now() > until) { end(null); return; }
+          const mine = ++n;
+          next = setTimeout(ask, 5000);
+          fetch(url, { headers: { Accept: 'application/json' } })
+            .then(r => { if (r.ok) return r.json(); if (r.status === 404) return { response: { results: [] } }; throw new Error('HTTP ' + r.status); })
+            .then(j => {
+              if (over) return;
+              const r = j && j.response, row = r && (Array.isArray(r.results) ? r.results[0] : r);
+              if (row && (row._id || row.id)) end(tmplRow(row)); else if (r && Array.isArray(r.results)) end(null, true); else throw new Error('no record');
+            })
+            .catch(e => { if (over || mine !== n) return; console.warn('[TMPL] one template:', e && e.message); clearTimeout(next); next = setTimeout(ask, Math.min(4, n) * 1000); });
+        })();
+      }));
     }
     // the row joins the list at hand (until the list itself brings it), so that its card opens and its setup starts
     function tmplJoin(t) {
@@ -5517,14 +5548,13 @@
         catch(e){ console.error('[TMPL] deep-link başlatma hatası:', e && e.message); }
       }
       // SEO-UX TMPL-FAST (24.11): the single record is fetched AT ONCE. Waiting for the whole catalog cost 8-10 s on desktop and
-      // 20-24 s on 4G before the setup even started. TMPL-WU (03.12): the catalog is not loaded for a setup at all.
+      // 20-24 s on 4G before the setup even started. TMPL-WU (03.12): the catalog is not loaded for a setup at all (tmplOne asks again by itself).
       var single = null, singleAsked = false;
       function askSingle(){
         if (singleAsked) return; singleAsked = true;
         tmplOne(tid).then(function(t){
           if (t) { single = t; return; }
           tmplHold = 0; tmplLook();   // no such template: the gallery is what the visitor sees now
-          if (tries < 40) setTimeout(function(){ singleAsked = false; }, 3000);   // a line that broke off: asked again, as long as the visitor just came
         });
       }
       var tries = 0;
@@ -40539,25 +40569,26 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
       } catch(e){}
       _gxCardPainting = false;
     }
-    // Satir yalniz Data API'den gelebiliyorsa: slug basina TEK deneme. Cevap gelip satir
+    // Satir yalniz Data API'den gelebiliyorsa: slug basina TEK arayis. Cevap gelip satir
     // gercekten cozuldugunde butun mount'lar tazelenir; gelmezse yuzeyler kendi yedeginde
-    // kalir. Otomatik tekrar YOK (sessiz istek yagmuru olmasin).
+    // kalir. TMPL-WU (03.12): eskiden listenin gelen her sayfasi kartlari tazeleyip yeniden
+    // sorduruyordu; liste artik yalniz galeri acilinca geliyor. Arayis bu yuzden tmplOne ile:
+    // kaybolan istegi kendisi yineler (en cok 40 sn), olmayan satiri bir kez sorar.
     function _gxCardKickResolve(s){
       try {
         window.__GX_CARD_FETCH__ = window.__GX_CARD_FETCH__ || {};
         if (window.__GX_CARD_FETCH__[s]) return;
         window.__GX_CARD_FETCH__[s] = 1;
-        _gxResolveFlagshipRow(s, function(row, err){
+        tmplOne(s).then(function(t){
           try {
-            if (err || !row) {
-              // 'offline' GECICI bir hata: tek-deneme kilidini birak, bir sonraki tazeleme
-              // (gx-flagship-state / visibilitychange / renderTmplGrid) yeniden denesin.
-              // Yoksa liste de dusmusse yuzey butun oturum boyunca yedeginde kilitli kalirdi.
-              // 'no_row' KALICI: satir gercekten yok, istek yagmuru yapmanin anlami yok.
-              if (err === 'offline') { try { delete window.__GX_CARD_FETCH__[s]; } catch(e2){} }
-              gW('[CARD] satir cizilemiyor (' + (err || 'no_row') + '): ' + s); return;
-            }
-            if (_gxCardRow(s)) _gxCardRepaintAll();
+            // YALNIZ kullanilabilir satir onbellege yazilir (bkz. _gxResolveFlagshipRow)
+            if (t && _gxParseDemo(t)) { window.__GX_FLAGSHIP_ROW__ = window.__GX_FLAGSHIP_ROW__ || {}; if (!window.__GX_FLAGSHIP_ROW__[s]) window.__GX_FLAGSHIP_ROW__[s] = t; }
+            if (_gxCardRow(s)) { _gxCardRepaintAll(); return; }
+            // Hat hic cevap vermedi (tmplOne'in kaydi da silindi): kilidi birak, bir sonraki tazeleme
+            // (gx-flagship-state / visibilitychange / renderTmplGrid) yeniden arasin. Satir gercekten
+            // yoksa ya da blueprint'i yoksa kilit kalir: istek yagmuru yapmanin anlami yok.
+            if (!t && !tmplOnes[s]) delete window.__GX_CARD_FETCH__[s];
+            gW('[CARD] satir cizilemiyor: ' + s);
           } catch(e){}
         });
       } catch(e){}
