@@ -1091,6 +1091,7 @@
        (~1000-1100px content area). On a narrow column, falls to 2 then 1. */
     grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
     gap: 18px;
+    align-content: start;   /* one row of cards is not stretched to the height of the window (a search with one hit, or one that is still coming in) */
     overflow-y: auto;
     flex: 1;
     padding: 2px 2px 14px 2px;
@@ -4469,60 +4470,162 @@
       } catch(e) {}
     };
 
-    // Gerçek DB'den asenkron yükle (UI hazır olduğunda çalışır)
-    // TMPL-ARA (03.12.2026): the list comes in pages, the ready-to-use ones first: 24 rows (one screen, light enough for a phone), then 60 at a time. The first page is
-    // shown as soon as it is here and the rest joins in behind it, so the cards on screen stay. A page that does not come is asked for again three times; then what has arrived stays and "Try again" goes on from there.
-    let tmplLoad = 'idle', tmplRows = [], tmplHave = {}, tmplCursor = 0;   // idle | loading | ok | failed
-    function gaiaLoadTemplatesFromAPI() {
-      if (tmplLoad === 'loading' || tmplLoad === 'ok') return;
-      tmplLoad = 'loading';
-      var tries = 0;
-      function addRow(row) {
-        // normalize: map Bubble field names → internal t.id / t.slug etc.
-        var t = Object.assign({}, row);
-        t.id    = t._id || t.id;
-        if (!t.id || tmplHave[t.id]) return;
-        tmplHave[t.id] = 1;
-        t.slug  = t.Slug || t.slug || '';
-        ['sector', 'tags', 'integrations', 'mcp_tools', 'how_it_works', 'benefits', 'use_cases'].forEach(function (k) { t[k] = Array.isArray(t[k]) ? t[k] : (t[k] ? [t[k]] : []); });
-        tmplRows.push(t);
-      }
-      function show() {
+    // Gerçek DB'den asenkron yükle
+    // TMPL-ARA (03.12.2026): the list comes in pages, the ready-to-use ones first: 24 rows (one screen, light enough for a phone), then 60 at a time. What has come is shown at
+    // once and the rest joins in behind it, so the cards on screen stay. A page that does not come is asked for again three times; then what has arrived stays and "Try again" goes on from there.
+    // TMPL-WU (03.12.2026): every open of /app downloaded the whole list (577 templates, 13.8 MB, about 60 to 100 Bubble workload units), also for people who work in their table and never see the
+    // gallery. Now the screen decides: nothing before the gallery stands on it, then the first 24 rows, the next ones with "Next", the whole list only for a search or a filter (they need every card).
+    // What came stays in this browser for a day. Off switch, set before this script runs: window.__gxNoTmplWu = true (the whole list at once, nothing kept).
+    const TMPL_FIRST = 24, TMPL_STEP = 60, TMPL_SIDE = 4;   // rows of the first page, rows of the next ones, requests next to each other
+    let tmplLoad = 'idle';   // idle = not asked for yet | loading | part = what the screen needs is here, the rest waits | ok = all here | failed
+    let tmplAt = [], tmplTotal = -1, tmplWant = 0, tmplRun = [], tmplBroken = false;   // rows by their place in the list, how many there are (-1 = not known yet), how many are wanted, requests on their way
+    let tmplMem = 0, tmplSince = 0, tmplKept = 0, tmplKeepT = null, tmplHold = 0, tmplHoldT = null, tmplTwice = 0;
+
+    // a row as the app uses it: lists are lists, and the texts that only the public template page shows stay out (they are four fifths of the weight)
+    function tmplRow(row) {
+      // normalize: map Bubble field names → internal t.id / t.slug etc.
+      var t = Object.assign({}, row);
+      t.id   = t._id || t.id;
+      t.slug = t.Slug || t.slug || '';
+      ['sector', 'tags', 'integrations', 'mcp_tools', 'how_it_works', 'benefits', 'use_cases'].forEach(function (k) { t[k] = Array.isArray(t[k]) ? t[k] : (t[k] ? [t[k]] : []); });
+      if (window.__gxNoTmplWu) return t;
+      ['tmpl_data_json', 'seo_body_html', 'jsonld', 'faq_json', 'related_links_html', 'seo_title', 'meta_description', 'og_title', 'og_description', 'Created By'].forEach(function (k) { delete t[k]; });
+      if (typeof t.demo_output === 'string' && t.demo_output.indexOf('"blueprint"') === -1) delete t.demo_output;   // only a product is set up from it
+      return t;
+    }
+
+    // The browser's own copy, for a day. A storage that is missing, full or does not answer changes nothing: then the list comes from Bubble.
+    const TMPL_MEM = ['gx-templates', '/__gx/templates-v1'];
+    function tmplMemRead(cb) {
+      var done = false, ticks = 0, end = function (m) { if (!done) { done = true; cb(m); } };
+      try {
+        if (window.__gxNoTmplWu || !window.caches) { end(null); return; }
+        (function wait() { if (done) return; if (++ticks > 12) end(null); else setTimeout(wait, 50); })();   // 0.6 s in which the page was free to answer (one long timer also runs out while a page that starts up is busy)
+        caches.open(TMPL_MEM[0]).then(function (c) { return c.match(TMPL_MEM[1]); }).then(function (r) { return r ? r.json() : null; }).then(function (m) {
+          var age = m && m.v === 1 ? Date.now() - m.since : -1;
+          end(age >= 0 && age < 864e5 && Array.isArray(m.rows) && m.rows.length && m.total >= m.rows.length && m.rows.every(function (t) { return t && t.id; }) ? m : null);
+        }).catch(function () { end(null); });
+      } catch (e) { end(null); }
+    }
+    function tmplMemWrite() {
+      if (window.__gxNoTmplWu) return;
+      clearTimeout(tmplKeepT);
+      tmplKeepT = setTimeout(function () {
         try {
-          allTemplates = tmplRows.concat(allTemplates.filter(function (t) { return t && t.__gxSetup && !tmplHave[t.id || t._id]; }));   // the one being set up stays
-          if (tmplLoad !== 'loading') populateTmplFilters();
-          renderTmplGrid();
-          if (tmplLoad !== 'loading') { triggerTmplSearch(false); trackTmplSearch(); }
-        } catch (e) { console.warn('[TMPL] gallery:', e && e.message); }
+          var n = 0;
+          while (tmplAt[n] && !tmplAt[n].__gxOld) n++;   // the rows without a gap
+          if (n <= tmplKept || !window.caches) return;
+          var body = JSON.stringify({ v: 1, since: tmplSince, total: Math.max(tmplTotal, n), rows: tmplAt.slice(0, n) });
+          caches.open(TMPL_MEM[0]).then(function (c) {
+            return c.match(TMPL_MEM[1]).then(function (r) {
+              if (r && +r.headers.get('x-rows') > n && Date.now() - r.headers.get('x-since') < 864e5) return;   // a longer copy that is still good stays (another tab wrote it, or it answered too late here)
+              return c.put(TMPL_MEM[1], new Response(body, { headers: { 'Content-Type': 'application/json', 'x-rows': String(n), 'x-since': String(tmplSince) } }));
+            });
+          }).then(function () { tmplKept = n; }).catch(function () {});
+        } catch (e) { /* not kept */ }
+      }, 1200);
+    }
+
+    // the first rows before `end` that are neither here nor on their way: [place, count]
+    function tmplGap(end) {
+      if (tmplTotal < 0) return tmplRun.length ? null : [0, TMPL_FIRST];   // how many there are is told by the first page
+      var has = function (i) { return (tmplAt[i] && !tmplAt[i].__gxOld) || tmplRun.some(function (r) { return i >= r.a && i < r.b; }); };
+      for (var i = 0, n; i < Math.min(end, tmplTotal); i++) {
+        if (has(i)) continue;
+        for (n = 1; n < TMPL_STEP && i + n < tmplTotal && !has(i + n); n++);
+        return [i, n];
       }
-      function fetchPage() {
+      return null;
+    }
+    function tmplPump() {
+      var g;
+      // Templates come and go every day: a part of the list from more than ten minutes ago does not go together with the rest of today's. When more than that part is needed,
+      // its cards stay on the screen and the list comes again from its start.
+      if (!tmplBroken && !tmplRun.length && tmplSince && Date.now() - tmplSince > 6e5 && tmplGap(tmplWant)) { tmplAt.forEach(function (t) { t.__gxOld = 1; }); tmplSince = tmplKept = 0; }
+      while (!tmplBroken && tmplRun.length < TMPL_SIDE && (g = tmplGap(tmplWant))) tmplAsk(g[0], g[1]);
+      tmplLoad = tmplRun.length ? 'loading' : tmplBroken ? 'failed' : tmplGap(Infinity) ? 'part' : 'ok';
+    }
+    function tmplAsk(from, count) {
+      var run = { a: from, b: from + count }, tries = 0;
+      tmplRun.push(run);
+      function end() {
+        tmplRun = tmplRun.filter(function (r) { return r !== run; });
+        tmplPump(); tmplShow();
+        if (tmplLoad !== 'loading') tmplMemWrite();
+      }
+      (function go() {
         // a request that hangs on a weak line ends after 60 s and is sent once more; then the message with "Try again" comes
         var ctl = typeof AbortController === 'function' ? new AbortController() : null;
         var late = setTimeout(function () { if (ctl) { tries = Math.max(tries, 2); ctl.abort(); } }, 60000);
-        fetch(_TMPL_API + '?limit=' + (tmplCursor ? 60 : 24) + '&cursor=' + tmplCursor + '&sort_field=is_featured&descending=true',
+        fetch(_TMPL_API + '?limit=' + count + '&cursor=' + from + '&sort_field=is_featured&descending=true',
               { headers: { Accept: 'application/json' }, signal: ctl ? ctl.signal : undefined })
-          .then(function(r) { return r.ok ? r.json() : null; })
-          .then(function(j) {
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (j) { var res = j && j.response; if (!res || !Array.isArray(res.results)) throw new Error('no page'); return res; })
+          .then(function (res) {
             clearTimeout(late);
-            var res = j && j.response, rows = (res && res.results) || [], more;
-            if (!res) throw new Error('no page');
-            rows.forEach(addRow);
-            tries = 0; tmplCursor += rows.length;
-            more = res.remaining > 0 && rows.length > 0;
-            if (!more) tmplLoad = 'ok';
-            show();
-            if (more) fetchPage();
-          })
-          .catch(function() {
+            res.results.forEach(function (row, i) { tmplAt[from + i] = tmplRow(row); });
+            tmplTotal = from + res.results.length + (res.results.length ? Math.max(0, res.remaining || 0) : 0);
+            while (tmplAt.length > tmplTotal && (!tmplAt[tmplAt.length - 1] || tmplAt[tmplAt.length - 1].__gxOld)) tmplAt.length--;   // the list has become shorter since then
+            if (!tmplSince) tmplSince = Date.now();
+            end();
+          }, function () {
             clearTimeout(late);
-            if (tries++ < 3) { setTimeout(fetchPage, 700 * tries); return; }
-            tmplLoad = 'failed'; show();
+            if (tries++ < 3) { setTimeout(go, 700 * tries); return; }
+            tmplBroken = true; end();
           });
-      }
-      fetchPage();
+      })();
     }
-    // Sayfa yüklenince başlat (templates tab açıkken daha hızlı hissettir)
-    setTimeout(gaiaLoadTemplatesFromAPI, 200);
+    function tmplShow() {
+      try {
+        var n = 0, seen = {}, rows = tmplAt.filter(function (t) { n++; return t && t.id && !seen[t.id] && (seen[t.id] = 1); });
+        tmplTwice = n - rows.length;   // the list changed while it came: a row can have come twice
+        allTemplates = rows.concat(allTemplates.filter(function (t) { return t && t.__gxSetup && !seen[t.id || t._id]; }));   // the one being set up stays
+        if (tmplLoad === 'ok') populateTmplFilters();
+        renderTmplGrid();
+        if (tmplLoad !== 'loading') { triggerTmplSearch(false); trackTmplSearch(); }
+      } catch (e) { console.warn('[TMPL] gallery:', e && e.message); }
+    }
+    // the first n rows are needed (Infinity = the whole list)
+    function tmplNeed(n) {
+      if (n > tmplWant) tmplWant = n;
+      if (tmplLoad === 'ok' || tmplLoad === 'failed') return;   // after a failure only "Try again" goes on
+      if (tmplMem === 2) { tmplPump(); return; }
+      if (tmplMem) return;   // this browser's copy is being read
+      tmplMem = 1; tmplLoad = 'loading';
+      tmplMemRead(function (m) {
+        tmplMem = 2;
+        if (m) {
+          tmplAt = m.rows; tmplTotal = m.total; tmplSince = m.since; tmplKept = m.rows.length;
+          tmplAt.forEach(function (t) { if (t.demo_output) t.__gxMem = 1; });   // a product is shown from the copy, but set up from today's row (_gxResolveFlagshipRow)
+        }
+        tmplPump();
+        if (m) tmplShow();
+      });
+    }
+    // the closed module keeps its full size and is only see-through: its classes tell whether the gallery stands on the screen
+    function tmplOnScreen() {
+      var m = document.getElementById('gaia-automation-module'), p = document.getElementById('gaia-panel-templates');
+      return !!(m && p && !m.classList.contains('is-hidden') && !p.classList.contains('is-hidden') && p.getClientRects().length);
+    }
+    function tmplPlain() { return !tmplState.query.trim() && !tmplState.sector && !tmplState.integration; }
+    // what the screen needs: the cards up to the end of this page (one more, the big first card stands outside the pages), or every card for a search or a filter
+    function tmplLook() {
+      if (tmplLoad === 'ok' || tmplLoad === 'failed' || !tmplOnScreen()) return;
+      if (Date.now() < tmplHold) { clearTimeout(tmplHoldT); tmplHoldT = setTimeout(tmplLook, tmplHold - Date.now() + 50); return; }   // a setup is about to take its place
+      tmplNeed(tmplPlain() ? Math.max(TMPL_FIRST, tmplState.itemsFrom + tmplState.pageSize + tmplTwice) : Infinity);
+    }
+    (function () {
+      if (window.__gxNoTmplWu) { setTimeout(function () { tmplNeed(Infinity); }, 200); return; }
+      var m = document.getElementById('gaia-automation-module'), p = document.getElementById('gaia-panel-templates');
+      if (!m || !p) return;
+      var gen = window.__gxTmplGen = (window.__gxTmplGen || 0) + 1;
+      var look = function () { if (window.__gxTmplGen === gen) tmplLook(); };   // the module stays when this script runs a second time: the older copy then keeps quiet
+      var mo = new MutationObserver(look);
+      [m, p].forEach(function (e) { mo.observe(e, { attributes: true, attributeFilter: ['class', 'style'] }); });
+      if (typeof IntersectionObserver === 'function') new IntersectionObserver(look).observe(p);   // the part of the page around it was closed and is opened
+      // whoever goes to the search box or to a filter needs every card in a moment
+      p.addEventListener('focusin', function (e) { if (window.__gxTmplGen === gen && /^tmpl-(search-input|sector-select|integ-select)$/.test(e.target.id || '')) tmplNeed(Infinity); });
+    })();
 
     // Template arama state'i
     const tmplState = {
@@ -4624,10 +4727,23 @@
     // hiç eşleşmiyordu ve boş alan filtreyi komple patlatabiliyordu).
     // Sektör filtresi gerçek `category` alanına bağlandı (veride `sector` yok).
     function filterTemplates() {
+      // TMPL-WU: without a search or a filter every card keeps its place, also while cards before it are still on their way (null = not here yet): a page never shows the cards of another page
+      if (tmplLoad !== 'ok' && tmplAt.length && tmplPlain()) {
+        const hero = _gxHeroPoolSlug(), seen = {}, out = [];
+        for (let i = 0; i < Math.max(tmplTotal, tmplAt.length); i++) {
+          const t = tmplAt[i];
+          if (t && (!t.id || seen[t.id] || (hero && String(t.slug || '').toLowerCase() === hero))) continue;
+          if (t) seen[t.id] = 1;
+          out.push(t || null);
+        }
+        tmplState.near = false;
+        return out;
+      }
       const q = tmplState.query.trim();
       const sec = (tmplState.sector || '').toLowerCase();
       const integ = (tmplState.integration || '').toLowerCase();
       const _pool = allTemplates.filter(t => {
+        if (t.__gxSetup) return false;   // the one being set up came alone: it takes its place in the gallery with the list
         const cat = String(t.category == null ? '' : t.category).toLowerCase();
         const matchSector = !sec || cat === sec ||
           (t.sector || []).some(s => String(s).toLowerCase() === sec);
@@ -4637,7 +4753,7 @@
       });
       // TMPL-ARA: yazılan her kelime ayrı aranır; hepsini taşıyan kart yoksa en yakınlar (tmplState.near)
       const _hit = q ? gxAraFind(_pool, q) : { list: _pool, near: false };
-      const _early = _hit.near && tmplLoad === 'loading';   // the exact card may still be on its way: no guess before the whole list is here
+      const _early = _hit.near && tmplLoad !== 'ok' && tmplLoad !== 'failed';   // the exact card may still be on its way: no guess before the whole list is here
       const _list = _early ? [] : _hit.list;
       tmplState.near = _hit.near && !_early;
       // HAVUZ kapisi = yalniz arama/filtre durumu (SAYFA numarasi DEGIL). Sayfaya bagli olsaydi
@@ -4653,20 +4769,34 @@
 
     // Filtre dropdown'larını GERÇEK yüklenen veriden doldur (sıklığa göre sıralı, sayılı).
     // Eski elle-yazılı option listeleri production kategorileri/entegrasyonlarıyla uyuşmuyordu.
-    function populateTmplFilters() {
+    // TMPL-WU: the whole list comes only when it is needed, so until then the two boxes hold the names alone (as of 03.12.2026, most used first); the list puts its own names and counts in their place.
+    const TMPL_NAMES = [
+      'Sales|Finance|Customer Service|Technology|General|Recruiting|Marketing|E-commerce|Operations|Real Estate|Legal|Human Resources|Productivity|Healthcare|Consulting|Education|IT|Manufacturing|Startup|Accounting|Agency|Construction|Email|Government|Nonprofit|Product|Aviation|Communication|Compliance|HR|IT Support|Logistics|Media & Entertainment|Procurement',
+      'gmail|apollo|googlesheets|slack|hubspot|googlecalendar|jira|notion|outlook|googledocs|linear|intercom|zendesk|gorgias|airtable|confluence|freshdesk|pipedrive|salesforce|stripe|trello|todoist|googledrive|mailchimp|calendly|bizmail|elevenlabs|monday'
+    ];
+    function populateTmplFilters(namesOnly) {
       function fill(selId, counts, labelFn, allLabel) {
         const sel = document.getElementById(selId);
         if (!sel) return;
+        if (document.activeElement === sel && sel.options.length > 1) {   // somebody is choosing: the list does not change under the pointer
+          if (!sel.__gxLate) { sel.__gxLate = true; sel.addEventListener('blur', function () { sel.__gxLate = false; setTimeout(function () { populateTmplFilters(); }, 0); }, { once: true }); }
+          return;
+        }
         const cur = sel.value;
-        const keys = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
+        if (cur && !(cur in counts)) counts[cur] = 0;   // the choice stays readable
+        const keys = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || (namesOnly ? 0 : a.localeCompare(b)));
         let html = '<option value="">' + allLabel + '</option>';
         keys.forEach(k => {
-          html += '<option value="' + _orbitEsc(k) + '">' + _orbitEsc(labelFn(k)) + ' (' + counts[k] + ')</option>';
+          html += '<option value="' + _orbitEsc(k) + '">' + _orbitEsc(labelFn(k)) + (namesOnly ? '' : ' (' + counts[k] + ')') + '</option>';
         });
         sel.innerHTML = html;
         if (cur) sel.value = cur; // mevcut seçim hâlâ varsa koru
       }
       const catC = {}, intC = {};
+      if (namesOnly) {
+        TMPL_NAMES[0].split('|').forEach(k => { catC[k] = 1; });
+        TMPL_NAMES[1].split('|').forEach(k => { intC[k] = 1; });
+      } else
       allTemplates.forEach(t => {
         const c = String(t.category || '').trim();
         if (c) catC[c] = (catC[c] || 0) + 1;
@@ -4677,6 +4807,7 @@
       fill('tmpl-sector-select', catC, x => x, 'All Sectors');
       fill('tmpl-integ-select', intC, x => x.charAt(0).toUpperCase() + x.slice(1), 'All Integrations');
     }
+    populateTmplFilters(true);
 
     // Bubble'a arama sonuçlarını publish et (bubble_fn_gaia_tmpl)
     function publishTmplSearch() {
@@ -4685,7 +4816,7 @@
       const total = filtered.length;
       const from = tmplState.itemsFrom - 1; // 0-indexed
       const until = from + tmplState.pageSize;
-      const page = filtered.slice(from, until);
+      const page = filtered.slice(from, until).filter(Boolean);
       const itemsUntil = Math.min(from + tmplState.pageSize, total);
       window.bubble_fn_gaia_tmpl({
         output1: tmplState.query,                     // arama metni
@@ -4852,7 +4983,7 @@
     }
 
     // TMPL-ARA: an empty gallery says why: the list is still on its way, it did not load, the filters leave no card, or no card fits the words (then there are two ways on)
-    function tmplEmptyHTML(shown) {
+    function tmplEmptyHTML(shown, missing) {
       const btn = 'margin:0;min-height:44px;padding:0 16px;border-radius:10px;font-size:14px;font-weight:600;line-height:1;font-family:inherit;cursor:pointer;';
       const main = btn + 'background:#4f46e5;color:#fff;border:1px solid #4f46e5;', quiet = btn + 'background:#fff;color:#4f46e5;border:1px solid #c7d2fe;';
       const box = function (title, text, buttons) {
@@ -4860,16 +4991,15 @@
           + (title ? '<div style="font-size:16px;font-weight:700;color:#0f172a;">' + title + '</div>' : '') + '<div style="margin:4px 0 16px;">' + text + '</div></div>'
           + (buttons ? '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' + buttons + '</div>' : '') + '</div>';
       };
-      if (tmplLoad === 'idle' || tmplLoad === 'loading') return '<div role="status" style="grid-column:1/-1;margin:2px 2px 6px;font-size:13px;color:#475569;">Loading templates...</div>'
-        + (shown ? '' : '<div aria-hidden="true" style="height:250px;border-radius:14px;background:#f8fafc;border:1px solid #edeff3;"></div>'.repeat(6));   // quiet boxes where the cards will be: nothing jumps
+      if (tmplLoad !== 'ok' && tmplLoad !== 'failed') return '<div role="status" style="grid-column:1/-1;margin:2px 2px 6px;font-size:13px;color:#475569;">Loading templates...</div>'
+        + '<div aria-hidden="true" style="height:250px;border-radius:14px;background:#f8fafc;border:1px solid #edeff3;"></div>'.repeat(shown ? Math.min(6, missing) : 6);   // quiet boxes where the cards will be: nothing jumps
       if (tmplLoad === 'failed') return box(allTemplates.length ? 'Some templates did not load' : 'The templates did not load', 'Check your connection and try again.', '<button type="button" onclick="window.gaiaTmplReload()" style="' + main + '">Try again</button>');
       const q = tmplState.query.trim(), say = '<button type="button" onclick="window.gaiaTmplDescribe()" style="' + main + '">Describe what you need</button>';
       if ((tmplState.sector || tmplState.integration) && (!q || gxAraFind(allTemplates, q).list.length))
         return box('No template with these filters', 'Clear the filters, or say what you need and it gets built for you.', say + '<button type="button" onclick="window.gaiaTmplClear(true)" style="' + quiet + '">Clear filters</button>');
       return box('No template for this yet', 'Try another word, or say what you need and it gets built for you.', say + '<button type="button" onclick="window.gaiaTmplClear()" style="' + quiet + '">Clear search</button>');
     }
-    let tmplAgain = false;   // "Try again" was pressed: says under the cards that the rest is on its way
-    window.gaiaTmplReload = function () { tmplAgain = true; gaiaLoadTemplatesFromAPI(); renderTmplGrid(); };
+    window.gaiaTmplReload = function () { if (tmplLoad === 'failed') { tmplBroken = false; tmplPump(); } renderTmplGrid(); };
 
     // Grid render
     function renderTmplGrid() {
@@ -4890,12 +5020,16 @@
       const prevBtn = document.getElementById('tmpl-prev');
       const nextBtn = document.getElementById('tmpl-next');
       if (!grid) return;
+      try { tmplLook(); } catch (_lk) {}   // TMPL-WU: asks for the cards this screen needs, when the gallery stands on it
 
       const filtered = filterTemplates();
       const total = filtered.length;
+      if (total && tmplState.itemsFrom > total) tmplState.itemsFrom = Math.floor((total - 1) / tmplState.pageSize) * tmplState.pageSize + 1;   // the list has become shorter: the last page there is
       const from = tmplState.itemsFrom - 1;
       const until = Math.min(from + tmplState.pageSize, total);
-      const page = filtered.slice(from, until);
+      const page = filtered.slice(from, until).filter(Boolean);
+      const _missing = Math.max(0, until - from - page.length);   // cards of this page that have not come yet
+      const _more = tmplPlain() ? _missing > 0 : tmplLoad === 'loading' || tmplLoad === 'failed';   // cards of this page, or cards for this search, are not here yet
 
       // Taslak varsa grid'in üstünde göster
       var draftCardHTML = '';
@@ -4948,7 +5082,7 @@
       const _gxMarkGrid = function (html) { grid.__gxHtml = html; grid.__gxFirst = grid.firstElementChild; };
 
       if (pagination) pagination.style.display = total <= tmplState.pageSize ? 'none' : 'flex';
-      const _pageTxt = `${tmplState.itemsFrom}–${until}` + (tmplLoad === 'loading' ? '' : ` / ${total}`);   // the total is told when the whole list is here
+      const _pageTxt = `${tmplState.itemsFrom}–${until}` + (tmplLoad === 'loading' && !tmplPlain() ? '' : ` / ${total}`);   // the total of a search is told when the whole list is here
       if (pageInfo && pageInfo.__gxTxt !== _pageTxt) { pageInfo.textContent = _pageTxt; pageInfo.__gxTxt = _pageTxt; }
       if (prevBtn) prevBtn.disabled = tmplState.itemsFrom <= 1;
       if (nextBtn) nextBtn.disabled = until >= total;
@@ -4974,7 +5108,7 @@
             </div>
             <button class="tmpl-card-customize-btn" onclick="event.stopPropagation(); window.gaiaUseTmpl('${t.id}', 'custom')">Customize →</button>
           </div>`;
-      }).join('') + (page.length && tmplLoad !== 'failed' && !((tmplAgain || tmplState.query.trim()) && tmplLoad === 'loading') ? '' : tmplEmptyHTML(page.length));   // also under the cards when a part of the list did not come, or is still coming during a search
+      }).join('') + (page.length && !_more ? '' : tmplEmptyHTML(page.length, _missing));   // also under the cards when a part of this page or of a search did not come, or is still coming
 
       if (_gxSameGrid(_gridHtml)) {
         // Ayni icerik: kartlar ve hero yerinde kalir; yalniz ana sayfadaki kart tazelenir.
@@ -5022,21 +5156,59 @@
     // Pagination
     window.gaiaTmplPrev = function () {
       tmplState.itemsFrom = Math.max(1, tmplState.itemsFrom - tmplState.pageSize);
-      renderTmplGrid(); publishTmplSearch();
+      renderTmplGrid(); tmplTop(); publishTmplSearch();
     };
     window.gaiaTmplNext = function () {
       const total = filterTemplates().length;
       if (tmplState.itemsFrom + tmplState.pageSize <= total) {
         tmplState.itemsFrom += tmplState.pageSize;
-        renderTmplGrid(); publishTmplSearch();
+        renderTmplGrid(); tmplTop(); publishTmplSearch();
       }
     };
+    function tmplTop() { const g = document.getElementById('tmpl-grid'); if (g) g.scrollTop = 0; }   // a new page starts with its first card
+
+    // TMPL-WU: one template by its id (or by the name in its address), without the list. The product card on the home screen may stand there before the gallery was opened: its row is in __GX_FLAGSHIP_ROW__.
+    function tmplFind(id) {
+      const is = x => !!x && (x.id === id || x._id === id || x.slug === id || x.Slug === id), kept = window.__GX_FLAGSHIP_ROW__ || {};
+      let t = allTemplates.find(is);
+      if (!t) { t = Object.keys(kept).map(k => kept[k]).find(is); if (t) t = tmplRow(t); }
+      return t || null;
+    }
+    // A setup, or the product card on the home screen, waits for this one record, so a lost request does not end it: after a failure it is asked for again (1, 2, 3, 4 s later), and when no answer comes for 5 s once more
+    // next to the silent one (the first answer counts), for 40 s at most. A template that is gone is asked for once.
+    const tmplOnes = {};
+    function tmplOne(id) {
+      id = String(id == null ? '' : id);
+      return tmplOnes[id] || (tmplOnes[id] = new Promise(function (done) {
+        const url = /^\d+x\d+$/.test(id) ? _TMPL_API + '/' + encodeURIComponent(id) : _gflMpTemplateUrl(id), until = Date.now() + 40000;
+        let n = 0, next = null, over = false;
+        const end = function (t, gone) { over = true; clearTimeout(next); if (!t && !gone) delete tmplOnes[id]; done(t); };   // no answer at all: the next call asks again
+        (function ask() {
+          if (Date.now() > until) { end(null); return; }
+          const mine = ++n;
+          next = setTimeout(ask, 5000);
+          fetch(url, { headers: { Accept: 'application/json' } })
+            .then(r => { if (r.ok) return r.json(); if (r.status === 404) return { response: { results: [] } }; throw new Error('HTTP ' + r.status); })
+            .then(j => {
+              if (over) return;
+              const r = j && j.response, row = r && (Array.isArray(r.results) ? r.results[0] : r);
+              if (row && (row._id || row.id)) end(tmplRow(row)); else if (r && Array.isArray(r.results)) end(null, true); else throw new Error('no record');
+            })
+            .catch(e => { if (over || mine !== n) return; console.warn('[TMPL] one template:', e && e.message); clearTimeout(next); next = setTimeout(ask, Math.min(4, n) * 1000); });
+        })();
+      }));
+    }
+    // the row joins the list at hand (until the list itself brings it), so that its card opens and its setup starts
+    function tmplJoin(t) {
+      if (t && !allTemplates.some(x => x.id === t.id)) { t.__gxSetup = 1; allTemplates.push(t); }
+      return t;
+    }
 
     // Detay paneli
     let currentDetailTmpl = null;
     window.gaiaOpenTmplDetail = function (id) {
-      const t = allTemplates.find(x => x.id === id || x._id === id || x.slug === id || x.Slug === id);
-      if (!t) return false;   // false → caller can retry
+      const t = tmplFind(id);
+      if (!t) { if (id && Date.now() >= tmplHold) tmplOne(id).then(tmplJoin); return false; }   // false → caller can retry; the record is on its way (a setup that is about to start asks for it itself)
       currentDetailTmpl = t;
       const orbit = renderOrbitArtwork(t.integrations);
       const [diffText, diffCls] = diffLabel(t.difficulty);
@@ -5189,8 +5361,8 @@
 
     // Template kullan → önce auth flow, sonra prompt gönder
     window.gaiaUseTmpl = function (id, mode) {
-      const t = allTemplates.find(x => x.id === id || x._id === id || x.slug === id || x.Slug === id);
-      if (!t) return;
+      const t = tmplFind(id);
+      if (!t) { if (id) tmplOne(id).then(function (row) { if (row) { tmplJoin(row); window.gaiaUseTmpl(row.id, mode); } }); return; }
       // Ready-to-use (featured) template → clone the EXACT assistant (visitor's own auth), no AI re-derivation.
       if (t.source_assistant_id && typeof window.gaiaUseFeaturedTemplate === 'function') {
         window.gaiaCloseTmplDetail();
@@ -5369,38 +5541,30 @@
     window._gxStartTemplateDeepLink = function(tid){
       if (!tid) return;
       var started = false;
+      tmplHold = Date.now() + 8000;   // TMPL-WU: Bubble puts the gallery on the screen for the moment before the setup starts; its cards are not asked for in that moment
       function start(t){
         if (started) return; started = true;
-        // t katalogda yoksa enjekte et ki gaiaUseTmpl bulabilsin (aynı dizi referansı)
-        if (t && !allTemplates.some(function(x){ return x.id===tid || x._id===tid; })) { t.__gxSetup = 1; allTemplates.push(t); }   // (the list that arrives later keeps it)
+        tmplJoin(t);   // katalogda yoksa ekle ki gaiaUseTmpl bulabilsin (the list that arrives later keeps it)
+        tmplHold = 0;
         try { window.gaiaUseTmpl(tid, 'custom'); }
         catch(e){ console.error('[TMPL] deep-link başlatma hatası:', e && e.message); }
       }
-      // SEO-UX TMPL-FAST (24.11): the single record is fetched AT ONCE, next to the catalog. Waiting for the whole
-      // catalog (553 templates, sequential 50-row pages) cost 8-10 s on desktop and 20-24 s on 4G before the setup
-      // even started. Whichever arrives first starts the setup (start() runs once).
+      // SEO-UX TMPL-FAST (24.11): the single record is fetched AT ONCE. Waiting for the whole catalog cost 8-10 s on desktop and
+      // 20-24 s on 4G before the setup even started. TMPL-WU (03.12): the catalog is not loaded for a setup at all (tmplOne asks again by itself).
       var single = null, singleAsked = false;
       function askSingle(){
         if (singleAsked) return; singleAsked = true;
-        try {
-          fetch(_TMPL_API + '/' + encodeURIComponent(tid), { headers:{ Accept:'application/json' } })
-            .then(function(r){ return r.ok ? r.json() : null; })
-            .then(function(j){
-              var row = j && (j.response || j); if(!row || (!row._id && !row.id)) return;
-              // same normalization as gaiaLoadTemplatesFromAPI (array fields may arrive as a single value)
-              var t = Object.assign({}, row); t.id = t._id || t.id; t.slug = t.Slug || t.slug || '';
-              ['sector','tags','integrations','mcp_tools','how_it_works','benefits','use_cases'].forEach(function(k){ t[k] = Array.isArray(t[k]) ? t[k] : (t[k] ? [t[k]] : []); });
-              single = t;
-            })
-            .catch(function(e){ console.warn('[TMPL] deep-link tek kayit fetch hatasi:', e && e.message); });
-        } catch(e){}
+        tmplOne(tid).then(function(t){
+          if (t) { single = t; return; }
+          tmplHold = 0; tmplLook();   // no such template: the gallery is what the visitor sees now
+        });
       }
       var tries = 0;
       var iv = setInterval(function(){
         tries++;
         var ready = typeof window.gaiaUseTmpl === 'function' && typeof window.gaiaStartAuthFlow === 'function';
         if (ready) askSingle();
-        var have  = ready && allTemplates && allTemplates.some(function(x){ return x.id===tid || x._id===tid || x.slug===tid || x.Slug===tid; });
+        var have  = ready && !!tmplFind(tid);
         if (have){ clearInterval(iv); start(null); return; }   // (a) katalog geldi → direkt başlat
         if (ready && single){ clearInterval(iv); start(single); return; }   // (b) tek kayit once geldi → onunla başlat
         if (tries > 160){                                      // (c) ~40 sn: ikisi de gelmedi → vazgec
@@ -40524,25 +40688,26 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
       } catch(e){}
       _gxCardPainting = false;
     }
-    // Satir yalniz Data API'den gelebiliyorsa: slug basina TEK deneme. Cevap gelip satir
+    // Satir yalniz Data API'den gelebiliyorsa: slug basina TEK arayis. Cevap gelip satir
     // gercekten cozuldugunde butun mount'lar tazelenir; gelmezse yuzeyler kendi yedeginde
-    // kalir. Otomatik tekrar YOK (sessiz istek yagmuru olmasin).
+    // kalir. TMPL-WU (03.12): eskiden listenin gelen her sayfasi kartlari tazeleyip yeniden
+    // sorduruyordu; liste artik yalniz galeri acilinca geliyor. Arayis bu yuzden tmplOne ile:
+    // kaybolan istegi kendisi yineler (en cok 40 sn), olmayan satiri bir kez sorar.
     function _gxCardKickResolve(s){
       try {
         window.__GX_CARD_FETCH__ = window.__GX_CARD_FETCH__ || {};
         if (window.__GX_CARD_FETCH__[s]) return;
         window.__GX_CARD_FETCH__[s] = 1;
-        _gxResolveFlagshipRow(s, function(row, err){
+        tmplOne(s).then(function(t){
           try {
-            if (err || !row) {
-              // 'offline' GECICI bir hata: tek-deneme kilidini birak, bir sonraki tazeleme
-              // (gx-flagship-state / visibilitychange / renderTmplGrid) yeniden denesin.
-              // Yoksa liste de dusmusse yuzey butun oturum boyunca yedeginde kilitli kalirdi.
-              // 'no_row' KALICI: satir gercekten yok, istek yagmuru yapmanin anlami yok.
-              if (err === 'offline') { try { delete window.__GX_CARD_FETCH__[s]; } catch(e2){} }
-              gW('[CARD] satir cizilemiyor (' + (err || 'no_row') + '): ' + s); return;
-            }
-            if (_gxCardRow(s)) _gxCardRepaintAll();
+            // YALNIZ kullanilabilir satir onbellege yazilir (bkz. _gxResolveFlagshipRow)
+            if (t && _gxParseDemo(t)) { window.__GX_FLAGSHIP_ROW__ = window.__GX_FLAGSHIP_ROW__ || {}; if (!window.__GX_FLAGSHIP_ROW__[s]) window.__GX_FLAGSHIP_ROW__[s] = t; }
+            if (_gxCardRow(s)) { _gxCardRepaintAll(); return; }
+            // Hat hic cevap vermedi (tmplOne'in kaydi da silindi): kilidi birak, bir sonraki tazeleme
+            // (gx-flagship-state / visibilitychange / renderTmplGrid) yeniden arasin. Satir gercekten
+            // yoksa ya da blueprint'i yoksa kilit kalir: istek yagmuru yapmanin anlami yok.
+            if (!t && !tmplOnes[s]) delete window.__GX_CARD_FETCH__[s];
+            gW('[CARD] satir cizilemiyor: ' + s);
           } catch(e){}
         });
       } catch(e){}
@@ -40612,7 +40777,7 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
         for (var i = 0; i < list.length; i++){
           var t = list[i];
           if (String((t && (t.slug || t.Slug)) || '').toLowerCase() !== s) continue;
-          if (_gxParseDemo(t)) {
+          if (_gxParseDemo(t) && !t.__gxMem) {   // TMPL-WU: a row from this browser's own copy can be a day old; a setup starts from today's
             try { window.__GX_FLAGSHIP_ROW__[s] = t; } catch(e2){}
             finish(t, null); return;
           }
