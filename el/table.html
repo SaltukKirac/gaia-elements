@@ -11699,9 +11699,13 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       // şerit bunu da söyler. GAD'ın _gaiaComposeRunSentence'ı bilinçli ödünç ALINMADI —
       // o fonksiyon GAD taslağını okur (tabloda stale/yanlış-agent riski); buradaki kaynak
       // tablonun kendi w.dfr'ı (config + DB fetch). Fail-open: trigger yoksa ekleme yok.
+      // SEO-UX LAND-NEW (03.12): tetikleyicisi olan her ajana "Runs on a schedule." yaziliyordu; yeni e-posta gibi bir olayla
+      // baslayan ajan icin yanlisti. Zaman plani = dfr.schedule (acikken), olay = dfr.triggers. <span>: ceviri katmani cumleyi tek gorur.
       try {
-        if (w.hasAgent && w.dfr && Array.isArray(w.dfr.triggers) && w.dfr.triggers.length) {
-          desc += ' Runs on a schedule.';
+        if (w.hasAgent && w.dfr) {
+          const sch = w.dfr.schedule;
+          if (sch && typeof sch === 'object' && sch.enabled !== false) desc += ' <span>Runs on a schedule.</span>';
+          else if (Array.isArray(w.dfr.triggers) && w.dfr.triggers.length) desc += ' <span>Starts on its own when something new arrives.</span>';
         }
       } catch (e) {}
       if (mode) log('[UX-V1] ilk-koşu şeridi mode-aware:', mode, showAsk ? '(run daveti var)' : '(run daveti gizli)');
