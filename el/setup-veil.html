@@ -3,8 +3,10 @@
      Why: a visitor who presses "Use this template" on a public template page waited on an EMPTY WHITE page until the setup chat stood
      (measured 03.12 on the live site: 2-8 s on a fast line, 20 s and more on a slow phone). This shows what is being set up, from the moment
      the element system is there until the setup chat is in front (html.gx-setup-front, set by the Architect), then it goes away.
-     It starts nothing and stops nothing: the Architect runs underneath exactly as before. Limits: 25 s at most, "Go to the app" after 10 s,
-     never for a link that already ran once (nonce ledger gx_use_done), no veil when the setup is already in front.
+     It starts nothing and stops nothing: the Architect runs underneath exactly as before. A signed in visitor has the app under it:
+     "Go to the app" after 10 s, gone after 25 s at most. A guest has only the empty page under it: after 25 s, or as soon as the loader
+     reports that the Architect's file did not come, the veil says so and offers "Try again" and the template list; it still goes away by
+     itself when the setup comes. Never for a link that already ran once (nonce ledger gx_use_done), no veil when the setup is in front.
      The name comes from the record the template page wrote (gx_use_pending). Language by location like lang-tr: Turkey Turkish, else English. -->
 <script>
 (function (W, D) {
@@ -42,8 +44,8 @@
     tr = sv === 'tr' || (sv !== 'en' && (tz === 'Europe/Istanbul' || tz === 'Asia/Istanbul'));
   } catch (e) { tr = false; }
   var T = tr
-    ? { k: 'Kuruluyor', n: 'Asistanınız', s: 'Kurulum sohbeti açılıyor. Birkaç saniye sürer.', b: 'Uygulamaya geç' }
-    : { k: 'Setting up', n: 'Your assistant', s: 'Opening the setup chat. This takes a few seconds.', b: 'Go to the app' };
+    ? { k: 'Kuruluyor', n: 'Asistanınız', s: 'Kurulum sohbeti açılıyor. Birkaç saniye sürer.', b: 'Uygulamaya geç', f: 'Kurulum sohbeti yüklenemedi.', w: 'Beklenenden uzun sürüyor.', r: 'Yeniden dene', l: 'Tüm şablonlar' }
+    : { k: 'Setting up', n: 'Your assistant', s: 'Opening the setup chat. This takes a few seconds.', b: 'Go to the app', f: 'The setup chat did not load.', w: 'This is taking longer than usual.', r: 'Try again', l: 'See all templates' };
 
   var css = D.createElement('style');
   css.id = 'gx-setup-veil-css';
@@ -59,7 +61,7 @@
     '#gx-setup-veil .gx-v-s{color:#475569}' +
     '#gx-setup-veil .gx-v-bar{height:4px;margin:22px auto 0;max-width:220px;border-radius:999px;background:#eef2ff;overflow:hidden}' +
     '#gx-setup-veil .gx-v-bar i{display:block;width:40%;height:100%;border-radius:999px;background:#6366f1;animation:gxVeil 1.3s ease-in-out infinite}' +
-    '#gx-setup-veil .gx-v-b{all:unset;box-sizing:border-box;cursor:pointer;margin-top:18px;min-height:44px;padding:0 16px;font-size:14px;line-height:44px;font-weight:600;color:#4f46e5;border-radius:10px}' +
+    '#gx-setup-veil .gx-v-b{all:unset;box-sizing:border-box;display:inline-block;cursor:pointer;margin-top:18px;min-height:44px;padding:0 16px;font-size:14px;line-height:44px;font-weight:600;color:#4f46e5;border-radius:10px}' +
     '#gx-setup-veil .gx-v-b[hidden]{display:none}' +
     '#gx-setup-veil .gx-v-b:focus-visible{outline:2px solid #6366f1;outline-offset:2px}' +
     '@keyframes gxVeil{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}' +
@@ -77,14 +79,18 @@
   img.alt = '';
   img.src = 'https://3eb5781fa49387b730714ea4e6de8465.cdn.bubble.io/f1742318156805x991050965988186500/gaia%20light.svg';
   av.appendChild(img);
+  var say = el('div', 'gx-v-s', T.s), asked = '';
   var bar = el('div', 'gx-v-bar'); bar.setAttribute('aria-hidden', 'true'); bar.appendChild(D.createElement('i'));
   var go = el('button', 'gx-v-b', T.b); go.type = 'button'; go.hidden = true;
+  var all = el('a', 'gx-v-b', T.l); all.hidden = true;
+  all.href = (/^\/version-test(\/|$)/.test(location.pathname) ? '/version-test' : '') + '/templates';
   box.appendChild(av);
   box.appendChild(el('div', 'gx-v-k', T.k));
   box.appendChild(el('div', 'gx-v-n', name || T.n));
-  box.appendChild(el('div', 'gx-v-s', T.s));
+  box.appendChild(say);
   box.appendChild(bar);
   box.appendChild(go);
+  box.appendChild(all);
   veil.appendChild(box);
   D.body.appendChild(veil);
   V.state = 'on';
@@ -99,13 +105,28 @@
     setTimeout(function () { if (veil.parentNode) veil.parentNode.removeChild(veil); if (css.parentNode) css.parentNode.removeChild(css); }, 220);
     try { if (typeof W.gtag === 'function') W.gtag('event', 'setup_wait', { result: why, wait_s: Math.round(V.ms / 100) / 10 }); } catch (e) { /* no analytics */ }
   }
-  go.addEventListener('click', function () { off('dismissed'); });
+  go.addEventListener('click', function () { if (asked) location.reload(); else off('dismissed'); });
+  function ask(why, text) {
+    if (asked === why) return;
+    asked = why; say.textContent = text; go.textContent = T.r; go.hidden = false; all.hidden = false;
+    if (why === 'failed') bar.style.display = 'none';
+    try { if (typeof W.gtag === 'function') W.gtag('event', 'setup_wait', { result: why, wait_s: Math.round((Date.now() - t0) / 100) / 10 }); } catch (e) { /* no analytics */ }
+  }
+  // signed in = the app stands under the veil; a guest on a computer would only meet the empty page
+  function signedIn() { return !!D.querySelector('[id="gaia-appsumo-host"][data-logged="yes"]'); }
+  // the loader tried both sources of the Architect and gave up: a reload of the same address starts the setup again
+  function lost() {
+    var a = W.__gxEl && W.__gxEl.errors, i;
+    for (i = 0; a && i < a.length; i++) if (a[i] && a[i].name === 'architect') return true;
+    return false;
+  }
   try { mo = new MutationObserver(function () { if (front()) off('front'); }); mo.observe(H, { attributes: true, attributeFilter: ['class'] }); } catch (e) { mo = null; }
   iv = setInterval(function () {
     if (front()) { off('front'); return; }
+    if (lost()) { ask('failed', T.f); return; }
     var s = Date.now() - t0;
-    if (s > 10000 && go.hidden) go.hidden = false;
-    if (s > 25000) off('timeout');
+    if (s > 10000 && go.hidden && signedIn()) go.hidden = false;
+    if (s > 25000) { if (signedIn()) off('timeout'); else ask('slow', T.w); }
   }, 200);
 })(window, document);
 </script>

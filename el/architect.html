@@ -5307,6 +5307,20 @@
     }
     window._gxAuthOpen = _gxAuthOpen;
     window._gxAuthFrontWatch = _gxAuthFrontWatch;
+    // The form's own links ("Already have an account? Log In" / "Create a new account") go to /login: the page changes and the setup
+    // in the background is gone. While the form stands in front of it, the same menu buttons the account card uses switch it in place.
+    document.addEventListener('click', function (e) {
+      try {
+        if (!document.documentElement.classList.contains('gx-auth-open')) return;
+        var l = e.target && e.target.closest ? e.target.closest('.bubble-element.Popup .clickable-element') : null;
+        var t = l ? String(l.textContent || '').trim() : '';
+        var k = /^already have an account/i.test(t) ? 'login' : /^create a new account/i.test(t) ? 'signup' : '';
+        var b = k && typeof window._gadBubbleAuthButton === 'function' ? window._gadBubbleAuthButton(k) : null;
+        if (!b) return;   // no such button on this page: the link works as Bubble made it
+        e.preventDefault(); e.stopImmediatePropagation();
+        b.click();
+      } catch (_l) {}
+    }, true);
 
     // Template kullan → önce auth flow, sonra prompt gönder
     window.gaiaUseTmpl = function (id, mode) {
@@ -9833,6 +9847,15 @@
           return;
         }
       } catch (_af) {}
+      // SEO-UX (03.12): Bubble repeats this call whenever the address changes while ?use_template= is in it (phone Back after the form
+      // was closed, the page step after a log in). With a setup conversation in front it would put the template list over it.
+      try {
+        var _sm = document.getElementById('gaia-automation-module');
+        if (document.documentElement.classList.contains('gx-setup-front') && _sm && !_sm.classList.contains('is-hidden') && state.messages.length) {
+          console.log('[ONBOARDING] a setup is in front, template list not shown');
+          return;
+        }
+      } catch (_sf) {}
       try {
         // 1. Modülü görünür yap
         var mod = document.getElementById('gaia-automation-module')
@@ -25268,7 +25291,8 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
         : 'Existing fields. You can add new fields — they will be created on approval.';
 
       // Dashboard açılırken aktif input focus'unu kaldır — cursor takılmasın
-      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+      // (03.12 SEO-UX AUTH-FRONT: not while the visitor types into the sign up form in front of it)
+      if (!document.documentElement.classList.contains('gx-auth-open') && document.activeElement && typeof document.activeElement.blur === 'function') {
         document.activeElement.blur();
       }
 
@@ -25322,7 +25346,7 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
       }, 100);
       // Dashboard render olduktan sonra tekrar blur — render sırasında bir element focus almış olabilir
       setTimeout(function() {
-        if (document.activeElement && document.activeElement !== document.body
+        if (!document.documentElement.classList.contains('gx-auth-open') && document.activeElement && document.activeElement !== document.body
             && typeof document.activeElement.blur === 'function') {
           document.activeElement.blur();
         }
@@ -47733,16 +47757,17 @@ html[data-octo-ws="1"] [data-octo-ws-gutter="1"] { margin-left: 0 !important; }
    menu (< 450'de tam ekran, z 1504) gorunmez halde ekrani kaplar, telefon bembeyaz kalir. Kip kurulu degilken
    dar ekranda Bubble'in kendi menusu, bari ve ac dugmesi geri gorunur. Telefon varyanti (os9m) kurulunca
    html[data-octo-ws] / [data-octo-ws-m] yazilir ve bu kural susar. Bilincli SAPMA: kok disi tek kural. */
+/* SEO-UX AUTH-FRONT (03.12): Bubble's sign up / log in popup is open, the Architect steps aside (see _gxAuthFrontWatch).
+   At every width: a large phone turned sideways is wider than 900 px and the class exists only while that form is open. */
+html.gx-auth-open #gaia-automation-module, html.gx-auth-open #gaia-automation-module *,
+html.gx-auth-open #gaia-agent-dashboard, html.gx-auth-open #gaia-agent-dashboard *,
+html.gx-auth-open #gaia-drawer-backdrop { visibility: hidden !important; pointer-events: none !important; }
 @media (max-width: 899.98px) {
   html:not([data-octo-ws="1"]):not([data-octo-ws-m="1"]) #sideMenu,
   html:not([data-octo-ws="1"]):not([data-octo-ws-m="1"]) .baUfaHw,
   html:not([data-octo-ws="1"]):not([data-octo-ws-m="1"]) #stagebar,
   html:not([data-octo-ws="1"]):not([data-octo-ws-m="1"]) .baUfaHaM,
   html:not([data-octo-ws="1"]):not([data-octo-ws-m="1"]) .baVczaM { opacity: 1 !important; }
-  /* SEO-UX AUTH-FRONT (03.12): Bubble's sign up / log in popup is open, the Architect steps aside (see _gxAuthFrontWatch) */
-  html.gx-auth-open #gaia-automation-module, html.gx-auth-open #gaia-automation-module *,
-  html.gx-auth-open #gaia-agent-dashboard, html.gx-auth-open #gaia-agent-dashboard *,
-  html.gx-auth-open #gaia-drawer-backdrop { visibility: hidden !important; pointer-events: none !important; }
   /* SEO-UX TMPL-VISIBLE (24.11): while a template setup is in front (html.gx-setup-front, set by _gxRevealSetup),
      the restored full-screen Bubble menu (z 1504) must not cover the setup chat on a phone. Only while the module is
      really open (:has): any other path that hides the module brings the menu back without touching the class. */

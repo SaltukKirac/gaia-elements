@@ -11,8 +11,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
-<title>AI Assistant — Gaia</title>
-<meta name="description" content="A ready-made AI assistant for your workflow.">
+<!-- no <title> / description here (03.12 SEO-UX): the element is mounted inside Bubble's page, they ended up as a second, generic title and
+     description in the body of every template page. The page's own head comes from the template's record. -->
 <!--
   GAIA per-template page — Apple-inspired design system (flagship).
   ONE file serves EVERY template. Identifier from URL: Bubble _id (/templates/1780…x…) | slug | ?id=tmpl_002
@@ -2007,6 +2007,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
       // English"). DE/AT/CH/FR/ES/PT/BR/LatAm visitors were reloaded ~4.5 s after landing into machine-translated UI,
       // whatever language they searched in. An explicit ?hl= choice (language switcher) still works.
       if(lang!=='tr')return;
+      if(gxBusyBack)return;   // 03.12 SEO-UX: "Use this template" was already pressed; the reload for the language took the visitor back here
       if(!lang||!I18N[lang]||lang===LANG)return;                           // unknown / EN / unsupported / no change → stay English
       try{var nu=new URL(location.href);nu.searchParams.set('gl',lang);location.replace(nu.toString());}catch(e){}
     }
@@ -2092,7 +2093,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
   function gxDecodeTmpl(t){t=String(t||'').trim();if(!t)return null;if(t.slice(0,4)==='b64:'){var s=atob(t.slice(4));try{return JSON.parse(decodeURIComponent(escape(s)));}catch(e){return JSON.parse(s);}}return JSON.parse(t);}
   var injected=window.__TEMPLATE__||(function(){try{var n=document.getElementById('tmpl-data');return n?gxDecodeTmpl(n.textContent):null;}catch(e){return null;}})();
   if(injected&&injected.name){
-    var _go=function(){render(injected);seo(injected);gxSeoHandoff();armRelated(injected);};
+    var _go=function(){render(injected);seo(injected,!window.__TEMPLATE__);gxSeoHandoff();armRelated(injected);};
     if(typeof Promise!=='undefined'){Promise.resolve().then(_go);}else{setTimeout(_go,0);}
   }else if(/[?&]demo=2/.test(location.search)){
     // local QA preview of demo schema v2 (enrichment) — parallels ?demo=1
@@ -2108,7 +2109,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     // 03.12 SEO-UX DATA-RETRY: one failed answer used to turn /templates/<slug> into the template LIST with canonical /templates.
     // Google met that state on 7 live templates and dropped them ("Alternate page with proper canonical tag"); a visitor got a
     // list instead of the template he clicked. Now: three tries, then the page says so and keeps its own address, title and canonical.
-    var gxTry=0;
+    var gxTry=0,gxEmpty=0,gxShown=false;
     (function load(){
       gxTry++;
       fetch(url,{headers:{'Accept':'application/json'}}).then(function(r){
@@ -2116,9 +2117,11 @@ html #gxRail.gxr3 .gx3-burger{display:none}
           if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
         .then(function(j){
           var rsp=j&&j.response||{};var t=isId?rsp:(rsp.results&&rsp.results[0]);
-          if(!t||!t.name){if(gxTry<2){setTimeout(load,1200);return;}gxNotFound(raw);return;}   // noindex only after a second look
-          render(t);seo(t);gxSeoHandoff();armRelated(t);})
-        .catch(function(){if(gxTry<3){setTimeout(load,gxTry*1500);return;}gxLoadFailed();});
+          if(!t||!t.name){if(++gxEmpty<2){setTimeout(load,1200);return;}gxNotFound(raw);return;}   // noindex only after a second EMPTY answer
+          render(t);gxShown=true;seo(t);gxSeoHandoff();armRelated(t);})
+        .catch(function(e){
+          if(gxShown){try{console.warn('[gaia] template page',e);}catch(_e){}return;}   // the page stands: never replace it
+          if(gxTry<3){setTimeout(load,gxTry*1500);return;}gxLoadFailed();});
     })();
   }
 
@@ -2233,7 +2236,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
           translateBrowseList();   // non-EN → translate card names/descriptions + category facets
         }).catch(function(){
           if(browseState.loading&&tries++<3){setTimeout(next,700*tries);return;}   // ask the same page again, three times
-          browseState.loading=false;populateBrowseFilters();paintBrowse();
+          browseState.loading=false;if(pages.length)populateBrowseFilters();paintBrowse();   // nothing came: the chosen app stays in its box
         });
     })();
   }
@@ -2299,6 +2302,11 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     var start=(browseState.page-1)*PAGE_SIZE, slice=list.slice(start,start+PAGE_SIZE);
     if(total){g.innerHTML=slice.map(bcard).join('');}
     else if(browseState.loading){g.innerHTML='<div class="state" style="grid-column:1/-1"><div class="spin"></div>'+L.loading+'</div>';}   // not "no results" while cards are still arriving
+    else if(!browseState.list.length){   // 03.12 SEO-UX: the list did not come at all (not a search without results)
+      g.innerHTML='<div class="state" role="alert" style="grid-column:1/-1">'+esc(L.loadFail||MSG_EN.loadFail)
+        +'<p style="margin:16px 0 0"><button type="button" class="btn btn-primary" id="gxListRetry">'+esc(L.retry||MSG_EN.retry)+'</button></p></div>';
+      document.getElementById('gxListRetry').onclick=function(){location.reload();};
+    }
     else{
       // 30.07 (redesign-plan alimi): no-result cikmaz sokak degil -- temizle butonu + canli app hub
       // onerileri + sifir-sonuc olayi. Hub linkleri canli /apps yuzeyiyle birlikte elle guncellenir.
@@ -2315,7 +2323,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
       if(zs!==gxZeroLast&&(q.length>=2||cat||integ)){gxZeroLast=zs;gxTrackZero();}
     }
     var c=document.getElementById('browseCount');
-    if(c)c.textContent=(!total&&browseState.loading)?'':total?((start+1)+'–'+(start+slice.length)+' / '+total+' '+(total===1?L.assistant1:L.assistantN)):('0 '+L.assistantN);
+    if(c)c.textContent=(!total&&(browseState.loading||!browseState.list.length))?'':total?((start+1)+'–'+(start+slice.length)+' / '+total+' '+(total===1?L.assistant1:L.assistantN)):('0 '+L.assistantN);
     renderBrowsePager(pageCount);
   }
   // Compact page-number window with … gaps (e-commerce style): always show first/last,
@@ -2362,14 +2370,19 @@ html #gxRail.gxr3 .gx3-burger{display:none}
 
   function setMeta(a,k,v){var m=document.querySelector('meta['+a+'="'+k+'"]');if(!m){m=document.createElement('meta');m.setAttribute(a,k);document.head.appendChild(m);}m.setAttribute('content',v||'');}
   function addLd(o){var s=document.createElement('script');s.type='application/ld+json';s.textContent=JSON.stringify(o);document.head.appendChild(s);}
-  function seo(t){
-    document.title=t.seo_title||(t.name+" — AI Assistant for "+(t.category||"your team")+" | Gaia");
+  // 03.12 SEO-UX SRV-SEO: with fromPage (data embedded in the page, #tmpl-data) the title and the description texts the server wrote
+  // from the LIVE record stay. The embedded copy is written once: 441 of 448 still carried an old seo_title / meta_description, and
+  // this function put them over the newer ones, so Google read the old text. A value the server left empty is still filled from the copy.
+  function seo(t,fromPage){
+    function text(a,k,v){var m=fromPage&&document.querySelector('meta['+a+'="'+k+'"]');if(!(m&&String(m.getAttribute('content')||'').trim()))setMeta(a,k,v);}
+    var _srvT=fromPage?String(document.title||'').trim():'';
+    if(!_srvT||_srvT===MSG_EN.browseTitle)document.title=t.seo_title||(t.name+" — AI Assistant for "+(t.category||"your team")+" | Gaia");
     var _desc=t.meta_description||t.short_desc||(t.full_desc||'').slice(0,155);
-    setMeta('name','description',_desc);
+    text('name','description',_desc);
     var _ogt=t.og_title||t.seo_title||(t.name+" — Gaia"), _ogd=t.og_description||t.meta_description||t.short_desc||'';
-    setMeta('property','og:title',_ogt);setMeta('property','og:description',_ogd);setMeta('property','og:type','product');setMeta('property','og:site_name','Gaia');
+    text('property','og:title',_ogt);text('property','og:description',_ogd);setMeta('property','og:type','product');setMeta('property','og:site_name','Gaia');
     if(t.og_image)setMeta('property','og:image',t.og_image);
-    setMeta('name','twitter:card',t.og_image?'summary_large_image':'summary');setMeta('name','twitter:title',_ogt);setMeta('name','twitter:description',_ogd);
+    setMeta('name','twitter:card',t.og_image?'summary_large_image':'summary');text('name','twitter:title',_ogt);text('name','twitter:description',_ogd);
     // K4 (2026-07-14): canonical = NORMALIZED template URL (never blind location.href — query strings,
     // hl/gl params and /index/... id-paths must not become canonicals).
     var _cl=document.querySelector('link[rel="canonical"]');if(!_cl){_cl=document.createElement('link');_cl.rel='canonical';document.head.appendChild(_cl);}
@@ -2377,8 +2390,12 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     var _canon=_slugC?('https://gaiasphere.io/templates/'+_slugC):location.href.split('?')[0].split('#')[0];
     _cl.href=_canon;
     // Skip client-side JSON-LD if it was already injected server-side (Bubble page HTML header) — avoids duplicate structured data.
-    if(!document.querySelector('script[type="application/ld+json"]')){
-      addLd({"@context":"https://schema.org","@type":"SoftwareApplication","name":t.name,"description":t.short_desc||t.full_desc||"","applicationCategory":"BusinessApplication","operatingSystem":"Web","offers":{"@type":"Offer","price":"0","priceCurrency":"USD","description":"Free to start; pay-as-you-go per flow."}});
+    // 03.12 SEO-UX: the header writes an EMPTY ld+json tag for the 125 templates without embedded data; that one does not count.
+    if(!Array.prototype.some.call(document.querySelectorAll('script[type="application/ld+json"]'),function(x){return String(x.textContent||'').trim()!=='';})){
+      var _app={"@context":"https://schema.org","@type":"SoftwareApplication","name":t.name,"description":t.short_desc||t.full_desc||"","applicationCategory":"BusinessApplication","operatingSystem":"Web"};
+      // the AITHIA mail cards are sold as a subscription (packages on the page): no "free to start" offer there
+      if(!/^inbox-chief-of-staff(-|$)/.test(_slugC))_app.offers={"@type":"Offer","price":"0","priceCurrency":"USD","description":"Free to start; pay-as-you-go per flow."};
+      addLd(_app);
       var how=arr(t.how_it_works);
       if(how.length)addLd({"@context":"https://schema.org","@type":"HowTo","name":"How "+t.name+" works","step":how.map(function(s,i){return {"@type":"HowToStep","position":i+1,"name":"Step "+(i+1),"text":s};})});
       // K1 (2026-07-14): FAQPage schema ONLY for card-specific FAQs; the generic fallback set never gets schema.
@@ -2958,14 +2975,14 @@ html #gxRail.gxr3 .gx3-burger{display:none}
   // button said nothing meanwhile. One press = one navigation. The label comes back when the page stays (15 s) or Back restores it.
   // 03.12 SEO-UX APP-WARM: the setup chat is one 0.85 MB file that /app asks for late (after Bubble's own bundles). It is fetched here
   // while the visitor reads (1.5 s after the page stands, or the moment he reaches for the button), with the loader's own request
-  // settings, so /app finds it in the browser cache. <link rel=prefetch> goes on when the visitor leaves for /app before it is complete
-  // (a plain fetch would be cut); browsers without it use fetch. Not on data saver / 2g, not for crawlers, once per page.
+  // settings, so /app finds it in the browser cache. It only helps when it is complete before the visitor leaves (browsers cut it then,
+  // prefetch or fetch alike), so not on 3g / 2g / data saver, where most leave earlier. Not for crawlers, once per page.
   var gxWarmed=false;
   function gxWarmApp(btn){
     function go(){
       if(gxWarmed)return;
       try{
-        var c=navigator.connection||{};if(c.saveData||/2g$/.test(String(c.effectiveType||''))||/bot|crawl|spider|slurp|inspection|lighthouse/i.test(navigator.userAgent||'')){gxWarmed=true;return;}
+        var c=navigator.connection||{};if(c.saveData||/[23]g$/.test(String(c.effectiveType||''))||/bot|crawl|spider|slurp|inspection|lighthouse/i.test(navigator.userAgent||'')){gxWarmed=true;return;}
         var G=window.__gxEl,a=G&&!G.local&&G.manifest&&G.manifest.elements&&G.manifest.elements.architect;
         if(!a||!/^[0-9a-f]{7,40}$/.test(String(a.commit))||!/^[A-Za-z0-9._\/-]{1,200}$/.test(String(a.path)))return;
         gxWarmed=true;
