@@ -115,8 +115,27 @@
     if (bar) sw.classList.remove('gx-fixed'); else sw.classList.add('gx-fixed');
     var bw = bar ? bar.getBoundingClientRect().width : 0;
     if (bw === 0) return;   // menu gizli: sinifi degistirme
-    var narrow = bw > 360;   // telefon: menu tam ekran, kartin sagi dar
+    var narrow = bw > 360 || bw >= (W.innerWidth || 0) - 2;   // telefon: menu tam ekran, kartin sagi dar (360 px ve dar telefonlar dahil)
     if (narrow) sw.classList.add('gx-narrow'); else sw.classList.remove('gx-narrow');
+    clearSignUp(bar, narrow);
+  }
+  // 02.12 SEO-UX: misafirin telefon menusu "Log In / Sign up for free" satiriyla baslar ve dugme onun ustune biniyordu
+  // (sablondan gelen ziyaretcinin kayit dugmesi). Yalniz o satirla cakisirsa hemen altina iner; baska menude yeri degismez.
+  function clearSignUp(bar, narrow) {
+    var top = '';
+    sw.style.top = '';
+    if (narrow) {
+      var r = sw.getBoundingClientRect(), bs = bar.querySelectorAll('button');
+      for (var i = 0; i < bs.length; i++) {
+        if (sw.contains(bs[i]) || !/sign ?up|kaydol|kay\u0131t ol|\u00fcye ol/i.test(bs[i].textContent || '')) continue;
+        var q = bs[i].getBoundingClientRect();
+        if (q.width && q.height && q.bottom > r.top && q.top < r.bottom && q.right > r.left && q.left < r.right) {
+          top = Math.round(q.bottom - bar.getBoundingClientRect().top + 8) + 'px';
+          break;
+        }
+      }
+    }
+    if (top) sw.style.top = top;
   }
   api.placeSwitch = placeSwitch;
   try { placeSwitch(); } catch (e) { /* ignore */ }
@@ -310,6 +329,8 @@
     'Connections': 'Bağlantılar',
     "Hi — I'm your AI Architect.": 'Merhaba, ben AI Architect’iniz.',
     'Or start with one of these:': 'Ya da bunlardan biriyle başlayın:',
+    'Setting up': 'Kuruluyor',   // SEO-UX TMPL-GREET 02.12: template setup greeting
+    'I will ask what I need, then show you the whole assistant. You review everything before it goes live.': 'Gerekeni sorarım, sonra asistanın tamamını gösteririm. Yayına girmeden her şeyi siz gözden geçirirsiniz.',
     'Email triage': 'E-posta ayıklama',
     'CV screening': 'CV eleme',
     'Support tickets': 'Destek talepleri',
