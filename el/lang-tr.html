@@ -115,8 +115,27 @@
     if (bar) sw.classList.remove('gx-fixed'); else sw.classList.add('gx-fixed');
     var bw = bar ? bar.getBoundingClientRect().width : 0;
     if (bw === 0) return;   // menu gizli: sinifi degistirme
-    var narrow = bw > 360;   // telefon: menu tam ekran, kartin sagi dar
+    var narrow = bw > 360 || bw >= (W.innerWidth || 0) - 2;   // telefon: menu tam ekran, kartin sagi dar (360 px ve dar telefonlar dahil)
     if (narrow) sw.classList.add('gx-narrow'); else sw.classList.remove('gx-narrow');
+    clearSignUp(bar, narrow);
+  }
+  // 02.12 SEO-UX: misafirin telefon menusu "Log In / Sign up for free" satiriyla baslar ve dugme onun ustune biniyordu
+  // (sablondan gelen ziyaretcinin kayit dugmesi). Yalniz o satirla cakisirsa hemen altina iner; baska menude yeri degismez.
+  function clearSignUp(bar, narrow) {
+    var top = '';
+    sw.style.top = '';
+    if (narrow) {
+      var r = sw.getBoundingClientRect(), bs = bar.querySelectorAll('button');
+      for (var i = 0; i < bs.length; i++) {
+        if (sw.contains(bs[i]) || !/sign ?up|kaydol|kay\u0131t ol|\u00fcye ol/i.test(bs[i].textContent || '')) continue;
+        var q = bs[i].getBoundingClientRect();
+        if (q.width && q.height && q.bottom > r.top && q.top < r.bottom && q.right > r.left && q.left < r.right) {
+          top = Math.round(q.bottom - bar.getBoundingClientRect().top + 8) + 'px';
+          break;
+        }
+      }
+    }
+    if (top) sw.style.top = top;
   }
   api.placeSwitch = placeSwitch;
   try { placeSwitch(); } catch (e) { /* ignore */ }
@@ -309,7 +328,11 @@
     'Templates': 'Şablonlar',
     'Connections': 'Bağlantılar',
     "Hi — I'm your AI Architect.": 'Merhaba, ben AI Architect’iniz.',
+    "Hi, I'm your AI Architect.": 'Merhaba, ben AI Architect’iniz.',
+    "Tell me a repetitive task and I'll set up an assistant for it, with its form and your apps. You review everything before it goes live.": 'Tekrar eden bir işinizi anlatın, onun için formu ve uygulamalarınızla birlikte bir asistan kurayım. Yayına girmeden her şeyi siz gözden geçirirsiniz.',
     'Or start with one of these:': 'Ya da bunlardan biriyle başlayın:',
+    'Setting up': 'Kuruluyor',   // SEO-UX TMPL-GREET 02.12: template setup greeting
+    'I will ask what I need, then show you the whole assistant. You review everything before it goes live.': 'Gerekeni sorarım, sonra asistanın tamamını gösteririm. Yayına girmeden her şeyi siz gözden geçirirsiniz.',
     'Email triage': 'E-posta ayıklama',
     'CV screening': 'CV eleme',
     'Support tickets': 'Destek talepleri',
@@ -318,10 +341,14 @@
     'Bulk collect': 'Toplu toplama',
     'Drop your documents here': 'Belgelerinizi buraya bırakın',
     'Drag your documents in, or use the clip. I will build the automation around them and run it once.': 'Belgelerinizi sürükleyin ya da ataşı kullanın. Otomasyonu onların etrafında kurup bir kez çalıştırırım.',
+    'Add your documents with the clip. I will build the automation around them and run it once.': 'Belgelerinizi ataşla ekleyin. Otomasyonu onların etrafında kurup bir kez çalıştırırım.',
     'AI Assistant': 'AI Asistan',
     'Ready': 'Hazır',
     'Welcome to GAIA': 'GAIA’ya hoş geldiniz',
     'Pick a template below to get started, or open the': 'Başlamak için aşağıdan bir şablon seçin ya da',
+    'Pick a template or': 'Bir şablon seçin ya da',
+    'describe what you need': 'ne istediğinizi yazın',
+    'The AI Architect sets it up.': 'AI Architect sizin için kurar.',
     'Chat': 'Sohbet',
     'tab and describe what you need — the AI Architect will set up the triggers, tools, and fields for you.': 'sekmesini açıp ne istediğinizi anlatın; AI Architect tetikleyicileri, araçları ve alanları sizin için kurar.',
     'Off': 'Kapalı',
@@ -338,7 +365,13 @@
 
     // Sablon kutuphanesi (kart metinleri translate="no", cevrilmez)
     'All Sectors': 'Tüm sektörler',
-    'All Integrations': 'Tüm entegrasyonlar',
+    'All Integrations': 'Tüm uygulamalar',
+    'Search templates': 'Şablonlarda ara',
+    'Filter by sector': 'Sektöre göre filtrele',
+    'Filter by integration': 'Uygulamaya göre filtrele',
+    'Search by name, category, app…': 'Ad, kategori, uygulama ara…',
+    'Type your reply…': 'Yanıtınızı yazın…',
+    'Continue →': 'Devam et →',
     'Full library': 'Tüm kütüphane',
     'Flagship': 'Öne çıkan',
     'Popular': 'Popüler',
@@ -547,6 +580,7 @@
     // ornek form alanlari, gelistirici ekranlari ve sablon katalogu BILEREK yok.
     // Architect: sohbet, sablon ayrintisi, ajan ayarlari, tetikleyici, tarayici kaynagi
     'Describe your automation, or drop your documents…': 'Otomasyonunuzu anlatın ya da belgelerinizi bırakın…',
+    'Describe a task…': 'Bir iş anlatın…',
     'Attach documents': 'Belge ekle',
     'Send': 'Gönder',
     'Close window': 'Pencereyi kapat',
@@ -556,6 +590,16 @@
     'Add Routing': 'Yönlendirme ekle',
     'External actions are held during a test. What actually happened is reported after the run.': 'Testte dış eylemler bekletilir. Gerçekte ne olduğu çalışmadan sonra bildirilir.',
     'No results found': 'Hiç sonuç yok',
+    'No template for this yet': 'Bunun için henüz şablon yok',
+    'Loading templates...': 'Şablonlar yükleniyor...',
+    'The templates did not load': 'Şablonlar yüklenmedi',
+    'Some templates did not load': 'Bazı şablonlar yüklenmedi',
+    'No template with these filters': 'Bu filtrelerle şablon yok',
+    'Clear the filters, or say what you need and it gets built for you.': 'Filtreleri temizleyin ya da ne istediğinizi yazın, sizin için hazırlansın.',
+    'Check your connection and try again.': 'İnternet bağlantınızı kontrol edip yeniden deneyin.',
+    'Try another word, or say what you need and it gets built for you.': 'Başka bir kelime deneyin ya da ne istediğinizi yazın, sizin için kurulsun.',
+    'Describe what you need': 'Ne istediğimi yazayım',
+    'No template matches every word. These come closest.': 'Bütün kelimeleri taşıyan şablon yok. En yakınları bunlar.',
     'No results found.': 'Hiç sonuç yok.',
     'How it works': 'Nasıl çalışır',
     'What you get': 'Ne kazanırsınız',
@@ -631,7 +675,7 @@
     'Connecting': 'Bağlanıyor',
     'Connecting...': 'Bağlanıyor...',
     'Dismiss': 'Kapat',
-    'Search by name, category, integration…': 'Ad, kategori ya da entegrasyona göre ara…',
+    'Search by name, category, integration…': 'Ad, kategori, entegrasyon ara…',
     'Open the full template library in a new tab': 'Tüm şablon kütüphanesini yeni sekmede aç',
     'Search 1000+ integrations...': '1000+ entegrasyonda ara...',
     'Open Fields in slash menu': 'Alan listesini eğik çizgi menüsünde aç',
@@ -672,6 +716,16 @@
     'Retrying…': 'Yeniden deneniyor…',
     'It runs when you press Run on a record.': 'Bir kayıtta çalıştır düğmesine bastığınızda çalışır.',
     'Opening your workspace...': 'Çalışma alanınız açılıyor...',
+    'Your workspace is ready. Pick it from the Workspace menu.': 'Çalışma alanınız hazır. Çalışma alanı menüsünden seçin.',
+    'Your workspace is updated': 'Çalışma alanınız güncellendi',
+    'Connecting everything': 'Her şey bağlanıyor',
+    'Creating your workspace': 'Çalışma alanınız oluşturuluyor', 'Creating your workspace…': 'Çalışma alanınız oluşturuluyor…',
+    'Updating your workspace': 'Çalışma alanınız güncelleniyor', 'Naming it': 'Adı:', 'Finishing up…': 'Bitiyor…',
+    'Saving your assistant’s instructions…': 'Asistanınızın talimatları kaydediliyor…',
+    'Run it anytime from your workspace. It handles the records you give it.': 'Çalışma alanınızdan istediğiniz zaman çalıştırın. Verdiğiniz kayıtları işler.',
+    'Each time it runs, it fills your table with a fresh batch of records.': 'Her çalıştığında tablonuza yeni kayıtlar ekler.',
+    'When it runs, it finds the matching records and updates them for you.': 'Çalıştığında eşleşen kayıtları bulur ve sizin için günceller.',
+    'It runs on its own whenever new items arrive. Nothing to add or start by hand.': 'Yeni bir şey geldiğinde kendiliğinden çalışır. Elle eklemeniz ya da başlatmanız gerekmez.',
     'Open workspace': 'Çalışma alanını aç',
     'The setup could not be sent': 'Kurulum gönderilemedi',
     'Close and try again': 'Kapatıp yeniden deneyin',
@@ -1074,6 +1128,15 @@
     'Records exist but no field shows them.': 'Kayıtlar var ama onları gösteren alan yok.',
     'No records yet': 'Henüz kayıt yok',
     'Ask it to run now': 'Şimdi çalışmasını iste',
+    // bos tablo seridi (LAND-NEW 03.12)
+    'Filled by your assistant on each run.': 'Asistanınız her çalıştığında bu tabloyu doldurur.',
+    'One new record per assistant run.': 'Asistanınız her çalıştığında yeni bir kayıt ekler.',
+    'Add a record. Your assistant keeps it updated.': 'Bir kayıt ekleyin, asistanınız onu güncel tutar.',
+    'Your assistant works outside this table.': 'Asistanınız bu tablonun dışında çalışır.',
+    'Add your first record with': 'İlk kaydınız için şuna basın:',
+    '+ New': '+ Yeni',
+    'Runs on a schedule.': 'Belirlenen aralıklarla kendiliğinden çalışır.',
+    'Starts on its own when something new arrives.': 'Yeni bir şey geldiğinde kendiliğinden başlar.',
     'Ask the assistant to run now': 'Asistandan şimdi çalışmasını iste',
     'Working…': 'Çalışıyor…',
     'Note for this run (optional)': 'Bu çalışma için not (isteğe bağlı)',
@@ -1388,6 +1451,9 @@
     [/^No matches for "(.+)"$/, function (m) { return '"' + m[1] + '" için eşleşme yok'; }],
     // "of 100" (akis kredisi)
     [/^of ([\d.,]+)$/, function (m) { return '/ ' + m[1]; }],
+    // sablon galerisi: yarim kalan kurulumun karti (03.12)
+    [/^Unsaved draft: (.+)$/, function (m) { return 'Kaydedilmemiş taslak: ' + (m[1] === 'Unsaved Agent' ? 'adsız asistan' : m[1]); }],
+    [/^(?:Just now|(\d+) min ago|(\d+) hr ago) · Click to continue$/, function (m) { return (m[1] ? m[1] + ' dk önce' : m[2] ? m[2] + ' saat önce' : 'Az önce') + ' · Devam etmek için tıklayın'; }],
     // "Sales (83)" -> "Satış (83)": temel ad sozlukteyse
     [/^(.+?) \((\d+)\)$/, function (m) { var b = T[m[1]] || SECT[m[1]]; return b ? b + ' (' + m[2] + ')' : null; }],
     // prompt builder: "⚠ Connection needed: Gmail, Slack" / "2 native, 3 MCP tools selected" (20.11)
@@ -1444,6 +1510,11 @@
     [/^(\d+) of (\d+) folders are linked to their records(?:, (\d+) new records? on the way)?\.$/, function (m) { return m[2] + ' klasörün ' + m[1] + ' tanesi kendi kaydına bağlı' + (m[3] ? ', ' + m[3] + ' yeni kayıt açılıyor' : '') + '.'; }],
     [/^Syncing (.+)$/, function (m) { return m[1] + ' eşitleniyor'; }],
     [/^(Preparing|Queued|Completing) ((?:<|~)?\d+(?: \/ ~\d+)? min(?: in)?)$/, function (m) { return ({ Preparing: 'Hazırlanıyor', Queued: 'Sırada', Completing: 'Tamamlanıyor' })[m[1]] + ' ' + m[2].replace(/ min in$/, ' dk').replace(/ min$/, ' dk'); }],
+    // kurulum penceresi (LAND-NEW 03.12): "Adding 13 fields to Inbox. This can take about a minute." / "X is ready with 13 fields in Inbox."
+    [/^Adding (\d+) fields?(?: to (.+?))?([.…])?( This can take about a minute\.)?$/, function (m) { return (m[2] ? m[2] + ' çalışma alanına ' : '') + m[1] + ' alan ekleniyor' + (m[3] || '') + (m[4] ? ' Bu yaklaşık bir dakika sürebilir.' : ''); }],
+    [/^Setting up (.+)\. This usually takes a few seconds\.$/, function (m) { return m[1] + ' kuruluyor. Bu genellikle birkaç saniye sürer.'; }],
+    [/^Saving instructions for (.+)$/, function (m) { return m[1] + ' için talimatlar kaydediliyor'; }],
+    [/^is ready(?: with (\d+) fields?)? in$/, function (m) { return 'hazır' + (m[1] ? ', ' + m[1] + ' alan eklendi' : '') + '. Çalışma alanı:'; }],
     [/^Adding (\d+) files?( from your folder)?(?: to (.+))?$/, function (m) { return (m[2] ? 'Klasörünüzden ' : '') + m[1] + ' dosya ekleniyor' + (m[3] ? ' (' + m[3] + ')' : ''); }],
     [/^Added (\d+) files?(?: to (.+))?$/, function (m) { return m[1] + ' dosya eklendi' + (m[2] ? ' (' + m[2] + ')' : ''); }],
     [/^(\d+) of (\d+) uploaded$/, function (m) { return m[2] + ' dosyanın ' + m[1] + ' tanesi yüklendi'; }],
@@ -1552,7 +1623,7 @@
   var skipCache = typeof WeakMap === 'function' ? new WeakMap() : null;
   function selOk(el) {
     var s = el.tagName === 'SELECT' ? el : (el.closest ? el.closest('select') : null);
-    if (!s || !inScope(s)) return false;
+    if (!s || !(inScope(s) || s.id === 'tmpl-sector-select' || s.id === 'tmpl-integ-select')) return false;   // galerinin iki filtre kutusu (kartlar Ingilizce kalir)
     try { return !s.closest(SKIP_SEL); } catch (e) { return false; }
   }
   function skipped(el) {

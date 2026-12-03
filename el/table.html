@@ -5984,9 +5984,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (open) {
         h += '<ul class="dt-else-list" id="dt-else-list">';
         rows.slice(0, DT_ELSE.show).forEach(x => {
-          h += '<li><button type="button" class="dt-else-row" data-else="open" data-id="' + esc(x._id) + '" title="' + esc(dtElseT('Open this record', 'Bu kaydı aç')) + '">' +
+          h += '<li><button type="button" class="dt-else-row" data-else="open" data-id="' + esc(x._id) + '" title="' + esc(dtElseT('View this record', 'Bu kaydı görüntüle')) + '">' +
             '<span class="dt-else-name">' + esc(dtElseTitle(x)) + '</span><span class="dt-else-stage">' + esc(dtElseName(x._surec)) + '</span>' +
-            '<span class="dt-else-go" aria-hidden="true">' + esc(dtElseT('Open', 'Aç')) + ' ›</span></button></li>';
+            '<span class="dt-else-go" aria-hidden="true">' + esc(dtElseT('View', 'Gör')) + ' ›</span></button></li>';
         });
         h += '</ul>';
         if (more > DT_ELSE.show) h += '<div class="dt-else-note">' + esc(dtElseT('Showing the ' + Math.min(DT_ELSE.show, rows.length) + ' most recently changed. Type more to narrow the search.', 'Son değişen ' + Math.min(DT_ELSE.show, rows.length) + ' kayıt gösteriliyor. Aramayı daraltmak için daha çok yazın.')) + '</div>';
@@ -6001,10 +6001,35 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     try { visible = (state.hot && !state.hot.isDestroyed && typeof state.hot.countRows === 'function') ? state.hot.countRows() : (state.displayRows || []).length; } catch (e) { visible = 1; }
     return !visible || !(state.displayRows || []).length;
   }
-  // the record opens in the form, as a row click does (the form shows that record with its own process's buttons)
+  // the record opens in the form, as a row click does. The form's fields and buttons belong to the SCREEN that is open, not to the
+  // record's own process (Bubble: the form's screen = the open screen), so a button pressed here would run this process's action on
+  // a record of another process. The record is therefore shown for viewing only: window.__gxElseOpen says which record was opened
+  // from which screen, and the form asks window.__gxElseLock(id) (form ELSE-LOCK) before it shows its buttons or sends anything.
+  function dtElseLockInstall() {
+    window.__gxElseLock = function (id) {
+      const o = window.__gxElseOpen;
+      if (!o || !id || o.id !== String(id)) return null;
+      let now = '';
+      try { const sc = aynaScreenOf(AYNA.cfg || {}); now = String((sc && sc.stage) || ''); } catch (e) { now = ''; }
+      if (now && now === o.stage) return null;   // its own process's screen is open now: a normal record
+      return { stage: o.stage, name: o.name };
+    };
+    if (window.__gxElseMoved) window.removeEventListener('gx:stage-moved', window.__gxElseMoved);
+    window.__gxElseMoved = function (e) {        // moved from the form's process picker
+      const d = (e && e.detail) || {}, o = window.__gxElseOpen;
+      if (!o || !Array.isArray(d.ids) || d.ids.indexOf(o.id) < 0 || !d.stage) return;
+      if (String(d.stage) === o.screen) window.__gxElseOpen = null;   // it is in this process now
+      else { o.stage = String(d.stage); o.name = dtElseName(o.stage); }
+    };
+    window.addEventListener('gx:stage-moved', window.__gxElseMoved);
+  }
   function dtElseOpenRecord(id) {
     if (!/^\d{10,16}x\d{6,22}$/.test(String(id || ''))) return;
     if (typeof window.bubble_fn_start !== 'function') { showWakeToast(dtElseT('Records cannot be opened on this page.', 'Bu sayfada kayıt açılamıyor.'), 'error'); return; }
+    const row = (_dtElse.rows || []).filter(x => String(x._id) === String(id))[0], sc = dtElseScope();
+    if (!row || !sc) return;
+    dtElseLockInstall();
+    window.__gxElseOpen = { id: String(id), stage: String(row._surec || ''), name: dtElseName(row._surec), screen: sc.stage };
     try { window.bubble_fn_start([String(id)]); aynaLiveBoost('start'); } catch (e) { log('[ELSE] open failed', e && e.message); }
   }
   function dtClearAllFilters() {
@@ -11894,9 +11919,13 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       // şerit bunu da söyler. GAD'ın _gaiaComposeRunSentence'ı bilinçli ödünç ALINMADI —
       // o fonksiyon GAD taslağını okur (tabloda stale/yanlış-agent riski); buradaki kaynak
       // tablonun kendi w.dfr'ı (config + DB fetch). Fail-open: trigger yoksa ekleme yok.
+      // SEO-UX LAND-NEW (03.12): tetikleyicisi olan her ajana "Runs on a schedule." yaziliyordu; yeni e-posta gibi bir olayla
+      // baslayan ajan icin yanlisti. Zaman plani = dfr.schedule (acikken), olay = dfr.triggers. <span>: ceviri katmani cumleyi tek gorur.
       try {
-        if (w.hasAgent && w.dfr && Array.isArray(w.dfr.triggers) && w.dfr.triggers.length) {
-          desc += ' Runs on a schedule.';
+        if (w.hasAgent && w.dfr) {
+          const sch = w.dfr.schedule;
+          if (sch && typeof sch === 'object' && sch.enabled !== false) desc += ' <span>Runs on a schedule.</span>';
+          else if (Array.isArray(w.dfr.triggers) && w.dfr.triggers.length) desc += ' <span>Starts on its own when something new arrives.</span>';
         }
       } catch (e) {}
       if (mode) log('[UX-V1] ilk-koşu şeridi mode-aware:', mode, showAsk ? '(run daveti var)' : '(run daveti gizli)');
@@ -12489,16 +12518,79 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   function aynaCapSet(key, n) { if (!key || key === '||') return; AYNA_CAP.mem.set(key, n); try { sessionStorage.setItem(AYNA_CAP.prefix + key, String(n)); } catch (e) {} }
   function aynaLimitOf(p) { if (p && p.query && Number(p.query.limit) > 0) return Number(p.query.limit); return (p && Number(p.limit) > 0) ? Number(p.limit) : 0; }
   function aynaWithLimit(p, n) { const o = Object.assign({}, p); if (o.query && Number(o.query.limit) > 0) o.query = Object.assign({}, o.query, { limit: n }); else o.limit = n; return o; }
+  // GX-HIZLI (03.12): a screen known to be heavy (a page over 1.5 MB, or over what Bubble lets through) does not send its big page
+  // through Bubble first (6 s to fail, then smaller pages, ~10 s in all). It asks the bridge for one id only, which brings the live
+  // ticket, and the whole page then goes straight to the server (~1 s). Remembered per screen in this browser (ids only). Screens
+  // not known to be heavy are untouched. No ticket (direct calls off / refused) → the GX-6MB way. Off: window.__gxNoHizli = true.
+  const AYNA_HEAVY = { bytes: 1500000, prefix: 'gxAynaHeavy|', mem: new Set(), busy: null, noUntil: 0, waitMs: 10 * 60000, hedgeMs: 4000, hedgeRows: 50 };
+  function aynaHeavy(key) {
+    if (!key || key === '||') return false;
+    if (AYNA_HEAVY.mem.has(key)) return true;
+    let v = null; try { v = localStorage.getItem(AYNA_HEAVY.prefix + key); } catch (e) { v = null; }
+    if (v) AYNA_HEAVY.mem.add(key);
+    return !!v;
+  }
+  function aynaHeavySet(key) { if (!key || key === '||' || AYNA_HEAVY.mem.has(key)) return; AYNA_HEAVY.mem.add(key); try { localStorage.setItem(AYNA_HEAVY.prefix + key, '1'); } catch (e) {} }
+  // one id through the bridge for its ticket; loads that start together share the call
+  async function aynaTicketFirst(p) {
+    const now = Date.now();
+    if (window.__gxNoHizli || window.__gxNoLive || now < AYNA_HEAVY.noUntil || (_dtLive && now < (_dtLive.offUntil || 0))) return;
+    if (!AYNA_HEAVY.busy) {
+      AYNA_HEAVY.busy = aynaBridgeCall('mirror_screen', { screen_id: p.screen_id, stage: p.stage, list: p.list, offset: 0, limit: 1, fresh: false, shape: 'columnar', fields: ['_id'] }, null, {})
+        .then(r => { if (r && r.ok && !dtLiveOk()) AYNA_HEAVY.noUntil = Date.now() + AYNA_HEAVY.waitMs; }, () => {})
+        .then(() => { AYNA_HEAVY.busy = null; });
+    }
+    await AYNA_HEAVY.busy;
+  }
+  // a heavy page straight to the server. Its download sometimes stalls (03.12: 1 in 7 took 14 s, any size): not here in 4 s → a small
+  // page through the bridge starts too and the first good answer wins. A failed direct call goes to the small page at once (the whole
+  // page through Bubble is known to fail). { r, lim } = the answer and the rows it was asked for
+  async function aynaHeavyCall(p, lim, outerCtrl, opts) {
+    const small = Math.min(lim || AYNA_HEAVY.hedgeRows, AYNA_HEAVY.hedgeRows), sig = outerCtrl && outerCtrl.signal;
+    const mk = () => (typeof AbortController === 'function') ? new AbortController() : null;
+    const cD = mk(), cB = mk(), stop = c => { try { if (c) c.abort(); } catch (e) {} };
+    const onOuter = () => { stop(cD); stop(cB); };
+    if (sig && sig.addEventListener) sig.addEventListener('abort', onOuter);
+    let timer = null;
+    try {
+      const tms = (opts && Number(opts.timeoutMs) > 0) ? Number(opts.timeoutMs) : AYNA.timeoutMs;
+      const direct = dtLiveScreen(p, cD, tms).then(r => ({ r: r, lim: lim }), () => ({ r: null, lim: lim }));
+      const slow = new Promise(res => { timer = setTimeout(() => res(null), AYNA_HEAVY.hedgeMs); });
+      let a = await Promise.race([direct, slow]);
+      if (a && a.r) return a;
+      if (sig && sig.aborted) return { r: { error: 'timeout', message: 'aborted' }, lim: lim };
+      log('[AYNA] direct answer ' + (a ? 'failed' : 'slow') + ', asking the bridge for ' + small + ' rows');
+      const bridge = aynaBridgeCall('mirror_screen', aynaWithLimit(p, small), cB, opts).then(r => ({ r: r, lim: small }));
+      if (a) return await bridge;
+      a = await Promise.race([direct, bridge]);
+      if (!(a.r && a.r.ok)) { const b = await (a.lim === small && a.r && !a.r.direct ? direct : bridge); if (b.r && (b.r.ok || !a.r)) a = b; }
+      stop(a.r && a.r.direct ? cB : cD);
+      return a;
+    } finally { if (timer) clearTimeout(timer); if (sig && sig.removeEventListener) sig.removeEventListener('abort', onOuter); }
+  }
   async function aynaBridge(op, payload, outerCtrl, opts) {
     if (op !== 'mirror_screen' || window.__gxNo6mb) return aynaBridgeOne(op, payload, outerCtrl, opts);
     const key = aynaCapKeyOf(payload);
+    const gone = () => !!(outerCtrl && outerCtrl.signal && outerCtrl.signal.aborted);
     let p = payload || {}, lim = aynaLimitOf(p);
+    if ((!lim || lim >= 20) && !dtLiveOk() && aynaHeavy(key)) { await aynaTicketFirst(p); if (gone()) return { error: 'timeout', message: 'aborted' }; }   // GX-HIZLI
     const cap = (typeof dtLiveOk === 'function' && dtLiveOk()) ? 0 : aynaCapGet(key);   // the live ticket goes straight to the server: no 6 MB limit there
     if (cap && (!lim || lim > cap)) { lim = cap; p = aynaWithLimit(p, lim); }
     for (;;) {
-      const r = await aynaBridgeOne(op, p, outerCtrl, opts);
+      let r;
+      if (!window.__gxNoHizli && !p.query && (!lim || lim > AYNA_HEAVY.hedgeRows) && dtLiveOk() && aynaHeavy(key)) {   // window pages (query) keep their size
+        const h = await aynaHeavyCall(p, lim, outerCtrl, opts); r = h.r;
+        if (h.lim !== lim) { lim = h.lim; p = aynaWithLimit(p, lim); if (r && r.ok) aynaCapSet(key, lim); }
+      } else r = await aynaBridgeOne(op, p, outerCtrl, opts);
+      if (r && r.ok && r.bytes > AYNA_HEAVY.bytes) aynaHeavySet(key);
       if (!r || r.error !== 'too-big' || (lim && lim <= AYNA_CAP.min)) return r;
-      if (outerCtrl && outerCtrl.signal && outerCtrl.signal.aborted) return r;
+      if (gone()) return r;
+      if (!aynaHeavy(key)) {   // GX-HIZLI: first time this screen turns out heavy → the same page straight to the server
+        aynaHeavySet(key);
+        if (!dtLiveOk()) await aynaTicketFirst(p);
+        if (gone()) return r;
+        if (dtLiveOk()) continue;
+      }
       lim = Math.max(AYNA_CAP.min, Math.floor((lim || 800) / 4));
       aynaCapSet(key, lim);
       log('[AYNA] answer over 6 MB, asking again with ' + lim + ' rows');
@@ -12529,7 +12621,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       let j = null; try { j = JSON.parse(text); } catch (e) {}
       if (r.status === 401 || r.status === 403) return { error: 'session', message: 'Sign in to Gaia to load this table.' };
       if (r.status === 404) return { error: 'no-bridge', message: 'The Gaia bridge workflow is missing.' };
-      if (!r.ok && /larger than the 6\s?MB/i.test(text)) return { error: 'too-big', status: r.status, message: 'The answer was larger than Bubble lets through (6 MB).' };   // GX-6MB
+      if (!r.ok && /larger than the 6\s?MB|out of memory/i.test(text)) return { error: 'too-big', status: r.status, message: 'The answer was larger than Bubble lets through (6 MB).' };   // GX-6MB; 03.12: Bubble also says "ran out of memory" for the same cause
       if (!r.ok || !j) return { error: 'http', status: r.status, message: 'Gaia returned ' + r.status };
       const g = (j && j.response) ? j.response : j;
       let inner = null;
@@ -12554,7 +12646,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         dtSaatNoteSrv(inner.server_now || (data && data.mirror && data.mirror.server_now), t0, t1);
         if (op === 'mirror_screen' && data && data.live) dtLiveTake(data.live, t1);
       } catch (e) {}
-      return { ok: true, data: data };
+      return { ok: true, data: data, bytes: text.length };
     } catch (e) {
       return { error: (e && e.name === 'AbortError') ? 'timeout' : 'network', message: (e && e.message) || String(e) };
     } finally { if (timer) clearTimeout(timer); }
@@ -13837,7 +13929,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         if (d.screen && typeof d.screen === 'object') AYNA.srvScreen = { key: AYNA.screenKey, screen: d.screen };   // GX-PEOPLE (07.10): the screen's stage / list scope
         offset += page.length;
         // a big screen → window mode: this page IS the grid; the rest stays on the server
-        if (pages === 1) { const cap6 = (typeof dtLiveOk === 'function' && dtLiveOk()) ? 0 : aynaCapGet(aynaCapKeyOf({ screen_id: scr.screen, stage: scr.stage, list: scr.list })); AYNA.cap6 = cap6 || 0; if (cap6 && cap6 < AYNA.windowSize) AYNA.windowSize = cap6; }   // GX-6MB: pages and the pager use the size that fits
+        if (pages === 1) { const cap6 = r.direct ? 0 : aynaCapGet(aynaCapKeyOf({ screen_id: scr.screen, stage: scr.stage, list: scr.list })); AYNA.cap6 = cap6 || 0; if (cap6 && cap6 < AYNA.windowSize) AYNA.windowSize = cap6; }   // GX-6MB: pages and the pager use the size that fits
         if (pages === 1 && (total > AYNA.fullLoadMax || seeded)) {   // mr18: a seeded (filtered) answer stays windowed
           AYNA.win = { page: 1, size: AYNA.windowSize, total: total };
           AYNA.criteria = seeded ? { where: seed.where, text: seed.text, order_by: seed.order_by } : { where: null, text: '', order_by: '' }; AYNA.critKey = JSON.stringify(AYNA.criteria);
@@ -15816,6 +15908,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const ids = getSelectedUniqueIds();
     warnIfSelectionWithoutIds(ids);
     if (typeof window.bubble_fn_start === 'function') {
+      window.__gxElseOpen = null;   // GX-ARAMA-SUREC: a row of this screen opens as always
       window.bubble_fn_start(ids);
       aynaLiveBoost('start');   // AYNA-LIVE
     }
@@ -16104,7 +16197,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     try { window.__gxStageRun = { v: 1, cur: cur }; } catch (e) { return 'fail'; }
     if (typeof window.bubble_fn_start !== 'function') return 'fail';
     try { dtFormOpenSet(it.id, true); } catch (e) {}
-    try { window.bubble_fn_start([it.id]); } catch (e) { return 'fail'; }
+    try { window.__gxElseOpen = null; window.bubble_fn_start([it.id]); } catch (e) { return 'fail'; }
     try { aynaLiveBoost('start'); } catch (e) {}
     // the form takes it from here (form SUREC-TASI): 'fired' after it pressed the button, 'no_button' when the record's form has none
     const t0 = Date.now();
