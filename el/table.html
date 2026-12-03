@@ -6964,7 +6964,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       dtKkIzin(bag.h, false).then(ok => { if (!ok) return; _dtSirali.delete(dtSiraliKey(id, 'klasor')); dtSiraliStart(raw, 'klasor', 'oto'); });
     });
   }
-  function dtKkTik() { if (!dtKkOn()) return; dtKkKullanici(); dtKkBaglaKontrol(); dtKkOtoKontrol(); dtKkDurumOku(false); dtKkIzleTik(); dtKokTik(); }
+  function dtKkTik() { if (!dtKkOn()) return; dtKkKullanici(); dtKkBaglaKontrol(); dtKkOtoKontrol(); dtKkDurumOku(false); dtKkIzleTik(); dtKokTik(); try { dtKokTaklitTik(); } catch (e) {} }
   function dtKkSaatKur() {
     try {
       // Bubble runs this script again on a re-render: the newest copy ticks (KLASOR-IZLE: an older copy that still saves does not take
@@ -8360,6 +8360,23 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       return _dtKokTaklit;
     })().finally(() => { _dtKokTaklitIs = null; });
     return _dtKokTaklitIs;
+  }
+  // (03.12, Saltuk: "Deneme4 hesabında test ediyorlar, oradakiler için claim hazırlanmasın kesinlikle, mış gibi yapılsın"): while a page of
+  // the test account is open, the server marks every record of it that has no claim yet (made by the form, or from a folder without a
+  // NOD source) with a claim-like mark, every 45 s (the office line waits 3 min before a new record). Runs with or without a root.
+  let _dtKokTaklitSorAt = 0, _dtKokTaraAt = 0, _dtKokTaraIs = false;
+  function dtKokTaklitTik() {
+    if (!dtKkPaylas()) return;
+    const now = Date.now();
+    if (dtKokTaklitDurum() === null || (_dtKokTaklit === null && now - _dtKokTaklitSorAt > 60000)) {
+      if (now - _dtKokTaklitSorAt > 60000) { _dtKokTaklitSorAt = now; dtKokTaklitOku(); }
+      return;
+    }
+    if (!dtKokTaklit() || _dtKokTaraIs || now - _dtKokTaraAt < 45000) return;
+    _dtKokTaraAt = now; _dtKokTaraIs = true;
+    Promise.resolve(aynaBridge('kayit_klasor', { islem: 'kok_taklit_tara' }, null, { timeoutMs: 30000 }))
+      .then(r => { const n = r && r.ok && r.data ? Number(r.data.isaretlenen) || 0 : 0; if (n) dtKokIz('test account: ' + n + ' record(s) without a claim got a claim-like mark (no real claim)'); })
+      .catch(() => {}).finally(() => { _dtKokTaraIs = false; });
   }
   // the test record took its source's claim? (the new record reaches the server's mirror a little later: tried again each look)
   async function dtKokTaklitClaim(k, id, kaynak) {
