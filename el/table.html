@@ -12296,7 +12296,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // through Bubble first (6 s to fail, then smaller pages, ~10 s in all). It asks the bridge for one id only, which brings the live
   // ticket, and the whole page then goes straight to the server (~1 s). Remembered per screen in this browser (ids only). Screens
   // not known to be heavy are untouched. No ticket (direct calls off / refused) → the GX-6MB way. Off: window.__gxNoHizli = true.
-  const AYNA_HEAVY = { bytes: 1500000, prefix: 'gxAynaHeavy|', mem: new Set(), busy: null, noUntil: 0, waitMs: 10 * 60000 };
+  const AYNA_HEAVY = { bytes: 1500000, prefix: 'gxAynaHeavy|', mem: new Set(), busy: null, noUntil: 0, waitMs: 10 * 60000, hedgeMs: 4000, hedgeRows: 50 };
   function aynaHeavy(key) {
     if (!key || key === '||') return false;
     if (AYNA_HEAVY.mem.has(key)) return true;
@@ -12316,6 +12316,32 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     }
     await AYNA_HEAVY.busy;
   }
+  // a heavy page straight to the server. Its download sometimes stalls (03.12: 1 in 7 took 14 s, any size): not here in 4 s → a small
+  // page through the bridge starts too and the first good answer wins. A failed direct call goes to the small page at once (the whole
+  // page through Bubble is known to fail). { r, lim } = the answer and the rows it was asked for
+  async function aynaHeavyCall(p, lim, outerCtrl, opts) {
+    const small = Math.min(lim || AYNA_HEAVY.hedgeRows, AYNA_HEAVY.hedgeRows), sig = outerCtrl && outerCtrl.signal;
+    const mk = () => (typeof AbortController === 'function') ? new AbortController() : null;
+    const cD = mk(), cB = mk(), stop = c => { try { if (c) c.abort(); } catch (e) {} };
+    const onOuter = () => { stop(cD); stop(cB); };
+    if (sig && sig.addEventListener) sig.addEventListener('abort', onOuter);
+    let timer = null;
+    try {
+      const tms = (opts && Number(opts.timeoutMs) > 0) ? Number(opts.timeoutMs) : AYNA.timeoutMs;
+      const direct = dtLiveScreen(p, cD, tms).then(r => ({ r: r, lim: lim }), () => ({ r: null, lim: lim }));
+      const slow = new Promise(res => { timer = setTimeout(() => res(null), AYNA_HEAVY.hedgeMs); });
+      let a = await Promise.race([direct, slow]);
+      if (a && a.r) return a;
+      if (sig && sig.aborted) return { r: { error: 'timeout', message: 'aborted' }, lim: lim };
+      log('[AYNA] direct answer ' + (a ? 'failed' : 'slow') + ', asking the bridge for ' + small + ' rows');
+      const bridge = aynaBridgeCall('mirror_screen', aynaWithLimit(p, small), cB, opts).then(r => ({ r: r, lim: small }));
+      if (a) return await bridge;
+      a = await Promise.race([direct, bridge]);
+      if (!(a.r && a.r.ok)) { const b = await (a.lim === small && a.r && !a.r.direct ? direct : bridge); if (b.r && (b.r.ok || !a.r)) a = b; }
+      stop(a.r && a.r.direct ? cB : cD);
+      return a;
+    } finally { if (timer) clearTimeout(timer); if (sig && sig.removeEventListener) sig.removeEventListener('abort', onOuter); }
+  }
   async function aynaBridge(op, payload, outerCtrl, opts) {
     if (op !== 'mirror_screen' || window.__gxNo6mb) return aynaBridgeOne(op, payload, outerCtrl, opts);
     const key = aynaCapKeyOf(payload);
@@ -12325,7 +12351,11 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const cap = (typeof dtLiveOk === 'function' && dtLiveOk()) ? 0 : aynaCapGet(key);   // the live ticket goes straight to the server: no 6 MB limit there
     if (cap && (!lim || lim > cap)) { lim = cap; p = aynaWithLimit(p, lim); }
     for (;;) {
-      const r = await aynaBridgeOne(op, p, outerCtrl, opts);
+      let r;
+      if (!window.__gxNoHizli && !p.query && (!lim || lim > AYNA_HEAVY.hedgeRows) && dtLiveOk() && aynaHeavy(key)) {   // window pages (query) keep their size
+        const h = await aynaHeavyCall(p, lim, outerCtrl, opts); r = h.r;
+        if (h.lim !== lim) { lim = h.lim; p = aynaWithLimit(p, lim); if (r && r.ok) aynaCapSet(key, lim); }
+      } else r = await aynaBridgeOne(op, p, outerCtrl, opts);
       if (r && r.ok && r.bytes > AYNA_HEAVY.bytes) aynaHeavySet(key);
       if (!r || r.error !== 'too-big' || (lim && lim <= AYNA_CAP.min)) return r;
       if (gone()) return r;
