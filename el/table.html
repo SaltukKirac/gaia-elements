@@ -6683,6 +6683,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     _dtKk.clear(); _dtKkOto.clear(); _dtKkTutan.clear(); _dtKkSunucuda.clear(); _dtKkTalepGor.clear();
     _dtKkUst = []; _dtKkBagla = []; _dtKkTalepler = []; _dtKkMe = ''; _dtKkDurumAt = 0;
     try { _dtKkKok.clear(); } catch (e) {}   // KOK-KLASOR
+    try { _dtKokTaklit = null; _dtKokTaklitYedek = null; _dtKokKendi.clear(); } catch (e) {}   // TAKLIT: asked again for the new person
     try { Array.from(_dtKkIzle.keys()).forEach(dtKkIzleUnut); dtKkGozHepsiniKes(); } catch (e) {}   // KLASOR-IZLE
     _dtKkYuklendi = false;
     dtKkYukle();
@@ -8173,7 +8174,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     dtKkSaatKur();
     const yapim = k.yapim instanceof Map ? Array.from(k.yapim.entries()).map(([an, y]) => ({ an, h: y.h, ad: y.ad, at: y.at })) : (Array.isArray(k.yapim) ? k.yapim : []);
     if (k.birakildi) return Promise.resolve(null);   // a root stopped here or in another tab is never written back
-    return dtKkYaz(k.key, { h: k.h, ad: k.ad || '', at: k.at, v: 2, u: _dtKkUid || '', bilinen: Array.isArray(k.bilinen) ? k.bilinen.slice(-40000) : null, haric: Array.isArray(k.haric) ? k.haric.slice(-40000) : [], eylem: k.eylem || null, yapim, neden: k.neden && typeof k.neden === 'object' ? k.neden : {}, eksikOgren: Boolean(k.eksikOgren) });
+    return dtKkYaz(k.key, { h: k.h, ad: k.ad || '', at: k.at, v: 2, u: _dtKkUid || '', bilinen: Array.isArray(k.bilinen) ? k.bilinen.slice(-40000) : null, haric: Array.isArray(k.haric) ? k.haric.slice(-40000) : [], eylem: k.eylem || null, yapim, neden: k.neden && typeof k.neden === 'object' ? k.neden : {}, eksikOgren: Boolean(k.eksikOgren),
+      kaynak: k.kaynak && typeof k.kaynak === 'object' ? k.kaynak : {}, taklitBekle: k.taklitBekle && typeof k.taklitBekle === 'object' ? k.taklitBekle : {}, taklitSay: Number(k.taklitSay) || 0 });
   }
   // the case folders under the root: [{ h, ad, yol, ust, anahtar, isaret }] — known ones (bilinen) are not listed again. A folder with
   // documents of its own is a case folder, unless 3 or more of its sub folders hold documents themselves (an insurer or year folder
@@ -8330,9 +8332,67 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const r = await dtKkSunucu('kok_bak', { anahtarlar: [x.anahtar] });
     return Boolean(r && r.kok && r.kok[x.anahtar] === id);
   }
+  // --- TAKLIT (03.12.2026, Saltuk: Deneme4 test account inside NOD; "NOD içinden eski yol ile claim hazırlanmış dosyalar seçecek, biz o
+  // claim'i hazırlanmış gibi yapalım"). The server says whether this account is a test one (kok_taklit; by its id or its name). Then a case
+  // folder never joins a record this account did not make (a copied NOD case folder's .gaia file or its name points at the real NOD
+  // record): it becomes a new test record and that NOD record is its source. Once the test record is saved, the server copies the
+  // source's claim into it (kok_taklit_claim: the claim, the fields it filled, Durum 'Claim Hazır'); no real claim is made for it. While
+  // the server cannot say (network), a look links and makes nothing. The server keeps this account's root folders apart from the office's.
+  let _dtKokTaklit = null, _dtKokTaklitYedek = null, _dtKokTaklitIs = null;   // the server's answer on this page / the last one of this person
+  const _dtKokKendi = new Set();   // records this account made from its root: the only ones a folder may join (test account)
+  function dtKokTaklitDurum() { return _dtKokTaklit !== null ? _dtKokTaklit : _dtKokTaklitYedek; }
+  function dtKokTaklit() { return dtKokTaklitDurum() === true; }
+  function dtKokKendiMi(id) { return _dtKk.has(String(id)) || _dtKokKendi.has(String(id)); }
+  function dtKokTaklitOku() {
+    if (_dtKokTaklit !== null) return Promise.resolve(_dtKokTaklit);
+    if (!dtKkPaylas()) { _dtKokTaklit = false; return Promise.resolve(false); }
+    if (_dtKokTaklitIs) return _dtKokTaklitIs;
+    _dtKokTaklitIs = (async () => {
+      let r = null;
+      try { r = await aynaBridge('kayit_klasor', { islem: 'kok_taklit' }, null, { timeoutMs: 15000 }); } catch (e) { r = null; }
+      const yer = 'gx_kok_taklit:' + (_dtKkUid || '');
+      if (r && r.ok) { _dtKokTaklit = Boolean(r.data && r.data.taklit === true); dtKokYerelYaz(yer, _dtKokTaklit ? 1 : 0); }
+      else if (r && !r.ok && r.kod === 'yok') _dtKokTaklit = false;   // no record folders on this server at all
+      // an older server that does not know the question: it cannot keep a test account apart, so nothing is linked or made (03.12: the
+      // table may reach the test channel before the server); asked again next look
+      else { const o = dtKokYerelAl(yer); if (o === 0 || o === 1) _dtKokTaklitYedek = o === 1; return dtKokTaklitDurum(); }   // no answer now: this person's last one (asked again next look)
+      if (_dtKokTaklit) dtKokIz('test account: a folder never joins a record it did not make; a copied NOD case folder becomes a test record with that record\'s claim');
+      return _dtKokTaklit;
+    })().finally(() => { _dtKokTaklitIs = null; });
+    return _dtKokTaklitIs;
+  }
+  // the test record took its source's claim? (the new record reaches the server's mirror a little later: tried again each look)
+  async function dtKokTaklitClaim(k, id, kaynak) {
+    _dtKokKendi.add(String(id));
+    if (!k.taklitBekle || typeof k.taklitBekle !== 'object') k.taklitBekle = {};
+    const b = k.taklitBekle[id] || { kaynak, n: 0, at: 0, ilk: Date.now() };
+    b.kaynak = kaynak; b.n += 1; b.at = Date.now(); k.taklitBekle[id] = b;
+    let r = null;
+    try { r = await aynaBridge('kayit_klasor', { islem: 'kok_taklit_claim', id, kaynak }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
+    if (r && r.ok) {
+      delete k.taklitBekle[id];
+      k.taklitSay = (Number(k.taklitSay) || 0) + 1;
+      dtKokIz('test record ' + id + ': the claim of ' + kaynak + ' was copied (' + ((r.data && r.data.alan) || 0) + ' fields), no real claim');
+      try { if (dtIslerOn()) dtIslerSet('kok-taklit:' + k.key, { title: 'Test account', sub: '', state: 'done', k: 0, n: 0, href: '', msg: '', onRetry: null, line: dtKkSay(k.taklitSay, 'test record') + ' took the claim of the NOD record its folder came from. No new claim was prepared.' }); } catch (e) {}
+    } else {
+      const neden = String((r && (r.message || r.kod)) || 'no answer');
+      // a source without a claim, or a record that is not this account's, does not change: given up; the rest is tried again
+      if (r && r.kod === 'kopya' && /kaynakta claim yok|bu hesabın değil|kapsam dışı/.test(neden)) { delete k.taklitBekle[id]; dtKokIz('test record ' + id + ': no claim copied', neden); }
+      else if (Date.now() - b.ilk > 30 * 60000) { delete k.taklitBekle[id]; dtKokIz('test record ' + id + ': the claim could not be copied within 30 min', neden); }
+      else dtKokIz('test record ' + id + ': the claim is copied at a later look', neden);
+    }
+    dtKokKaydet(k);
+  }
+  function dtKokTaklitTekrar(k) {
+    if (!k.taklitBekle || typeof k.taklitBekle !== 'object') return;
+    const now = Date.now();
+    Object.keys(k.taklitBekle).forEach(id => { const b = k.taklitBekle[id]; if (b && b.kaynak && now - (Number(b.at) || 0) >= 60000) dtKokTaklitClaim(k, id, b.kaynak); });
+  }
   // varAn: the keys of the case folders read now. 01.12 test (Ömer: the copy's preview row did not say it was a copy): the folder the
   // '.gaia' file was written for is in this read too, so this one is its copy, even before the original's link is known here.
   async function dtKokOnceki(x, isaretId, idx, isaretAn, varAn) {
+    let kaynak = '';
+    if (dtKokTaklit() && idMiKk(isaretId) && !dtKokKendiMi(isaretId)) { kaynak = String(isaretId); isaretId = ''; }   // TAKLIT: a NOD record is a source, never joined
     const ids = [];
     if (idMiKk(isaretId)) ids.push(String(isaretId));
     const bagli = await dtKokBagliKayit(x, idx);
@@ -8352,10 +8412,10 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         }
       }
       const d = await dtKokKayitDurum(id);
-      if (d !== 'gone') return { id, silindi, kopya };
+      if (d !== 'gone') return { id, silindi, kopya, kaynak };
       silindi = true;
     }
-    return { id: '', silindi, kopya };
+    return { id: '', silindi, kopya, kaynak };
   }
   // the folder a token (the case folder's key, carried by the folder queue) stands for: one this tab handed over
   function dtKokTokenH(token) {
@@ -8379,6 +8439,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         dtKokKaydet(kd);
         dtKkSunucu('kok_kayit', { anahtar, id });
         await dtKokIsaretYaz(y.h, { kayit: id, at: Date.now(), an: anahtar });
+        if (kd.kaynak && kd.kaynak[anahtar]) { const kn = kd.kaynak[anahtar]; delete kd.kaynak[anahtar]; dtKokTaklitClaim(kd, id, kn); } else _dtKokKendi.add(String(id));   // TAKLIT
         const bag = _dtKk.get(id);
         if (bag) { bag.kaynak = 'kok'; bag.koru = false; bag.duzen = true; bag.n = dtKkSatirSay(id); await dtKkKaydet(id, bag); }
         await dtKokTekSahip(id, y.h);
@@ -8401,6 +8462,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         dtKokKaydet(kd);
         dtKkSunucu('kok_kayit', { anahtar: token, id });
         await dtKokIsaretYaz(fh, { kayit: id, at: Date.now(), an: token });
+        if (kd.kaynak && kd.kaynak[token]) { const kn = kd.kaynak[token]; delete kd.kaynak[token]; dtKokTaklitClaim(kd, id, kn); } else _dtKokKendi.add(String(id));   // TAKLIT
         const bag = _dtKk.get(id);
         if (bag) { bag.kaynak = 'kok'; bag.koru = false; bag.duzen = true; bag.n = dtKkSatirSay(id); await dtKkKaydet(id, bag); }
         await dtKokTekSahip(id, fh);
@@ -8454,6 +8516,10 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       dtKokIz('keys renewed for ' + k.ad); return;
     }
     dtKokIz('look at ' + k.ad, l.length + ' case folders, ' + (Date.now() - t0) + ' ms, new ' + l.filter(x => !x.bilinen && !(k.bilinen || []).includes(x.anahtar)).length + (l.tam ? '' : ', NOT COMPLETE (too many folders)'));
+    await dtKokTaklitOku();   // TAKLIT: a test account? (unknown: nothing linked or made this look)
+    if (!guncel()) return;
+    if (dtKokTaklitDurum() === null) { dtKokIz('the server could not say whether this is a test account: nothing linked or made this look'); return; }
+    if (dtKokTaklit()) dtKokTaklitTekrar(k);
     await dtKokEsle(k, l);   // KOK-ESLE: each case folder (old ones too) ↔ its record in this table
     if (!guncel()) return;
     try { await dtKokTutamakTazele(l); } catch (e) { dtKokIz('handle refresh failed', (e && e.name) + ': ' + (e && e.message)); }
@@ -8488,7 +8554,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (!guncel()) return;
       if (!x.anahtar || x.bilinen || bil.has(x.anahtar) || k.yapim.has(x.anahtar)) continue;
       const es = dtKokEslesme([x]);
-      if (es.size || es.belirsiz.size) { bil.add(x.anahtar); degisti = true; if (es.belirsiz.size) dtKokNeden(k, x.anahtar, 'belirsiz'); if (k.zorla) k.zorla.delete(x.anahtar); continue; }   // KOK-ESLE: a record of it is in the table (several: left alone)
+      let esKaynak = '';
+      if (es.size && dtKokTaklit()) { const mid = Array.from(es.keys())[0]; if (!dtKokKendiMi(mid)) esKaynak = mid; }   // TAKLIT: its NOD record is the source
+      if (!esKaynak && (es.size || es.belirsiz.size)) { bil.add(x.anahtar); degisti = true; if (es.belirsiz.size) dtKokNeden(k, x.anahtar, 'belirsiz'); if (k.zorla) k.zorla.delete(x.anahtar); continue; }   // KOK-ESLE: a record of it is in the table (several: left alone)
       // its '.gaia' file names the record it was made into (here, another tab, another computer), or says it is being made right
       // now (wait); this computer may have linked it to a record too. That record is linked (no second record) unless it was deleted:
       // then the folder is a new case again
@@ -8512,6 +8580,11 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         dtKokIz('its earlier record was deleted: a new record', x.yol);
       }
       gorulen.add(x.anahtar);
+      const kaynak = esKaynak || once.kaynak || '';
+      if (kaynak) {   // TAKLIT
+        if (!k.kaynak || typeof k.kaynak !== 'object') k.kaynak = {};
+        if (k.kaynak[x.anahtar] !== kaynak) { k.kaynak[x.anahtar] = kaynak; degisti = true; dtKokIz('test account: this folder becomes a test record with the claim of ' + kaynak, x.yol); }
+      }
       const { l: dosyalar, imza } = await dtKokDosyalar(x.h);
       const a = k.aday.get(x.anahtar);
       // a folder the person saw in the preview and chose was there already: no copy to wait for
@@ -8571,6 +8644,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (!r || typeof r !== 'object') { dtKokIz('server did not answer for a folder; tried again later'); a.sorAt = Date.now(); continue; }
       if (!r.sahip) {
         // the record made for it (another computer): linked; one deleted that the server still names: asked again in a minute
+        if (idMiKk(r.kayit) && dtKokTaklit()) _dtKokKendi.add(String(r.kayit));   // TAKLIT: the server's answer comes from this account's own space
         if (idMiKk(r.kayit) && (await dtKokKayitDurum(String(r.kayit))) !== 'gone') { k.aday.delete(anahtar); k.bilinen = (k.bilinen || []).concat(anahtar); await dtKokKaydet(k); await dtKokBagla(String(r.kayit), a.h); }
         else a.sorAt = Date.now();   // another tab / computer is making it: asked again in a minute
         continue;
@@ -8780,6 +8854,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     k.belirsiz = es.belirsiz;
     dtKokSay(k, l, es);
     for (const [id, x] of es) {
+      if (dtKokTaklit() && !dtKokKendiMi(id)) continue;   // TAKLIT: a NOD record is never joined (the look makes a test record from the folder)
       const eski = _dtKk.get(id);
       if (eski && eski.h) {
         let ayni = false; try { ayni = await eski.h.isSameEntry(x.h); } catch (e) { ayni = false; }
@@ -9342,12 +9417,14 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (iptal) { ok.kapat(); dtKokIz('reading stopped', l.dizin + ' folders'); showWakeToast('Reading stopped. Nothing changed.', 'success'); return; }
     dtKokIz('case folders found', l.length + ' in ' + l.dizin + ' folders, ' + (Date.now() - t0) + ' ms' + (l.eksik ? ', some folders could not be read' : ''));
     // the record each folder was made into before ('.gaia' file) or is linked to on this computer, if Gaia still has it
+    await dtKokTaklitOku();   // TAKLIT: the preview says what a test account does
     const idx = dtKokBagIndeks(), varAn = new Set(l.map(y => y.anahtar).filter(Boolean));
     let bak = 0;
     const isler = l.map(x => async () => {
       const o = x.isaret ? await dtKokIsaretOku(x.h) : null;
       const once = await dtKokOnceki(x, o && o.kayit, idx, o && o.an, varAn);
       if (once.id) x.kayit = once.id; else if (once.silindi) x.silindi = true;
+      if (!once.id && once.kaynak) x.kaynak = once.kaynak;   // TAKLIT
       if (!once.id && once.kopya) x.kopya = true;
       bak += 1;
     });
@@ -9384,7 +9461,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // table, only folders added from now on. More than DT_KOK_TOPLU new records from the folders there now need their own tick.
   function dtKokOnizleme(h, l) {
     const es = dtKokEslesme(l.filter(x => !x.kayit)), kayitOf = new Map();
-    es.forEach((x, id) => kayitOf.set(x.anahtar, id));
+    es.forEach((x, id) => { if (dtKokTaklit() && !dtKokKendiMi(id)) x.kaynak = x.kaynak || id; else kayitOf.set(x.anahtar, id); });   // TAKLIT: a NOD record is the source of a test record
     const belirsiz = es.belirsiz || new Set();
     const etiket = (id) => { const raw = (state.rawRows || []).find(r => rowIdOf(r) === id); let pl = ''; try { for (const kk in (raw || {})) if (dtNormKey(kk) === 'plaka') pl = String(raw[kk] == null ? '' : raw[kk]).trim(); } catch (e) {} return [raw ? dtIslerEtiket(raw) : '', pl].filter(Boolean).join(' · ') || id; };
     const eslesir = (x) => kayitOf.has(x.anahtar) || Boolean(x.kayit);
@@ -9412,6 +9489,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const uyar = [];
     if (!l.tam) uyar.push(l.eksik ? 'Some folders could not be read (offline or locked): Gaia makes no new records until a complete look.' : 'The folder is very large: Gaia looked at the first ' + DT_KOK_DIZIN_MAX + ' folders only.');
     if (l.kokDosya) uyar.push('This folder holds documents itself: if it is one case, choose the office folder above it instead.');
+    if (dtKokTaklit()) uyar.push('Test account: no folder joins a real record. A copied case folder becomes a test record that takes the claim of the record it came from; no new claim is prepared.');
     if (yeniN) uyar.push('Only records loaded in this table are matched: clear the table\'s search and filters first, or a case already in Gaia becomes a second record.');
     if (l.length > DT_KOK_ONIZLEME_SATIR) uyar.push('The list shows the first ' + DT_KOK_ONIZLEME_SATIR + ' folders; the counts above cover all ' + l.length + '.');
     const u = k.querySelector('.u');
@@ -9431,7 +9509,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       cb.addEventListener('change', () => { if (cb.checked) isaretsiz.delete(x.anahtar); else isaretsiz.add(x.anahtar); guncelle(); });
       row.querySelector('.n').textContent = (x.ust && x.ust !== h.name ? x.ust + ' / ' : '') + x.ad;
       const id = kayitOf.get(x.anahtar), w = row.querySelector('.w');
-      w.textContent = id ? 'Joins record ' + etiket(id) : x.kayit ? 'Joins the record made from it before' : belirsiz.has(x.anahtar) ? 'Unclear: its name fits several records, left alone (rename the folder to link it)' : x.silindi ? 'New record (the record made from it before was deleted)' : x.kopya ? 'New record (a copy of another case folder)' : 'New record';
+      w.textContent = id ? 'Joins record ' + etiket(id) : x.kayit ? 'Joins the record made from it before' : x.kaynak ? 'New test record (takes the claim of ' + etiket(x.kaynak) + ')' : belirsiz.has(x.anahtar) ? 'Unclear: its name fits several records, left alone (rename the folder to link it)' : x.silindi ? 'New record (the record made from it before was deleted)' : x.kopya ? 'New record (a copy of another case folder)' : 'New record';
       w.style.color = id || x.kayit ? '#15803d' : belirsiz.has(x.anahtar) ? '#64748b' : '#b45309';
       if (yeniMi(x)) { w.dataset.yeniMetin = w.textContent; w.classList.add('dt-kok-yeni'); }   // its words follow the chosen scope
       liste.appendChild(row);
