@@ -8338,7 +8338,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // record): it becomes a new test record and that NOD record is its source. Once the test record is saved, the server copies the
   // source's claim into it (kok_taklit_claim: the claim, the fields it filled, Durum 'Claim Hazır'); no real claim is made for it. While
   // the server cannot say (network), a look links and makes nothing. The server keeps this account's root folders apart from the office's.
-  let _dtKokTaklit = null, _dtKokTaklitYedek = null, _dtKokTaklitIs = null;   // the server's answer on this page / the last one of this person
+  let _dtKokTaklit = null, _dtKokTaklitYedek = null, _dtKokTaklitIs = null, _dtKokTaklitCevap = '';   // the server's answer on this page / the last one of this person
   const _dtKokKendi = new Set();   // records this account made from its root: the only ones a folder may join (test account)
   function dtKokTaklitDurum() { return _dtKokTaklit !== null ? _dtKokTaklit : _dtKokTaklitYedek; }
   function dtKokTaklit() { return dtKokTaklitDurum() === true; }
@@ -8349,7 +8349,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (_dtKokTaklitIs) return _dtKokTaklitIs;
     _dtKokTaklitIs = (async () => {
       let r = null;
-      try { r = await aynaBridge('kayit_klasor', { islem: 'kok_taklit' }, null, { timeoutMs: 15000 }); } catch (e) { r = null; }
+      try { r = await aynaBridge('kayit_klasor', { islem: 'kok_taklit' }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
+      _dtKokTaklitCevap = !r ? 'no answer in 30 s' : r.ok ? 'ok' : String(r.kod || '') + ' ' + String(r.message || r.error || '').slice(0, 120);   // 03.12: said with "could not say"
       const yer = 'gx_kok_taklit:' + (_dtKkUid || '');
       if (r && r.ok) { _dtKokTaklit = Boolean(r.data && r.data.taklit === true); dtKokYerelYaz(yer, _dtKokTaklit ? 1 : 0); }
       else if (r && !r.ok && r.kod === 'yok') _dtKokTaklit = false;   // no record folders on this server at all
@@ -8369,7 +8370,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (!dtKkPaylas()) return;
     const now = Date.now();
     if (dtKokTaklitDurum() === null || (_dtKokTaklit === null && now - _dtKokTaklitSorAt > 60000)) {
-      if (now - _dtKokTaklitSorAt > 60000) { _dtKokTaklitSorAt = now; dtKokTaklitOku(); }
+      if (now - _dtKokTaklitSorAt > 60000) { _dtKokTaklitSorAt = now; dtKokTaklitOku().then(v => { if (dtKokTaklitDurum() === null) dtKokIz('the server could not say whether this is a test account (asked again in 1 min)', _dtKokTaklitCevap); }); }
       return;
     }
     if (!dtKokTaklit() || _dtKokTaraIs || now - _dtKokTaraAt < 45000) return;
@@ -8535,7 +8536,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     dtKokIz('look at ' + k.ad, l.length + ' case folders, ' + (Date.now() - t0) + ' ms, new ' + l.filter(x => !x.bilinen && !(k.bilinen || []).includes(x.anahtar)).length + (l.tam ? '' : ', NOT COMPLETE (too many folders)'));
     await dtKokTaklitOku();   // TAKLIT: a test account? (unknown: nothing linked or made this look)
     if (!guncel()) return;
-    if (dtKokTaklitDurum() === null) { dtKokIz('the server could not say whether this is a test account: nothing linked or made this look'); return; }
+    if (dtKokTaklitDurum() === null) { dtKokIz('the server could not say whether this is a test account: nothing linked or made this look', _dtKokTaklitCevap); return; }
     if (dtKokTaklit()) dtKokTaklitTekrar(k);
     await dtKokEsle(k, l);   // KOK-ESLE: each case folder (old ones too) ↔ its record in this table
     if (!guncel()) return;
