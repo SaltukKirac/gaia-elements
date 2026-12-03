@@ -9700,6 +9700,32 @@
     // Bubble bunu yeni kullanıcı için tetikler: window.gaiaTriggerOnboarding()
     // Davranış: automation modülünü görünür yap → templates seki + welcome banner.
     // Banner × ile kapatılabilir; idempotent (ikinci çağrı dup banner üretmez).
+    // SEO-UX OPEN-FIRST (03.12): on an address without the person (/app) Bubble opens this list although there is a workspace: it looks
+    // while its own list is still empty. The shell then opens that workspace and calls _gxOnboardDone: a list nobody has touched steps
+    // aside. It is only hidden, nothing is reset, so an older chat stays. _gxOnbAt = when Bubble opened it, 0 = the person uses it.
+    window._gxOnbAt = 0;
+    function _gxOnbMark(mod) {
+      try {
+        if (!mod || !mod.classList.contains('is-hidden') || /[?&]use_(template|featured|flagship)=/.test(location.search || '')) return;
+        window._gxOnbAt = Date.now();
+        ['pointerdown', 'keydown', 'wheel'].forEach(function (t) {
+          mod.addEventListener(t, function () { window._gxOnbAt = 0; }, { once: true, capture: true, passive: true });
+        });
+      } catch (_m) {}
+    }
+    window._gxOnboardDone = function () {
+      try {
+        if (!window._gxOnbAt) return false;
+        window._gxOnbAt = 0;
+        var m = document.getElementById('gaia-automation-module'), p = document.getElementById('gaia-panel-templates');
+        if (!m || m.classList.contains('is-hidden') || !p || !p.getClientRects().length) return false;
+        m.classList.add('is-hidden');
+        var b = document.getElementById('gaia-onboard-banner');
+        if (b) b.remove();
+        console.log('[ONBOARDING] the workspace is open, the untouched template list steps aside');
+        return true;
+      } catch (_d) { return false; }
+    };
     window.gaiaTriggerOnboarding = function () {
       // SEO-UX AUTH-FRONT (03.12): Bubble also calls this when the sign up / log in popup opens. A guest in that popup needs the form,
       // not the template list on top of it; after the sign up the call comes with a signed in user and works as before.
@@ -9724,6 +9750,7 @@
         // 1. Modülü görünür yap
         var mod = document.getElementById('gaia-automation-module')
                || document.querySelector('.gaia-automation-module');
+        _gxOnbMark(mod);
         if (mod) { mod.classList.remove('is-hidden'); mod.style.display = ''; }
         // UX-1: modül açıldı → concierge kabuğu hikayeyi modüle devreder (hızlı sönüş)
         try { if (typeof window._gaiaConciergeResolve === 'function') window._gaiaConciergeResolve('onboarding'); } catch (_c) {}
@@ -41219,6 +41246,7 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
     // GAD'ı kapatıp automation modülünü templates sekmesinde açar.
     // (templates-button.html ile aynı davranış — tek giriş noktası.)
     window._gadBrowseTemplates = function() {
+      window._gxOnbAt = 0;   // OPEN-FIRST: the person asked for the list, it does not step aside
       try { if (typeof window.gaiaCloseAgentDashboard === 'function') window.gaiaCloseAgentDashboard(); } catch(_e) {}
       setTimeout(function() {
         if (typeof window.gaiaSetTab === 'function') window.gaiaSetTab('templates');
@@ -67991,7 +68019,9 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     // os9m (OCTO_MOBILE_SPEC 10.1)
     emptyWait: 4000, reopenMob: 700, reopenWait: 1500, sheetMs: 200,
     // LAND-NEW: kabugun kurulmasi, yeni satirin ve surecinin gelmesi; hedefin vurgusu
-    landUp: 6000, landRow: 8000, landStage: 6000, landGlow: 1800
+    landUp: 6000, landRow: 8000, landStage: 6000, landGlow: 1800,
+    // OPEN-FIRST: satirlar bu kadar ayni kalinca acilir; mesgulken yoklama; adresteki kurulum en cok bu kadar beklenir
+    first: 700, firstPoll: 1000, firstSetup: 20000
   };
   var T_DEFAULT = {};
   (function () { for (var k in T) { if (Object.prototype.hasOwnProperty.call(T, k)) { T_DEFAULT[k] = T[k]; } } })();
@@ -68047,6 +68077,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     snap: null, sig: '', sheetSig: '', ctxKey: '', ours: 0, touched: false,
     cur: null, counts: {}, names: {}, memoSig: {}, page: 0, scan: null, scannedAt: {},
     noBarSince: 0, noProc: {}, chromeErr: '', reopenAt: 0, reopenTries: 0, dropAt: 0, landing: false,
+    firstDone: false, firstSig: '', firstAt: 0, firstFront: false, firstTries: 0,   // OPEN-FIRST
     waiters: [], wheel: null, barWheel: null, gfSeen: false, blankAt: 0, findQ: '',
     lastErr: '', trace: [], covered: '', full: null,
     // os9c tek ust cubuk
@@ -71506,6 +71537,71 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     }).then(null, function (e) { logErr(e); return done('', 'error'); });
   }
 
+  // ------------------------------------------------------------------ ilk workspace (OPEN-FIRST)
+  // SEO-UX OPEN-FIRST (03.12): Bubble ilk workspace'i YALNIZ sayfa acilirken secer (PageLoaded, son adim: listenin ilk
+  // satiri) ve o an sayfada kisi olmali. Butun genel sayfalarimizin dugmeleri, menunun 'Back to my page'i ve elle yazilan
+  // adres /app'tir: kisiyi adrese Bubble sonra yazar, secimi tekrarlamaz. Giris yapmis, workspace'i olan kisi bembeyaz
+  // sayfada kaliyordu (canlida 5 / 5). Kurulumu bitirip pencereyi "Open your workspace" yerine X ile kapatan yeni hesap da
+  // ayni yerde. Bubble'in kendi kurali burada uygulanir: ilk satir, kisinin menuden secmesi gibi (openSheet); bu sayfada
+  // kurulum bittiyse yeni workspace (land). Sayfa basina bir kez; bir tablo acildiysa ya da kisi bir sey yapiyorsa hic.
+  // Belgenin ACILDIGI adres (Bubble sonradan degistirir). Harness dikisi: W.__octoEntryUrl.
+  function entryUrl() {
+    try {
+      if (typeof W.__octoEntryUrl === 'string') { return W.__octoEntryUrl; }
+      var n = W.performance.getEntriesByType('navigation')[0];
+      return n ? str(n.name) : '';
+    } catch (e) { return ''; }
+  }
+  function bareEntry() { return /^[a-z]+:\/\/[^\/?#]+(?:\/version-[a-z0-9-]+)?\/app\/?(?:[?#]|$)/i.test(entryUrl()); }
+  // Adres bir kurulumla acildiysa once o one gelir: kisi kapatana dek arkada tablo acilmaz (gelmezse T.firstSetup).
+  function setupDue() {
+    return !S.firstFront && now() - S.bootAt < T.firstSetup && /[?&]use_(?:template|featured|flagship)=[^&#]/.test(entryUrl());
+  }
+  // Bu sayfada baslatilan yeni workspace kurulumu (Architect, _gxLandStart); kendi dugmesi acarsa Architect siler.
+  function freshSetup() {
+    try { var L = W._gxLanding; return (L && L.label && L.fresh === true) ? L : null; } catch (e) { return null; }
+  }
+  function firstBusy() {
+    if (archFront()) { S.firstFront = true; return true; }
+    return S.landing || !!S.menu || !!S.zoom || S.classic || wseHold() || railHome() || setupDue() ||
+      !pageUserNow() || viewingAs() || now() - S.ours < T.ours;
+  }
+  function firstTick(s, c) {
+    if (S.firstDone) { return; }
+    if (c.key || s.sheet >= 0) { S.firstDone = true; cancel('first'); return; }
+    var L = freshSetup();
+    if (!L && !bareEntry()) { return; }
+    var ready = L ? (L.done > 0 || (L.n0 >= 0 && s.sheets.length > L.n0)) : s.sheets.length > 0;
+    var sig = (firstBusy() || !ready) ? '' : (L ? 'new|' : 'first|') + s.sheets.map(function (x) { return x.name; }).join('|');
+    if (!sig || sig !== S.firstSig) {
+      S.firstSig = sig;
+      S.firstAt = now();
+      later('first', tick, sig ? T.first + 20 : T.firstPoll);
+      return;
+    }
+    if (now() - S.firstAt < T.first) { if (!S.timers.first) { later('first', tick, T.first + 20 - (now() - S.firstAt)); } return; }
+    S.firstDone = true;
+    firstOpen(L);
+  }
+  function firstOpen(L) {
+    var after = function (ok) {
+      trace('first:' + (ok ? 'ok' : 'no'));
+      // Bubble tiki almadiysa bir kez daha; yine olmazsa cubuktaki Workspace secicisi kalir.
+      if (!ok && !ctx().key && ++S.firstTries < 2) { S.firstDone = false; S.firstSig = ''; later('first', tick, T.firstPoll); }
+      // Bubble ayni yanlislikla "Welcome to GAIA" sablon listesini de acmis olabilir: kimse dokunmadiysa kapanir.
+      if (ok) { try { if (typeof W._gxOnboardDone === 'function') { W._gxOnboardDone(); } } catch (e) { /* yut */ } }
+      return ok;
+    };
+    trace(L ? 'first:new' : 'first');
+    if (L) {
+      try { W._gxLanding = null; } catch (e0) { /* yut */ }
+      return land({ label: L.label, process: L.process, n0: L.n0, fresh: true }).then(function (r) { return after(!!r.at); });
+    }
+    S.landing = true;   // kisi bir sey istemedi: kabugun hata bildirimi yok
+    var end = function (ok) { S.landing = false; return after(ok === true); };
+    return mobSide(function () { return openSheet('', 0); }, function () { return snapshot().sheets.length > 0; }).then(end, function (e) { logErr(e); return end(false); });
+  }
+
   // ------------------------------------------------------------------ pano
   function buildBoard() {
     var b = el('section', 'octo-wsb-board');
@@ -72324,6 +72420,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     S.emptyAt = 0; S.emptyCond = ''; S.emptyDec = ''; S.emptyWhy = ''; S.emptySig = ''; S.pp = { n: 1, m: 5 }; S.ddxUrl = false; S.ddxU0 = null; S.modeAt = 0;
     S.emptyAt0 = 0; S.rowsPu = null;
     S.resizeDue = false; S.noFitKey = ''; S.gapAt = 0; S.landing = false;
+    S.firstDone = false; S.firstSig = ''; S.firstAt = 0; S.firstFront = false; S.firstTries = 0;
     S.dockNo = false; S.dockWhy = ''; S.dockOn = false;
     S.noFit = 0; S.fitSig = ''; S.fit = ''; S.fitDropW = 0; S.band.right = 0; S.band.pend = -1; S.band.at = 0; S.band.src = ''; S.band.aside = 0;
     cardsDrop(true);
@@ -72878,6 +72975,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     checkWaiters();
     if (!S.scan) { scanMaybe(false); }
     cardsTick('tick');
+    firstTick(s, c);
   }
 
   function diag() {
