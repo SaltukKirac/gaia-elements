@@ -12292,16 +12292,49 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   function aynaCapSet(key, n) { if (!key || key === '||') return; AYNA_CAP.mem.set(key, n); try { sessionStorage.setItem(AYNA_CAP.prefix + key, String(n)); } catch (e) {} }
   function aynaLimitOf(p) { if (p && p.query && Number(p.query.limit) > 0) return Number(p.query.limit); return (p && Number(p.limit) > 0) ? Number(p.limit) : 0; }
   function aynaWithLimit(p, n) { const o = Object.assign({}, p); if (o.query && Number(o.query.limit) > 0) o.query = Object.assign({}, o.query, { limit: n }); else o.limit = n; return o; }
+  // GX-HIZLI (03.12): a screen known to be heavy (a page over 1.5 MB, or over what Bubble lets through) does not send its big page
+  // through Bubble first (6 s to fail, then smaller pages, ~10 s in all). It asks the bridge for one id only, which brings the live
+  // ticket, and the whole page then goes straight to the server (~1 s). Remembered per screen in this browser (ids only). Screens
+  // not known to be heavy are untouched. No ticket (direct calls off / refused) → the GX-6MB way. Off: window.__gxNoHizli = true.
+  const AYNA_HEAVY = { bytes: 1500000, prefix: 'gxAynaHeavy|', mem: new Set(), busy: null, noUntil: 0, waitMs: 10 * 60000 };
+  function aynaHeavy(key) {
+    if (!key || key === '||') return false;
+    if (AYNA_HEAVY.mem.has(key)) return true;
+    let v = null; try { v = localStorage.getItem(AYNA_HEAVY.prefix + key); } catch (e) { v = null; }
+    if (v) AYNA_HEAVY.mem.add(key);
+    return !!v;
+  }
+  function aynaHeavySet(key) { if (!key || key === '||' || AYNA_HEAVY.mem.has(key)) return; AYNA_HEAVY.mem.add(key); try { localStorage.setItem(AYNA_HEAVY.prefix + key, '1'); } catch (e) {} }
+  // one id through the bridge for its ticket; loads that start together share the call
+  async function aynaTicketFirst(p) {
+    const now = Date.now();
+    if (window.__gxNoHizli || window.__gxNoLive || now < AYNA_HEAVY.noUntil || (_dtLive && now < (_dtLive.offUntil || 0))) return;
+    if (!AYNA_HEAVY.busy) {
+      AYNA_HEAVY.busy = aynaBridgeCall('mirror_screen', { screen_id: p.screen_id, stage: p.stage, list: p.list, offset: 0, limit: 1, fresh: false, shape: 'columnar', fields: ['_id'] }, null, {})
+        .then(r => { if (r && r.ok && !dtLiveOk()) AYNA_HEAVY.noUntil = Date.now() + AYNA_HEAVY.waitMs; }, () => {})
+        .then(() => { AYNA_HEAVY.busy = null; });
+    }
+    await AYNA_HEAVY.busy;
+  }
   async function aynaBridge(op, payload, outerCtrl, opts) {
     if (op !== 'mirror_screen' || window.__gxNo6mb) return aynaBridgeOne(op, payload, outerCtrl, opts);
     const key = aynaCapKeyOf(payload);
+    const gone = () => !!(outerCtrl && outerCtrl.signal && outerCtrl.signal.aborted);
     let p = payload || {}, lim = aynaLimitOf(p);
+    if ((!lim || lim >= 20) && !dtLiveOk() && aynaHeavy(key)) { await aynaTicketFirst(p); if (gone()) return { error: 'timeout', message: 'aborted' }; }   // GX-HIZLI
     const cap = (typeof dtLiveOk === 'function' && dtLiveOk()) ? 0 : aynaCapGet(key);   // the live ticket goes straight to the server: no 6 MB limit there
     if (cap && (!lim || lim > cap)) { lim = cap; p = aynaWithLimit(p, lim); }
     for (;;) {
       const r = await aynaBridgeOne(op, p, outerCtrl, opts);
+      if (r && r.ok && r.bytes > AYNA_HEAVY.bytes) aynaHeavySet(key);
       if (!r || r.error !== 'too-big' || (lim && lim <= AYNA_CAP.min)) return r;
-      if (outerCtrl && outerCtrl.signal && outerCtrl.signal.aborted) return r;
+      if (gone()) return r;
+      if (!aynaHeavy(key)) {   // GX-HIZLI: first time this screen turns out heavy → the same page straight to the server
+        aynaHeavySet(key);
+        if (!dtLiveOk()) await aynaTicketFirst(p);
+        if (gone()) return r;
+        if (dtLiveOk()) continue;
+      }
       lim = Math.max(AYNA_CAP.min, Math.floor((lim || 800) / 4));
       aynaCapSet(key, lim);
       log('[AYNA] answer over 6 MB, asking again with ' + lim + ' rows');
@@ -12357,7 +12390,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         dtSaatNoteSrv(inner.server_now || (data && data.mirror && data.mirror.server_now), t0, t1);
         if (op === 'mirror_screen' && data && data.live) dtLiveTake(data.live, t1);
       } catch (e) {}
-      return { ok: true, data: data };
+      return { ok: true, data: data, bytes: text.length };
     } catch (e) {
       return { error: (e && e.name === 'AbortError') ? 'timeout' : 'network', message: (e && e.message) || String(e) };
     } finally { if (timer) clearTimeout(timer); }
@@ -13640,7 +13673,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         if (d.screen && typeof d.screen === 'object') AYNA.srvScreen = { key: AYNA.screenKey, screen: d.screen };   // GX-PEOPLE (07.10): the screen's stage / list scope
         offset += page.length;
         // a big screen → window mode: this page IS the grid; the rest stays on the server
-        if (pages === 1) { const cap6 = (typeof dtLiveOk === 'function' && dtLiveOk()) ? 0 : aynaCapGet(aynaCapKeyOf({ screen_id: scr.screen, stage: scr.stage, list: scr.list })); AYNA.cap6 = cap6 || 0; if (cap6 && cap6 < AYNA.windowSize) AYNA.windowSize = cap6; }   // GX-6MB: pages and the pager use the size that fits
+        if (pages === 1) { const cap6 = r.direct ? 0 : aynaCapGet(aynaCapKeyOf({ screen_id: scr.screen, stage: scr.stage, list: scr.list })); AYNA.cap6 = cap6 || 0; if (cap6 && cap6 < AYNA.windowSize) AYNA.windowSize = cap6; }   // GX-6MB: pages and the pager use the size that fits
         if (pages === 1 && (total > AYNA.fullLoadMax || seeded)) {   // mr18: a seeded (filtered) answer stays windowed
           AYNA.win = { page: 1, size: AYNA.windowSize, total: total };
           AYNA.criteria = seeded ? { where: seed.where, text: seed.text, order_by: seed.order_by } : { where: null, text: '', order_by: '' }; AYNA.critKey = JSON.stringify(AYNA.criteria);
