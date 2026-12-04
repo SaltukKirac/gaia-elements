@@ -65346,7 +65346,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   // a10 (34.10): where a postponed and a finished email are. They are no priority: the row keeps its own.
   var MAIL_ENDS = [['later', 'For later', ''], ['done', 'Done emails', '']];
   var MAIL_BOX_EMPTY = { later: 'Nothing for later', done: 'Nothing done yet', now: 'Nothing needs you now', today: 'Nothing left for today', week: 'Nothing for this week', none: 'No emails here', other: 'No emails here' };
-  var MAIL_BOX_MAX = 30, MAIL_MV_MS = 25000, MAIL_HIT_MS = 1400, MAIL_WIDE = 680;
+  var MAIL_BOX_MAX = 30, MAIL_DONE_MAX = 200, MAIL_MV_MS = 25000, MAIL_HIT_MS = 1400, MAIL_WIDE = 680;
   function mailBoxDef(k) { for (var i = 0; i < MAIL_BOXES.length; i++) { if (MAIL_BOXES[i][0] === k) { return MAIL_BOXES[i]; } } return k === 'done' ? MAIL_ENDS[1] : (k === 'later' ? MAIL_ENDS[0] : MAIL_BOXES[4]); }
   function mailIsEnd(k) { return k === 'done' || k === 'later'; }
   function mailBoxKey(p) { for (var i = 0; i < 4; i++) { if (MAIL_BOXES[i][2] === p) { return MAIL_BOXES[i][0]; } } return 'other'; }
@@ -65403,7 +65403,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var bx = {}, K = MAIL_BOXES.concat(MAIL_ENDS.filter(function (x) { return isObj(src[x[0]]); })), rid, f;
     for (var i = 0; i < K.length; i++) {
       var key = K[i][0], s = isObj(src[key]) ? src[key] : {};
-      var items = mailDeskList(s.items, mailDeskItem, MAIL_BOX_MAX).filter(function (x) { return !!x.rid; });
+      var items = mailDeskList(s.items, mailDeskItem, key === 'done' ? MAIL_DONE_MAX : MAIL_BOX_MAX).filter(function (x) { return !!x.rid; });
       bx[key] = { count: Math.max(mailDeskCount(s.count), items.length), drafts: mailDeskCount(s.drafts), items: items };
     }
     for (rid in k.mv) {
@@ -65486,16 +65486,17 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     }
     k.mv[rid] = { was: (k.mv[rid] ? k.mv[rid].was : []).concat(from), to: to, at: now() };
     put(to);
-    k.hit = { box: to, rid: rid, at: now() };
+    var end = !!f && mailIsEnd(f.box);   // a done or postponed email keeps its place: only the value changes
+    if (!end) { k.hit = { box: to, rid: rid, at: now() }; }
     mailFlyOff();
-    if (!undo) { mailGhost(to); }
+    if (!undo && !end) { mailGhost(to); }
     mailDirty(t);
     M.seq++;
     octo.request('os_mail_priority', { sheet_id: sid, record_id: rid, priority: to, seen: from, nonce: mailId() }, { retry: false, cacheKey: 'os_mail_priority|' + rid + '|' + M.seq }).then(function () {
       if (g !== M.gen || k.pw !== w) { return; }
       k.pw = null;
       if (k.mv[rid]) { k.mv[rid].at = now(); }
-      mailFly(undo ? 'Change undone' : 'Moved to ' + mailBoxDef(to)[1], (undo || from === 'other') ? null : ['Undo', function () { mailPrioSet(t, rid, from, true); }], false);
+      mailFly(undo ? 'Change undone' : (end ? 'Priority changed' : 'Moved to ' + mailBoxDef(to)[1]), (undo || from === 'other') ? null : ['Undo', function () { mailPrioSet(t, rid, from, true); }], false);
       try { var lv = W.gaiaTableMirror && W.gaiaTableMirror.live; if (lv && typeof lv.boost === 'function') { lv.boost(); } } catch (e) { /* yut */ }
       mailDirty(t);
     }, function (err) {
@@ -65755,7 +65756,15 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       n.appendChild(b);
     }
     n.hidden = false;
+    mailFlyPos();
     return n;
+  }
+  // one column: the line stays over the action bar, whatever rows the bar has
+  function mailFlyPos() {
+    var n = M.mailFly, p = M.parts && M.parts.pbody, b = (p && M.tab === 'mail') ? p.querySelector('.octo-tabs-mail-dk.is-solo .octo-tabs-mail-it-a') : null;
+    if (!n || n.hidden) { return; }
+    var r = b ? b.getBoundingClientRect() : null;
+    n.style.bottom = (r && r.height) ? Math.max(76, Math.round((W.innerHeight || 0) - r.top + 8)) + 'px' : '';
   }
   function mailFly(text, act, warn, count) {
     var fn = mailFlyDraw('say', text, act, warn);
@@ -66102,6 +66111,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   // After the panel is drawn: the detail's own scroll.
   function mailDeskAfter(t, wide) {
     var k = t.desk, p = M.parts.pbody;
+    mailFlyPos();
     var d = wide ? p.querySelector('.octo-tabs-mail-it') : null;
     if (d) {
       var h = p.clientHeight - 24;
