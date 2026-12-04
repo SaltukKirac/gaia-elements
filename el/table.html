@@ -8198,7 +8198,13 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   function dtKokAltBelgeAdi(ad) {
     const n = String(ad || '').toLocaleLowerCase('tr').replace(/ğ/g, 'g').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ç/g, 'c')
       .replace(/[_\-.]+/g, ' ').replace(/\s+/g, ' ').trim();
-    return /^(\d+ )?(evrak(lar)?|ek(ler)?|ek evrak(lar)?|(hasar |ekspertiz |arac |kaza )?(foto(graf)?(lar|lari)?)|resim(ler)?|belge(ler)?|dokuman(lar)?|tutanak(lar)?|rapor(lar)?|tarama(lar)?|photos?|pictures?|images?|documents?|docs|scans?)$/.test(n);
+    return /^(\d+ )?(evrak(lar)?|ek(ler)?|ek evrak(lar)?|(hasar |ekspertiz |arac |kaza |olay yeri )?(foto(graf)?(lar|lari)?)|resim(ler)?|belge(ler)?|dokuman(lar)?|tutanak(lar)?|rapor(lar)?|tarama(lar)?|olay yeri|sorgu(lar)?|onarim|tamir|servis|fatura(lar)?|police|ruhsat|ehliyet|video(lar)?|yazisma(lar)?|mail(ler)?|photos?|pictures?|images?|documents?|docs|scans?)$/.test(n);
+  }
+  // 04.12 (Ömer: "OLAY YERİ, sorgu, ONARIM ayrı dosya klasörü sayılıyor"): a name that carries a case number (AK260001, 10132604957,
+  // a plate 34 ABC 1234); a year (2026) alone does not
+  function dtKokDavaAdi(ad) {
+    const t = String(ad || '').toLocaleUpperCase('tr');
+    return /\d{5,}/.test(t) || /[A-ZÇĞİÖŞÜ]{1,4}\s*-?\s*\d{4,}/.test(t) || /(^|[^\d])\d{2}\s*[A-ZÇĞİÖŞÜ]{1,3}\s*\d{2,4}($|[^\d])/.test(t);
   }
   async function dtKokTara(k, opts) {
     const o = opts || {};
@@ -8232,6 +8238,11 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       // documents only in its EVRAKLAR / FOTOĞRAFLAR / ... sub folders: a case folder all the same
       if (!dosya && parca.length && !dtKokAltBelgeAdi(parca[parca.length - 1]) && belgeAlt.length && digerAlt.length < 3) {
         for (const [, h] of belgeAlt.slice(0, 6)) { if (await belgeVar(h)) return { dava: true, isaret }; }
+      }
+      // its name carries a case number and none of its sub folders does (OLAY YERİ, sorgu, ONARIM, any name): they are its parts
+      if (parca.length && !dtKokAltBelgeAdi(parca[parca.length - 1]) && dtKokDavaAdi(parca[parca.length - 1]) && altlar.length && !altlar.some(([ad]) => dtKokDavaAdi(ad))) {
+        if (dosya || isaret) return { dava: true, isaret };
+        for (const [, h] of altlar.slice(0, 8)) { if (await belgeVar(h)) return { dava: true, isaret }; }
       }
       await Promise.all(altlar.map(async ([ad, h]) => {
         if (bitti()) return;
