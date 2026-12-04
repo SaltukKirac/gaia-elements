@@ -8352,7 +8352,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       try { r = await aynaBridge('kayit_klasor', { islem: 'kok_taklit' }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
       _dtKokTaklitCevap = !r ? 'no answer in 30 s' : r.ok ? 'ok' : String(r.kod || '') + ' ' + String(r.message || r.error || '').slice(0, 120);   // 03.12: said with "could not say"
       const yer = 'gx_kok_taklit:' + (_dtKkUid || '');
-      if (r && r.ok) { _dtKokTaklit = Boolean(r.data && r.data.taklit === true); dtKokYerelYaz(yer, _dtKokTaklit ? 1 : 0); }
+      if (r && r.ok && r.data && typeof r.data.taklit === 'boolean') { _dtKokTaklit = r.data.taklit; dtKokYerelYaz(yer, _dtKokTaklit ? 1 : 0); }
+      else if (r && r.ok) _dtKokTaklitCevap = 'answer without the test-account flag (' + Object.keys((r && r.data) || {}).slice(0, 8).join(',') + ')';   // unknown: nothing linked
       else if (r && !r.ok && r.kod === 'yok') _dtKokTaklit = false;   // no record folders on this server at all
       // an older server that does not know the question: it cannot keep a test account apart, so nothing is linked or made (03.12: the
       // table may reach the test channel before the server); asked again next look
@@ -12977,8 +12978,11 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       // TAKLIT (03.12 canlı, Ömer: "Unexpected bridge answer"): kayit_klasor kok_taklit ({taklit}) / kok_taklit_tara ({isaretlenen}) /
       // kok_bak ({kok}) come back the same way
       if (!inner && g && typeof g === 'object' && (g.taklit !== undefined || g.isaretlenen !== undefined || (g.kok && typeof g.kok === 'object'))) inner = g;
+      // (04.12, Ömer: still "Unexpected bridge answer") every kayit_klasor answer is the server's data object: read whatever came; the
+      // caller decides what a missing key means (kok_taklit: unknown, never "not a test account")
+      if (!inner && op === 'kayit_klasor' && g && typeof g === 'object' && !Array.isArray(g) && !String(g.error_message || '').trim()) inner = g;
       if (g && String(g.error_message || '').trim()) return { error: 'server', message: String(g.error_message) };
-      if (!inner || typeof inner !== 'object') return { error: 'shape', message: 'Unexpected bridge answer.' };
+      if (!inner || typeof inner !== 'object') return { error: 'shape', message: 'Unexpected bridge answer (' + (g && typeof g === 'object' ? Object.keys(g).slice(0, 8).join(',') || 'empty' : typeof g) + ').' };
       if (String(inner.status || '').toUpperCase() === 'ERROR') return { error: 'server', message: inner.message || 'Mirror error', kod: inner.kod || '' };
       // mr21 (25.09): the plugin gives up on Render after 25 s (a free-plan cold start takes ~30-60 s) and hands back its own
       // {status:'PROCESSING_TIMEOUT'} — or {status:'PROCESSING', message:<html>} when Render answered a non-JSON page. That is
