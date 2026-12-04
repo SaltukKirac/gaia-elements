@@ -8193,6 +8193,13 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (aktif < n) calis(); else sira.push(calis);
     });
   }
+  // 04.12 test (Ömer, Deneme4: "alt klasörler (EVRAKLAR, FOTOĞRAFLAR vb.) ayrı dosya klasörü sayılıyor"): a case folder whose documents sit
+  // in sub folders named for what they hold is one case; those sub folders belong to it (never cases of their own)
+  function dtKokAltBelgeAdi(ad) {
+    const n = String(ad || '').toLocaleLowerCase('tr').replace(/ğ/g, 'g').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ç/g, 'c')
+      .replace(/[_\-.]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return /^(\d+ )?(evrak(lar)?|ek(ler)?|ek evrak(lar)?|(hasar |ekspertiz |arac |kaza )?(foto(graf)?(lar|lari)?)|resim(ler)?|belge(ler)?|dokuman(lar)?|tutanak(lar)?|rapor(lar)?|tarama(lar)?|photos?|pictures?|images?|documents?|docs|scans?)$/.test(n);
+  }
   async function dtKokTara(k, opts) {
     const o = opts || {};
     const out = [], bil = new Set(k.bilinen || []);
@@ -8216,10 +8223,15 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       dizin += 1;
       bildir(parca.join(' › '));
       if (!parca.length && dosya) out.kokDosya = true;
+      const belgeAlt = altlar.filter(([ad]) => dtKokAltBelgeAdi(ad)), digerAlt = altlar.filter(([ad]) => !dtKokAltBelgeAdi(ad));
       if (dosya && parca.length) {
         let dolu = 0;
-        if (altlar.length >= 3 && !isaret) dolu = (await Promise.all(altlar.slice(0, 12).map(([, h]) => belgeVar(h)))).filter(Boolean).length;
+        if (digerAlt.length >= 3 && !isaret) dolu = (await Promise.all(digerAlt.slice(0, 12).map(([, h]) => belgeVar(h)))).filter(Boolean).length;
         if (dolu < 3) return { dava: true, isaret };   // a case folder: what is under it belongs to it
+      }
+      // documents only in its EVRAKLAR / FOTOĞRAFLAR / ... sub folders: a case folder all the same
+      if (!dosya && parca.length && !dtKokAltBelgeAdi(parca[parca.length - 1]) && belgeAlt.length && digerAlt.length < 3) {
+        for (const [, h] of belgeAlt.slice(0, 6)) { if (await belgeVar(h)) return { dava: true, isaret }; }
       }
       await Promise.all(altlar.map(async ([ad, h]) => {
         if (bitti()) return;
@@ -8352,7 +8364,10 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       try { r = await aynaBridge('kayit_klasor', { islem: 'kok_taklit' }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
       _dtKokTaklitCevap = !r ? 'no answer in 30 s' : r.ok ? 'ok' : String(r.kod || '') + ' ' + String(r.message || r.error || '').slice(0, 120);   // 03.12: said with "could not say"
       const yer = 'gx_kok_taklit:' + (_dtKkUid || '');
-      if (r && r.ok && r.data && typeof r.data.taklit === 'boolean') { _dtKokTaklit = r.data.taklit; dtKokYerelYaz(yer, _dtKokTaklit ? 1 : 0); }
+      if (r && r.ok && r.data && typeof r.data.taklit === 'boolean') {
+        _dtKokTaklit = r.data.taklit; dtKokYerelYaz(yer, _dtKokTaklit ? 1 : 0);
+        dtKokIz('account check: test account ' + (_dtKokTaklit ? 'YES' : 'no'), { kullanici: String(r.data.me || ''), sirket: String(r.data.sirket || '') });   // 04.12: who the server saw
+      }
       else if (r && r.ok) _dtKokTaklitCevap = 'answer without the test-account flag (' + Object.keys((r && r.data) || {}).slice(0, 8).join(',') + ')';   // unknown: nothing linked
       else if (r && !r.ok && r.kod === 'yok') _dtKokTaklit = false;   // no record folders on this server at all
       // an older server that does not know the question: it cannot keep a test account apart, so nothing is linked or made (03.12: the
@@ -8381,17 +8396,18 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       .catch(() => {}).finally(() => { _dtKokTaraIs = false; });
   }
   // the test record took its source's claim? (the new record reaches the server's mirror a little later: tried again each look)
-  async function dtKokTaklitClaim(k, id, kaynak) {
+  async function dtKokTaklitClaim(k, id, kaynak, ad) {
     _dtKokKendi.add(String(id));
     if (!k.taklitBekle || typeof k.taklitBekle !== 'object') k.taklitBekle = {};
-    const b = k.taklitBekle[id] || { kaynak, n: 0, at: 0, ilk: Date.now() };
-    b.kaynak = kaynak; b.n += 1; b.at = Date.now(); k.taklitBekle[id] = b;
+    const b = k.taklitBekle[id] || { kaynak: kaynak || '', ad: ad || '', n: 0, at: 0, ilk: Date.now() };
+    b.kaynak = kaynak || b.kaynak || ''; b.ad = ad || b.ad || ''; b.n += 1; b.at = Date.now(); k.taklitBekle[id] = b;
     let r = null;
-    try { r = await aynaBridge('kayit_klasor', { islem: 'kok_taklit_claim', id, kaynak }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
+    try { r = await aynaBridge('kayit_klasor', { islem: 'kok_taklit_claim', id, kaynak: b.kaynak, ad: b.ad }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
     if (r && r.ok) {
       delete k.taklitBekle[id];
       k.taklitSay = (Number(k.taklitSay) || 0) + 1;
-      dtKokIz('test record ' + id + ': the claim of ' + kaynak + ' was copied (' + ((r.data && r.data.alan) || 0) + ' fields), no real claim');
+      const kn = String((r.data && r.data.kaynak) || b.kaynak || '');
+      dtKokIz(r.data && r.data.isaret ? 'test record ' + id + ': no NOD record found for it, marked claim-like (no real claim)' : 'test record ' + id + ': the claim of ' + kn + ' was copied (' + ((r.data && r.data.alan) || 0) + ' fields), no real claim');
       try { if (dtIslerOn()) dtIslerSet('kok-taklit:' + k.key, { title: 'Test account', sub: '', state: 'done', k: 0, n: 0, href: '', msg: '', onRetry: null, line: dtKkSay(k.taklitSay, 'test record') + ' took the claim of the NOD record its folder came from. No new claim was prepared.' }); } catch (e) {}
     } else {
       const neden = String((r && (r.message || r.kod)) || 'no answer');
@@ -8405,7 +8421,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   function dtKokTaklitTekrar(k) {
     if (!k.taklitBekle || typeof k.taklitBekle !== 'object') return;
     const now = Date.now();
-    Object.keys(k.taklitBekle).forEach(id => { const b = k.taklitBekle[id]; if (b && b.kaynak && now - (Number(b.at) || 0) >= 60000) dtKokTaklitClaim(k, id, b.kaynak); });
+    Object.keys(k.taklitBekle).forEach(id => { const b = k.taklitBekle[id]; if (b && (b.kaynak || b.ad) && now - (Number(b.at) || 0) >= 60000) dtKokTaklitClaim(k, id, b.kaynak, b.ad); });
   }
   // varAn: the keys of the case folders read now. 01.12 test (Ömer: the copy's preview row did not say it was a copy): the folder the
   // '.gaia' file was written for is in this read too, so this one is its copy, even before the original's link is known here.
@@ -8458,7 +8474,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         dtKokKaydet(kd);
         dtKkSunucu('kok_kayit', { anahtar, id });
         await dtKokIsaretYaz(y.h, { kayit: id, at: Date.now(), an: anahtar });
-        if (kd.kaynak && kd.kaynak[anahtar]) { const kn = kd.kaynak[anahtar]; delete kd.kaynak[anahtar]; dtKokTaklitClaim(kd, id, kn); } else _dtKokKendi.add(String(id));   // TAKLIT
+        if (kd.kaynak && kd.kaynak[anahtar]) { const kn = kd.kaynak[anahtar]; delete kd.kaynak[anahtar]; dtKokTaklitClaim(kd, id, kn, y.ad); }
+        else if (dtKokTaklit()) dtKokTaklitClaim(kd, id, '', y.ad || (y.h && y.h.name));   // TAKLIT: the server looks for its NOD record by the folder name
+        else _dtKokKendi.add(String(id));
         const bag = _dtKk.get(id);
         if (bag) { bag.kaynak = 'kok'; bag.koru = false; bag.duzen = true; bag.n = dtKkSatirSay(id); await dtKkKaydet(id, bag); }
         await dtKokTekSahip(id, y.h);
@@ -8481,7 +8499,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         dtKokKaydet(kd);
         dtKkSunucu('kok_kayit', { anahtar: token, id });
         await dtKokIsaretYaz(fh, { kayit: id, at: Date.now(), an: token });
-        if (kd.kaynak && kd.kaynak[token]) { const kn = kd.kaynak[token]; delete kd.kaynak[token]; dtKokTaklitClaim(kd, id, kn); } else _dtKokKendi.add(String(id));   // TAKLIT
+        if (kd.kaynak && kd.kaynak[token]) { const kn = kd.kaynak[token]; delete kd.kaynak[token]; dtKokTaklitClaim(kd, id, kn, fh.name); }
+        else if (dtKokTaklit()) dtKokTaklitClaim(kd, id, '', fh.name);   // TAKLIT
+        else _dtKokKendi.add(String(id));
         const bag = _dtKk.get(id);
         if (bag) { bag.kaynak = 'kok'; bag.koru = false; bag.duzen = true; bag.n = dtKkSatirSay(id); await dtKkKaydet(id, bag); }
         await dtKokTekSahip(id, fh);
