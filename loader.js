@@ -345,7 +345,9 @@
               { name: 'home-seo', path: /^\/(version-test\/?)?$/ },
               // SETUP-VEIL (03.12.2026): "Use this template" ile gelen ziyaretçi /app yüklenirken beyaz ekran yerine "Setting up <şablon>" görür.
               // q = adresteki parametre koşulu (yalnız şablondan gelişte kurulur, öbür /app açılışları dosyayı istemez)
-              { name: 'setup-veil', path: /^\/(version-test\/)?app(\/|$)/, q: /[?&]use_template=[A-Za-z0-9_-]+/ }];
+              { name: 'setup-veil', path: /^\/(version-test\/)?app(\/|$)/, q: /[?&]use_template=[A-Za-z0-9_-]+/ },
+              // LOGIN-NEXT (04.12.2026): /login'de kayıttan sonra boş kalan sayfadan uygulamaya geçirir, kurulumdan geleni bilgilendirir
+              { name: 'login-next', path: /^\/(version-test\/)?login\/?$/ }];
   var autoDone = {};
   function autoMount() {
     var want = [], i;

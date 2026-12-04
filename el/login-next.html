@@ -1,0 +1,281 @@
+<!-- GAIA - LOGIN-NEXT (04.12.2026, SEO-UX): the sign up / log in page (/login).
+     Mounted by element-deploy/loader.js (AUTO list): no Bubble stub, nothing to paste. Closing = take it out of the manifest (or window.__gxNoLoginNext = true).
+     Why: on a computer the account card of a setup leads a guest to /login?nav=signup. That guest already has a workspace (the app page gives one to
+     every visitor), and Bubble's "Sign up" button has no page change after it; the redirect runs only in "Page is loaded". So the form disappeared
+     and the page stayed at "Welcome to GAIA" until a reload: seen by Saltuk on 21.10, read again from the page package on 04.12.
+     1. Signed in and nothing left to fill in = on to the app. Bubble's own redirect goes first (its about_to_change_page flag). Otherwise it waits
+        until Bubble has handed its steps to the server (Bubble's own lists and its "may this page be left" check), so the welcome mail
+        is not cut off. An invitation (?company=) has its own steps and gets 10 s. With a saved template setup the address is /app?use_template=<id>, so
+        setup-veil.html goes on with the same screen; otherwise it is Bubble's own /app/<person>, where the app picks up any other saved setup by itself.
+     2. A guest who comes from a setup reads which one it is, and that it opens right after.
+     3. A new Google account on plain /login was shown the log in card again, with the organisation form under it: the card steps aside,
+        with a line under the form that brings it back for somebody who picked the wrong account.
+     4. Two field hints and one heading: the name field said "adiniz" to everybody; the organisation field only offered a company, under
+        "Welcome,   Please Create an organisation".
+     It never reads what is typed, presses nothing, and never leaves the page while there is a field to fill in or nobody is signed in.
+     Language by location like lang-tr: Turkey Turkish, everybody else English. GA4: login_next {result: opened | slow | button | company_form | other_account, kind, wait_s}. -->
+<script>
+(function (W, D) {
+  'use strict';
+  if (W.__gxLoginNext || W.__gxNoLoginNext) return;
+  var V = W.__gxLoginNext = { v: 1, state: 'watch', why: '' };
+  var TEST = /^\/version-test(\/|$)/.test(location.pathname || ''), APP = (TEST ? '/version-test' : '') + '/app';
+  var INVITE = /[?&]company=[^&#]/.test(location.search || '');
+  var ID = /^[A-Za-z0-9_-]{1,80}$/, NONCE = /^[A-Za-z0-9_-]{4,40}$/, CO = 'Acme Inc';   // CO: Bubble's hint in the organisation field, also how that field is known
+  var SHOW = 900, GO = INVITE ? 10000 : 2500, LATE = INVITE ? 20000 : 12000;
+  var tr = false;
+  try {
+    var sv = null; try { sv = W.localStorage.getItem('gx_lang'); } catch (e) { sv = null; }
+    var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    tr = sv === 'tr' || (sv !== 'en' && (tz === 'Europe/Istanbul' || tz === 'Asia/Istanbul'));
+  } catch (e) { tr = false; }
+  var T = tr
+    ? { up: 'Hesabınız hazır', on: 'Giriş yaptınız', app: 'Gaia açılıyor', few: 'Birkaç saniye sürer.', set: 'Kurulumunuz açılıyor. Birkaç saniye sürer.', one: 'Asistanınız',
+        late: 'Beklenenden uzun sürüyor.', b: 'Gaia’yı aç', k: 'Kuruluyor', w: 'Kurulumunuz sizi bekliyor',
+        form: 'Kaydolun ya da giriş yapın, kurulumunuz hemen ardından açılır.', org: 'Şirketinizin adını yazın, kurulumunuz hemen ardından açılır.', co: 'Şirketiniz ya da kendi adınız', last: 'Son adım: şirketinizin adını yazın',
+        use: 'Gaia’yı zaten kullanıyor musunuz?', other: 'Başka hesapla giriş yapın' }
+    : { up: 'Your account is ready', on: 'You are signed in', app: 'Opening Gaia', few: 'This takes a few seconds.', set: 'Opening your setup. This takes a few seconds.', one: 'Your assistant',
+        late: 'This is taking longer than usual.', b: 'Open Gaia', k: 'Setting up', w: 'Your setup is waiting',
+        form: 'Sign up or log in, and your setup opens right after.', org: 'Name your organisation, and your setup opens right after.', co: 'Your company, or your own name', last: 'One last step: name your organisation',
+        use: 'Already use Gaia?', other: 'Log in with another account' };
+
+  function read(key) {   // this tab first, then the browser; blocked storage or a broken record = nothing
+    var r = null;
+    try { r = JSON.parse(W.sessionStorage.getItem(key) || 'null'); } catch (e) { r = null; }
+    if (!r) { try { r = JSON.parse(W.localStorage.getItem(key) || 'null'); } catch (e2) { r = null; } }
+    return r && typeof r === 'object' ? r : null;
+  }
+  // the setup this person comes from: same rules as the app's own reader (_gxUsePendingBridge, _gflAithiaResumeGet)
+  var P = (function () {
+    var p = read('gx_use_pending'), now = Date.now(), v, s = '';
+    if (p && p.v === 1 && /^(template|featured|flagship)$/.test(String(p.kind)) && typeof p.id === 'string' && ID.test(p.id) && typeof p.n === 'string' && NONCE.test(p.n) &&
+        typeof p.ts === 'number' && now - p.ts < 1800000 && p.ts - now < 60000 && p.env === (TEST ? 'test' : 'live')) {
+      v = read('gx_veil_name');
+      if (p.kind === 'template' && v && String(v.id) === p.id) s = v.name;
+      s = String(s || p.fname || '').trim();
+      if (p.kind === 'flagship') s = /^inbox-chief-of-staff(-|$)/.test(p.id) ? 'AITHIA' : '';
+      return { kind: p.kind, id: p.id, n: p.n, name: s.slice(0, 120), end: p.ts + 1800000, at: now };
+    }
+    p = read('gx_aithia_resume');
+    if (p && /^inbox-chief-of-staff(-|$)/.test(String(p.slug || '')) && now - Number(p.ts || 0) < 3600000) return { kind: 'flagship', id: '', n: '', name: 'AITHIA', end: Number(p.ts) + 3600000, at: now };
+    return null;
+  })();
+  V.setup = P ? P.kind : '';
+  // the app opens a saved setup for 30 minutes: somebody who is still typing here keeps it, at most one write a minute; a forgotten tab does not
+  function keep() {
+    var now = Date.now();
+    if (!P || !P.n || now - P.at < 60000) return;
+    P.at = now;
+    ['sessionStorage', 'localStorage'].forEach(function (k) {
+      try {
+        var r = JSON.parse(W[k].getItem('gx_use_pending') || 'null');
+        if (r && r.n === P.n) { r.ts = now; W[k].setItem('gx_use_pending', JSON.stringify(r)); P.end = now + 1800000; }
+      } catch (e) { /* storage blocked */ }
+    });
+  }
+
+  // a template setup has its own address; everybody else gets the one Bubble opens, /app/<person>: on plain /app the page does not know for a moment that the person is signed in
+  function target() {
+    if (P && P.kind === 'template') return APP + '?use_template=' + encodeURIComponent(P.id) + '&gxu=' + encodeURIComponent(P.n);
+    var id = '';
+    try { id = String(W.Lib().current_user()._id() || ''); } catch (e) { id = ''; }
+    return APP + (/^\d{13}x\d+$/.test(id) ? '/' + id : '');
+  }
+  function track(p) { try { if (typeof W.gtag === 'function') { p.kind = P ? P.kind : 'none'; W.gtag('event', 'login_next', p); } } catch (e) { /* no analytics */ } }
+  function el(tag, cls, text) { var x = D.createElement(tag); x.className = cls; if (text) x.textContent = text; return x; }
+  function shown(e) { return e.getClientRects().length > 0 && W.getComputedStyle(e).visibility === 'visible'; }
+  // Bubble's own answers. signed: true / false, null = cannot be read right now
+  function signed() { try { return W.Lib().current_user().is_logged_in() === true; } catch (e) { return null; } }
+  function leaving() { try { return W.Lib().workflow.about_to_change_page === true; } catch (e) { return false; } }
+  // is a step still on its way to the server? Bubble's two lists (its own page change waits for the same two; an invitation step shows up only there), then its "may this page be left"
+  function busy() {
+    try { var w = W.Lib().workflow; if (!w.all_sent_to_server.is_turned() || !w.all_server_completed.is_turned()) return true; } catch (e) { /* not there: the check below stays */ }
+    try { return typeof W.onbeforeunload === 'function' && !!W.onbeforeunload(); } catch (e2) { return false; }
+  }
+  function fields() {
+    var a = D.querySelectorAll('input,textarea,select'), r = { n: 0, pw: 0, first: null, key: null, org: null }, i, h;
+    for (i = 0; i < a.length; i++) {
+      if (/^(hidden|checkbox|radio|file|submit|button|image|reset)$/.test(a[i].type) || !shown(a[i])) continue;
+      r.n++;
+      if (a[i].type === 'password') { r.pw++; r.key = r.key || a[i]; }
+      h = a[i].getAttribute('placeholder');
+      if (h === CO || h === T.co) r.org = a[i];
+      r.first = r.first || a[i];
+    }
+    return r;
+  }
+
+  var css = D.createElement('style');
+  css.id = 'gx-login-next-css';
+  css.textContent =
+    '#gx-login-next{position:fixed;inset:0;z-index:2147483100;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:24px;background:#fff;' +
+    'font:400 15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#0f172a;animation:gxLnIn .16s ease}' +
+    '#gx-login-next .gx-l-box{width:100%;max-width:420px;text-align:center}' +
+    '#gx-login-next .gx-l-av{width:56px;height:56px;margin:0 auto 18px;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;background:linear-gradient(135deg,#6366f1,#8b5cf6)}' +
+    '#gx-login-next .gx-l-av img{width:33px;height:33px;object-fit:contain}' +
+    '#gx-login-next .gx-l-k{font-size:13px;font-weight:600;color:#475569}' +
+    '#gx-login-next .gx-l-n{margin:2px 0 8px;font-size:21px;line-height:1.3;font-weight:700;overflow-wrap:anywhere}' +
+    '#gx-login-next .gx-l-s{color:#475569}' +
+    '#gx-login-next .gx-l-bar{height:4px;margin:22px auto 0;max-width:220px;border-radius:999px;background:#eef2ff;overflow:hidden}' +
+    '#gx-login-next .gx-l-bar i{display:block;width:40%;height:100%;border-radius:999px;background:#6366f1;animation:gxLn 1.3s ease-in-out infinite}' +
+    '#gx-login-next .gx-l-b{all:unset;box-sizing:border-box;display:inline-block;cursor:pointer;margin-top:22px;min-height:44px;padding:0 20px;font-size:14px;line-height:44px;font-weight:600;color:#fff;background:#4f46e5;border-radius:10px}' +
+    '#gx-login-next .gx-l-b[hidden]{display:none}' +
+    '#gx-login-next .gx-l-b:focus-visible{outline:2px solid #6366f1;outline-offset:2px}' +
+    '#gx-login-setup{position:absolute;z-index:10;box-sizing:border-box;padding:11px 14px;border:1px solid #c7d2fe;border-radius:10px;background:#eef2ff;' +
+    'font:400 14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#334155;text-align:left}' +
+    '#gx-login-setup b{display:block;font-weight:600;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '#gx-login-setup span{display:block;text-wrap:balance}' +
+    '#gx-login-setup.gx-l-flow{position:relative;left:auto!important;top:auto!important;margin:12px auto}' +
+    '.gx-l-off{display:none!important}' +
+    '#gx-login-other{order:99;box-sizing:border-box;width:100%;padding:0 16px 24px;text-align:center;font:400 14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#475569}' +
+    '#gx-login-other button{all:unset;box-sizing:border-box;display:inline-block;cursor:pointer;min-height:44px;padding:0 6px;line-height:44px;font-weight:600;color:#4f46e5;text-decoration:underline;text-underline-offset:3px}' +
+    '#gx-login-other button:focus-visible{outline:2px solid #6366f1;outline-offset:-4px;border-radius:8px}' +
+    '@keyframes gxLnIn{0%{opacity:0}100%{opacity:1}}@keyframes gxLn{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}' +
+    '@media (prefers-reduced-motion:reduce){#gx-login-next{animation:none}#gx-login-next .gx-l-bar i{animation:none;width:100%;opacity:.55}}';
+  (D.head || D.documentElement).appendChild(css);
+
+  var cover = null, say = null, bar = null, btn = null, note = null, line = null, since = 0, free = 0, went = 0, late = false, up = false, typed = false, sawUp = false, told = '', quiet = false, off = null, other = null, stay = false, seen = 0, stale = false;
+
+  function show() {
+    if (cover) return;
+    var box = el('div', 'gx-l-box'), av = el('div', 'gx-l-av'), img = D.createElement('img'), c = el('div', '');
+    cover = c;
+    cover.id = 'gx-login-next';
+    cover.setAttribute('role', 'status');
+    if (tr) cover.setAttribute('lang', 'tr');
+    img.alt = ''; img.src = 'https://3eb5781fa49387b730714ea4e6de8465.cdn.bubble.io/f1742318156805x991050965988186500/gaia%20light.svg';
+    av.appendChild(img);
+    say = el('div', 'gx-l-s', P ? T.set : T.few);
+    bar = el('div', 'gx-l-bar'); bar.setAttribute('aria-hidden', 'true'); bar.appendChild(D.createElement('i'));
+    btn = el('button', 'gx-l-b', T.b); btn.type = 'button'; btn.hidden = true;
+    btn.addEventListener('click', function () { try { W.onbeforeunload = null; } catch (e) { /* asked for by the person */ } go('button'); });
+    box.appendChild(av); box.appendChild(el('div', 'gx-l-k', up ? T.up : T.on)); box.appendChild(el('div', 'gx-l-n', P ? P.name || T.one : T.app));
+    box.appendChild(say); box.appendChild(bar); box.appendChild(btn);
+    D.body.appendChild(cover);
+    setTimeout(function () { c.appendChild(box); }, 80);   // the status box first, its text right after: a screen reader announces a change, not a box that arrives full
+    V.state = 'cover';
+  }
+  function hide() {
+    if (cover && cover.parentNode) cover.parentNode.removeChild(cover);
+    cover = null; late = false; V.state = 'watch';
+  }
+  function slow() {
+    if (late) return;
+    late = true; show();
+    say.textContent = T.late; btn.hidden = false;
+    setTimeout(function () { try { btn.focus({ preventScroll: true }); } catch (e) { /* no focus, no harm */ } }, btn.isConnected ? 0 : 120);
+    track({ result: 'slow', wait_s: Math.round((Date.now() - since) / 100) / 10 });
+  }
+  // the app sent the person straight back twice within a minute: no third automatic turn, the button stays
+  function turns(add) {
+    var a = [];
+    try { a = JSON.parse(W.sessionStorage.getItem('gx_login_next') || '[]'); } catch (e) { a = []; }
+    a = (Array.isArray(a) ? a : []).filter(function (t) { return Date.now() - Number(t) < 60000; });
+    if (add) { a.push(Date.now()); try { W.sessionStorage.setItem('gx_login_next', JSON.stringify(a.slice(-5))); } catch (e2) { /* storage blocked */ } }
+    return a.length;
+  }
+  function go(why) {
+    V.state = 'went'; V.why = why; V.ms = Date.now() - since; V.to = target();
+    went = Date.now(); late = false;
+    if (why !== 'button') turns(true);
+    track({ result: why, wait_s: Math.round(V.ms / 100) / 10 });
+    location.replace(V.to);
+  }
+
+  // the note over the form: in the free band above the page's own content; no room there = in the flow, on top of the page
+  function tell(f) {
+    if (!P || quiet) return;
+    if (!note) {
+      note = el('div', '');
+      note.id = 'gx-login-setup';
+      if (tr) note.setAttribute('lang', 'tr');
+      note.appendChild(el('b', '', P.name ? T.k + ': ' + P.name : T.w));
+      line = el('span', ''); note.appendChild(line);
+      D.body.insertBefore(note, D.body.firstChild);
+    }
+    var t = f.org && !stay ? T.org : T.form;
+    if (told !== t) { told = t; line.textContent = t; }   // not compared with the page: a browser that translates it would be undone every time
+    var q = f.first.getBoundingClientRect(), l = q.left, r = q.right, top = 1e9, a, i, k, y = W.pageYOffset || 0, flow = note.classList.contains('gx-l-flow');
+    note.style.width = Math.round(r - l) + 'px';
+    if (flow) return;
+    note.style.left = Math.round(l + (W.pageXOffset || 0)) + 'px';
+    a = D.querySelectorAll('.bubble-element.Text,.bubble-element.Image,.bubble-element.Button,.bubble-element.Input');
+    for (i = 0; i < a.length; i++) {
+      k = a[i].getBoundingClientRect();
+      if (k.width > 1 && k.height > 1 && k.right > l && k.left < r && shown(a[i])) top = Math.min(top, k.top + y);
+    }
+    if (top === 1e9) return;
+    top = Math.round(top - note.offsetHeight - 18);
+    if (top >= 8) { note.style.top = top + 'px'; return; }
+    if (typed || /^(INPUT|TEXTAREA|SELECT)$/.test((D.activeElement || {}).tagName || '')) { untell(); quiet = true; return; }   // the form would move under the person's hands
+    note.classList.add('gx-l-flow');
+  }
+  function untell() { if (note && note.parentNode) note.parentNode.removeChild(note); note = line = null; told = ''; }
+  // Plain /login, signed in, no company yet (a new Google account): Bubble leaves the log in card where it is and puts the organisation form under it, below the
+  // first screen, so it looks as if the log in had failed. The card that has done its work steps aside, and is back the moment the person is not signed in.
+  // An invitation fills in the company by itself: nothing is moved there.
+  function back() {
+    if (off) off.classList.remove('gx-l-off');
+    if (other && other.parentNode) other.parentNode.removeChild(other);
+    off = other = null; seen = 0;
+  }
+  function aside(f) {   // true = it has just stepped aside
+    if (off || stay || INVITE || !f.org || !f.key || signed() !== true) { seen = 0; return false; }
+    if (++seen < 3) return false;
+    var c = f.key, u = c.parentElement, b;
+    while (u && u !== D.body && !u.contains(f.org)) { c = u; u = u.parentElement; }
+    if (!u || u === D.body || c === f.key) return false;
+    off = c; c.classList.add('gx-l-off');
+    // the way back: a customer who picked the wrong Google account has a new, empty one here, and the real one behind that card
+    other = el('div', ''); other.id = 'gx-login-other';
+    if (tr) other.setAttribute('lang', 'tr');
+    b = el('button', '', T.other); b.type = 'button';
+    b.addEventListener('click', function () {
+      stay = true; back(); track({ result: 'other_account' });
+      var m = c.querySelector('input:not([type=checkbox])');
+      try { m.focus(); } catch (e) { /* no field, the card is there */ }
+    });
+    other.appendChild(el('span', '', T.use + ' ')); other.appendChild(b); u.appendChild(other);
+    if (!V.aside) { V.aside = true; track({ result: 'company_form' }); }
+    return true;
+  }
+  function hints() {
+    var a = D.querySelectorAll('input[placeholder="adınız"],input[placeholder="' + CO + '"]'), i, o;
+    for (i = 0; i < a.length; i++) {
+      o = a[i].getAttribute('placeholder') === CO;
+      if (o) a[i].setAttribute('placeholder', T.co); else if (!tr) a[i].setAttribute('placeholder', 'Your name');
+    }
+    a = D.querySelectorAll('h1');   // "Welcome,   Please Create an organisation"
+    for (i = 0; i < a.length; i++) if (!a[i].children.length && /^\s*Welcome,[\s\S]*Please Create an organisation\s*$/.test(a[i].textContent)) a[i].textContent = T.last;
+  }
+
+  // that something was typed, never what. Typing while Bubble "is leaving" = that page change was given up (back from Google); Bubble never takes the flag back
+  D.addEventListener('input', function () { typed = true; up = fields().pw > 1; stale = leaving(); keep(); }, true);
+  function tick() {
+    if (V.state === 'went') { if (Date.now() - went > 12000) slow(); return; }
+    if (!D.querySelector('.bubble-element')) { since = free = 0; return; }   // Bubble has drawn nothing yet: no field does not mean nothing to fill in
+    if (off && (!off.isConnected || signed() !== true)) back();
+    if (P && Date.now() > P.end) { P = null; untell(); }
+    var f = fields(), s, ms;
+    if (f.n) {
+      since = 0; free = 0;
+      if (f.pw > 1) sawUp = true;
+      if (cover) hide();
+      hints();
+      if (aside(f)) f = fields();
+      if (f.first) tell(f);
+      return;
+    }
+    untell();
+    s = signed();
+    if (s === false || (s === null && !(typed && sawUp))) { since = 0; free = 0; if (cover) hide(); return; }
+    since = since || Date.now();
+    ms = Date.now() - since;
+    if (ms >= SHOW) show();
+    free = (leaving() && !stale) || busy() ? 0 : free + 1;
+    if (free > 2 && ms >= GO) { if (turns() < 2) { go('opened'); return; } slow(); return; }
+    if (ms >= LATE) slow();
+  }
+  var bad = 0, iv = setInterval(function () { try { tick(); bad = 0; } catch (e) { if (++bad > 20) clearInterval(iv); } }, 250);
+})(window, document);
+</script>
