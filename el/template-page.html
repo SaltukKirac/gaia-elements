@@ -2074,16 +2074,31 @@ html #gxRail.gxr3 .gx3-burger{display:none}
   // (FAQS, SVG consts, DEMO_SAMPLE) before it fires. Otherwise resolve the template by URL via the Data API.
   // 27.09 SEO: bilinmeyen slug soft-404 OLMASIN -> noindex + canonical /templates + gorunur not, sonra dizin modu.
   //   (Onceden startBrowse() dizini bu URL altinda basiyordu: her uydurma slug 200 + /templates kopyasi = soft-404.)
+  // 04.12 SEO-UX OLD-ADDRESS: a template that was taken down for another one sends its visitors (and its links) there. Any other unknown
+  // address looks for the closest templates with its own words; when none fits, the whole list is there as before (paintBrowse).
+  var GX_MOVED={'accounting-homework-assistant':'accounting-assignment','accounting-student-homework-helper':'accounting-assignment','email-to-excel-automation':'connect-gmail-to-excel'};
+  function gxMoved(slug){
+    var to=GX_MOVED[slug];if(typeof to!=='string')return false;
+    gxTrack('template_missing',{template_slug:slug,redirected:true});
+    location.replace((/^\/version-test(\/|$)/.test(location.pathname)?'/version-test':'')+'/templates/'+to+(qid||qslug?'':location.search)+location.hash);
+    return true;
+  }
+  function gxNfText(){var n=document.querySelector('.browse-notfound');if(n)n.textContent='No template at /templates/'+String(raw||'').slice(0,80)+'. '+(browseState.auto?'The closest ones are below.':'Browse the full list below or use search.');}
   function gxNotFound(slug){
+    gxTrack('template_missing',{template_slug:gxAraSafe(slug),redirected:false});
     try{setMeta('name','robots','noindex,follow');}catch(e){}
     try{document.title='Template not found | Gaiasphere';}catch(e){}
     try{var cl=document.querySelector('link[rel="canonical"]');if(!cl){cl=document.createElement('link');cl.rel='canonical';document.head.appendChild(cl);}cl.href=location.origin+'/templates';}catch(e){}
     startBrowse();
     try{
+      var w=qid?'':gxAraNorm(slug).slice(0,80);
+      if(w&&gxAraWords(w).length&&!browseState.query&&!browseState.cat&&!browseState.integ){browseState.query=w;browseState.auto=true;document.getElementById('browseQ').value=w;}
+    }catch(e){}
+    try{
       if(!document.getElementById('gxNfStyle')){var st=document.createElement('style');st.id='gxNfStyle';st.textContent='.browse-notfound{margin:0 0 14px;padding:10px 14px;border-radius:10px;background:#FEF3C7;color:#78350F;font-size:14px;line-height:1.5}';document.head.appendChild(st);}
       var n=document.createElement('div');n.className='browse-notfound';n.setAttribute('role','status');
-      n.textContent='No template at /templates/'+String(slug||'').slice(0,80)+'. Browse the full list below or use search.';
       var h=browseEl&&browseEl.querySelector('.browse-hero .container');if(h)h.insertBefore(n,h.firstChild);
+      gxNfText();
     }catch(e){}
   }
   // 03.12 SEO-UX DATA-RETRY: the template's data did not come after three tries. Own title, own canonical, a way forward.
@@ -2124,7 +2139,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
           if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
         .then(function(j){
           var rsp=j&&j.response||{};var t=isId?rsp:(rsp.results&&rsp.results[0]);
-          if(!t||!t.name){if(++gxEmpty<2){setTimeout(load,1200);return;}gxNotFound(raw);return;}   // noindex only after a second EMPTY answer
+          if(!t||!t.name){if(gxMoved(raw))return;if(++gxEmpty<2){setTimeout(load,1200);return;}gxNotFound(raw);return;}   // noindex only after a second EMPTY answer
           render(t);gxShown=true;seo(t);gxSeoHandoff();armRelated(t);})
         .catch(function(e){
           if(gxShown){try{console.warn('[gaia] template page',e);}catch(_e){}return;}   // the page stands: never replace it
@@ -2200,7 +2215,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
       +'<div id="browseCount" class="browse-count"></div>'
       +'</div></div>'
       +'<section><div class="container"><div id="browseGrid" class="browse-grid"><div class="state"><div class="spin"></div>'+L.loading+'</div></div><div id="browsePager" class="browse-pager" style="display:none"></div></div></section>';
-    document.getElementById('browseQ').oninput=function(){browseState.query=this.value;browseState.page=1;paintBrowse();gxTrackSearch(this.value);};
+    document.getElementById('browseQ').oninput=function(){if(browseState.auto){browseState.auto=false;gxNfText();}browseState.query=this.value;browseState.page=1;paintBrowse();gxTrackSearch(this.value);};
     // on a phone the Search key closes the keyboard and brings the results into view
     document.getElementById('browseQ').onkeydown=function(e){if(e.key!=='Enter'||e.isComposing||!window.matchMedia('(pointer: coarse)').matches)return;this.blur();var c=document.getElementById('browseCount');if(c)window.scrollTo({top:Math.max(0,c.getBoundingClientRect().top+window.pageYOffset-72),behavior:'smooth'});};
     document.getElementById('browseCat').onchange=function(){browseState.cat=this.value;browseState.page=1;paintBrowse();gxTrack('filter_apply',{filter_type:'category',filter_value:this.value||'(all)'});};
@@ -2398,13 +2413,15 @@ html #gxRail.gxr3 .gx3-burger{display:none}
     list=ara.near&&(browseState.loading||browseState.part)?[]:ara.list;   // the exact card may still be on its way, or in the part that did not come
     var g=document.getElementById('browseGrid');if(!g)return;
     var total=list.length;
+    if(browseState.auto&&!total&&!browseState.loading&&!browseState.part&&browseState.list.length){   // no card fits the words of an old address
+      browseState.auto=false;browseState.query='';var aq=document.getElementById('browseQ');if(aq)aq.value='';gxNfText();paintBrowse();return;}
     var pageCount=Math.max(1,Math.ceil(total/PAGE_SIZE));
     if(browseState.page>pageCount)browseState.page=pageCount;
     if(browseState.page<1)browseState.page=1;
     var start=(browseState.page-1)*PAGE_SIZE, slice=list.slice(start,start+PAGE_SIZE);
     var again='<div class="state" role="alert" style="grid-column:1/-1'+(total?';padding:24px 20px':'')+'">'+esc(L.loadFail||MSG_EN.loadFail)
         +'<p style="margin:16px 0 0"><button type="button" class="btn btn-primary" id="gxListRetry">'+esc(L.retry||MSG_EN.retry)+'</button></p></div>';
-    if(total){g.innerHTML=(ara.near&&browseState.page===1?'<div role="status" style="grid-column:1/-1;font-size:14px;color:#475569">'+esc(L.nearRes||MSG_EN.nearRes)+'</div>':'')+slice.map(bcard).join('')+(browseState.part?again:browseState.loading&&q?'<div role="status" style="grid-column:1/-1;font-size:14px;color:#475569">'+L.loading+'</div>':'');}   // under the cards of a search: more may come
+    if(total){g.innerHTML=(ara.near&&browseState.page===1&&!browseState.auto?'<div role="status" style="grid-column:1/-1;font-size:14px;color:#475569">'+esc(L.nearRes||MSG_EN.nearRes)+'</div>':'')+slice.map(bcard).join('')+(browseState.part?again:browseState.loading&&q?'<div role="status" style="grid-column:1/-1;font-size:14px;color:#475569">'+L.loading+'</div>':'');}   // under the cards of a search: more may come
     else if(browseState.loading){g.innerHTML='<div class="state" style="grid-column:1/-1"><div class="spin"></div>'+L.loading+'</div>';}   // not "no results" while cards are still arriving
     else if(!browseState.list.length||browseState.part){g.innerHTML=again;}   // 03.12 SEO-UX: the list, or a part of it, did not come (not a search without results)
     else{
@@ -2421,7 +2438,7 @@ html #gxRail.gxr3 .gx3-burger{display:none}
         paintBrowse();};
     }
     var rb=document.getElementById('gxListRetry');if(rb)rb.onclick=function(){fetchBrowseAll();paintBrowse();};   // no reload: the search and the boxes keep their values
-    browseState.miss=(!total||ara.near)&&!browseState.loading&&!browseState.part&&browseState.list.length>0&&(q.length>=2||!!cat||!!integ);   // no card, or only the closest ones
+    browseState.miss=!browseState.auto&&(!total||ara.near)&&!browseState.loading&&!browseState.part&&browseState.list.length>0&&(q.length>=2||!!cat||!!integ);   // no card, or only the closest ones
     if(browseState.miss)gxTrackZero();
     var c=document.getElementById('browseCount');
     if(c)c.textContent=(!total&&(browseState.loading||browseState.part||!browseState.list.length))?'':total?((start+1)+'–'+(start+slice.length)+' / '+total+' '+(total===1?L.assistant1:L.assistantN)):('0 '+L.assistantN);
