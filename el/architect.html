@@ -46427,6 +46427,8 @@ button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo
 .octo-tabs-panel[data-phone="1"] .octo-tabs-mail-dk-acts { flex: 1 0 100%; justify-content: flex-end; }
 
 /* a9 Mail by priority (04.12): four boxes, the box's emails, one email in full; the floating line beside the panel. */
+/* the page has an unscoped "button { margin: 10px }" (prompt builder) */
+.octo-tabs-mail button, .octo-tabs-mail-fly button { margin: 0; }
 .octo-tabs-mail-bx { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 8px; margin: 0 16px; min-width: 0; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-bx-b {
   display: flex; flex-wrap: wrap; align-items: baseline; align-content: flex-start; gap: 2px 8px; min-width: 0; min-height: 76px; padding: 10px 12px; border: 0; border-radius: var(--octo-r3);
@@ -65473,9 +65475,20 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     } catch (e) { /* yut */ }
   }
   // Mail > table: the row is marked by the table itself (dynamicTable.reveal); no search or filter of the person is touched.
+  // With the processes board in front, or a row that is not in the open process: All records first (the bar's own way).
+  function mailAllRecords() {
+    var b = octo._wsbar;
+    if (!wsActive() || typeof b.openView !== 'function') { return Promise.resolve(false); }
+    try { return Promise.resolve(b.openView('all')).then(function (ok) { return ok === true; }, function () { return false; }); } catch (e) { return Promise.resolve(false); }
+  }
+  function mailBarView() { try { return wsActive() ? str(octo._wsbar.state().view) : ''; } catch (e) { return ''; } }
   function mailSeeRow(rid) {
     if (!selectTab('table')) { return; }
     focusNode(M.parts.tabBtns && M.parts.tabBtns.table);
+    if (mailBarView() === 'board') { mailAllRecords().then(function (ok) { if (ok && M.tab === 'table') { mailSeeFind(rid, true); } }); return; }
+    mailSeeFind(rid, false);
+  }
+  function mailSeeFind(rid, all) {
     var left = Math.max(1, Math.ceil(T.mineSearchMax / Math.max(1, T.mineSearch))), g = M.gen, paged = 0;
     (function go() {
       mtReveal(rid).then(function (r) {
@@ -65483,7 +65496,12 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
         if (r.n > 0) { mailSelSoon(); return; }
         if (r.hidden) { mailFly('Hidden by table filter', null, true); return; }
         if (r.windowed === true && ++paged >= 4) { mailFly('On another table page', null, true); return; }   // a large table loads page by page
-        if (--left <= 0) { mailFly('Not in this table view', null, true); return; }
+        if (--left <= 0) {
+          var v = all ? '' : mailBarView();
+          if (v === 'stage' || v === 'list') { mailAllRecords().then(function (ok) { if (ok && M.tab === 'table') { mailSeeFind(rid, true); } }); return; }
+          mailFly('Not in this table view', null, true);
+          return;
+        }
         setTimeout(go, T.mineSearch);
       });
     })();
