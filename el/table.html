@@ -8400,11 +8400,30 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (now - _dtKokTaklitSorAt > 60000) { _dtKokTaklitSorAt = now; dtKokTaklitOku().then(v => { if (dtKokTaklitDurum() === null) dtKokIz('the server could not say whether this is a test account (asked again in 1 min)', _dtKokTaklitCevap); }); }
       return;
     }
+    if (dtKokTaklit()) { try { dtKokTaklitBaglar(); } catch (e) {} }
     if (!dtKokTaklit() || _dtKokTaraIs || now - _dtKokTaraAt < 45000) return;
     _dtKokTaraAt = now; _dtKokTaraIs = true;
     Promise.resolve(aynaBridge('kayit_klasor', { islem: 'kok_taklit_tara' }, null, { timeoutMs: 30000 }))
       .then(r => { const n = r && r.ok && r.data ? Number(r.data.isaretlenen) || 0 : 0; if (n) dtKokIz('test account: ' + n + ' record(s) without a claim got a claim-like mark (no real claim)'); })
       .catch(() => {}).finally(() => { _dtKokTaraIs = false; });
+  }
+  // (04.12, Ömer: two test records made before the server knew the account stayed empty) every record linked to a folder of the root
+  // that has no claim asks once per page: the server finds its NOD record by the folder's name and copies the claim (or marks it)
+  const _dtKokTaklitDenendi = new Set();
+  function dtKokTaklitBaglar() {
+    const k = Array.from(_dtKkKok.values())[0];
+    if (!k) return;
+    _dtKk.forEach((b, id) => {
+      if (!b || b.kaynak !== 'kok' || _dtKokTaklitDenendi.has(id) || (k.taklitBekle && k.taklitBekle[id])) return;
+      const raw = (state.rawRows || []).find(r => rowIdOf(r) === id);
+      if (!raw || raw.__gxPend) return;
+      let claim = '';
+      try { for (const kk in raw) if (dtNormKey(kk) === 'claim') claim = String(raw[kk] == null ? '' : raw[kk]).trim(); } catch (e) {}
+      _dtKokTaklitDenendi.add(id);
+      if (claim) return;
+      dtKokIz('test record ' + id + ' has no claim yet: asking for the claim of its NOD record', b.ad || '');
+      dtKokTaklitClaim(k, id, '', b.ad || (b.h && b.h.name) || '');
+    });
   }
   // the test record took its source's claim? (the new record reaches the server's mirror a little later: tried again each look)
   async function dtKokTaklitClaim(k, id, kaynak, ad) {
