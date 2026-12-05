@@ -859,6 +859,43 @@
     'Nothing left for today': 'Bugüne kalan yok',
     'Nothing for this week': 'Bu hafta için yok',
     'No emails here': 'Burada e-posta yok',
+    // MAIL-TR (05.12): Mail sekmesinde Ingilizce kalanlar (hazir sorular: dugme sunucuya yine Ingilizce soruyu gonderir)
+    'What needs my reply today?': 'Bugün neye yanıt vermeliyim?',
+    'What is due this week?': 'Bu hafta son tarihi olanlar neler?',
+    'Who is waiting on me?': 'Kim benden yanıt bekliyor?',
+    'Which drafts are ready?': 'Hangi taslaklar hazır?',
+    'Summarize this week in email': 'Bu haftanın e-postalarını özetle',
+    "I couldn't verify that in your connected mailbox.": 'Bağlı posta kutunuzda bunu doğrulayamadım.',
+    'Not in your plan': 'Paketinizde yok',
+    'Nothing sent yet': 'Henüz gönderilmiş e-posta yok',
+    'Mailbox changed': 'Posta kutusu değişti',
+    'Mailbox not connected': 'Posta kutusu bağlı değil',
+    'Could not read thread': 'Yazışma okunamadı',
+    'Not available': 'Kullanılamıyor',
+    'Could not load list': 'Liste yüklenemedi',
+    'Nothing waiting': 'Yanıt bekleyen yok',
+    'Know what needs attention.': 'Sizi neyin beklediğini görün.',
+    'Replies ready to review.': 'İncelemeye hazır yanıtlar.',
+    'Every next step in view.': 'Sonraki her adım gözünüzün önünde.',
+    'Choose a package': 'Bir paket seçin',
+    'Connect a mailbox': 'Bir posta kutusu bağlayın',
+    'Loading conversation': 'Konuşma yükleniyor',
+    'Writing the answer': 'Yanıt yazılıyor',
+    'Searching your mailbox': 'Posta kutunuz aranıyor',
+    'Could not load history': 'Geçmiş yüklenemedi',
+    "Aithia can't answer right now": 'Aithia şu an yanıt veremiyor',
+    'Our AI service is paused.': 'Yapay zekâ hizmetimiz duraklatıldı.',
+    'Ask again later.': 'Daha sonra yeniden sorun.',
+    'Could not search mailbox': 'Posta kutusunda aranamadı',
+    'Check status': 'Durumu denetle',
+    'Prepare draft': 'Taslak hazırla',
+    'Drafts are off': 'Taslaklar kapalı',
+    'Selected email': 'Seçili e-posta',
+    'Needs you': 'Sizi bekleyenler',
+    'No drafts waiting': 'Bekleyen taslak yok',
+    'No deadlines': 'Son tarih yok',
+    'Could not refresh desk': 'Masa yenilenemedi',
+    'New emails appear here soon.': 'Yeni e-postalar birazdan burada görünecek.',
     'Older emails are in Table': "Daha eskileri Tablo'da",
     'Choose an email': 'Bir e-posta seçin',
     'What they ask': 'Ne istiyorlar',
@@ -1435,6 +1472,8 @@
     // Mail sekmesi (oncelik kutulari)
     'Returns': 'Dönüş', 'Returned': 'Geri geldi', 'Desk': 'Masa', 'This week': 'Bu hafta', 'Not sorted': 'Önceliği yok', 'draft': 'taslak', 'drafts': 'taslak',
     'Due': 'Son tarih', 'Ask': 'Sor', 'Priority': 'Öncelik', 'Deadlines': 'Son tarihler', 'Working': 'Çalışıyor',
+    'need you': 'sizi bekliyor', 'due': 'son tarih', 'read': 'okundu', 'waiting': 'yanıt bekleniyor', 'Mailbox': 'Posta kutusu', 'Paused': 'Duraklatıldı',
+    'Checking': 'Denetleniyor', 'Snooze': 'Ertele', 'Recommended': 'Önerilen',
     'Recent activity': 'Son hareketler', 'Draft failed': 'Taslak oluşmadı', 'No action needed': 'İşlem gerekmiyor', 'Draft reply': 'Yanıt taslağı',
     // octo kabugu / ajan paneli
     'Schedule': 'Zamanla', 'Change': 'Değiştir', 'Default': 'Varsayılan', 'Later': 'Sonra', 'Start': 'Başlat',
@@ -1511,6 +1550,18 @@
   // Ay adlari (akis kredisi yenilenme tarihi: "Dec 17, 2026 4:19 pm")
   var MON = { jan: 'Oca', feb: 'Şub', mar: 'Mar', apr: 'Nis', may: 'May', jun: 'Haz', jul: 'Tem', aug: 'Ağu', sep: 'Eyl', oct: 'Eki', nov: 'Kas', dec: 'Ara' };
   function pad(n) { return (n < 10 ? '0' : '') + n; }
+  // MAIL-TR (05.12): Mail sekmesinin sure yazilari. rel(): 'now' / '5m ago' / '3h ago' / '2d ago' / 'Sep 25';
+  // mailFuIn(): 'in 5m' / 'in 3h' / 'in 2d' / 'Sep 25'. Bilinmeyen bicim null (cevrilmez).
+  function mailRel(s) {
+    var m = /^(?:(now)|(\d+)m ago|(\d+)h ago|(\d+)d ago|(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2}))$/.exec(s);
+    if (!m) return null;
+    return m[1] ? 'az önce' : m[2] ? m[2] + ' dk önce' : m[3] ? m[3] + ' saat önce' : m[4] ? m[4] + ' gün önce' : m[6] + ' ' + MON[m[5].toLowerCase()];
+  }
+  function mailIn(s) {
+    var m = /^(?:in (\d+)(m|h|d)|(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2}))$/.exec(s);
+    if (!m) return null;
+    return m[1] ? m[1] + (m[2] === 'm' ? ' dk sonra' : m[2] === 'h' ? ' saat sonra' : ' gün sonra') : m[4] + ' ' + MON[m[3].toLowerCase()];
+  }
 
   var RX = [
     // GX-ARAMA-DIS (30.11): tablo arama + filtre şeridi
@@ -1624,7 +1675,23 @@
     [/^(\d+) \/ (\d+) integrations loaded$/, function (m) { return m[1] + ' / ' + m[2] + ' entegrasyon yüklendi'; }],
     [/^Aithia read (\d+) emails? (today|this week)$/, function (m) { return 'Aithia ' + (m[2] === 'today' ? 'bugün ' : 'bu hafta ') + m[1] + ' e-posta okudu'; }],
     [/^(\d+) needs? you today$/, function (m) { return m[1] + ' e-posta bugün sizi bekliyor'; }],
-    [/^Last read (.+)$/, function (m) { return 'Son okuma ' + m[1]; }],
+    [/^Last read (.+)$/, function (m) { return 'Son okuma ' + (tr(m[1]) || m[1]); }],
+    // MAIL-TR (05.12): uyari satirlari, masa rozeti, takip satiri sureleri, ilk okuma, kilitli taslak dugmesi
+    [/^(\d+) due today$/, function (m) { return m[1] + ' e-postanın son günü bugün'; }],
+    [/^(\d+) past due$/, function (m) { return m[1] + ' e-postanın süresi geçti'; }],
+    [/^(\d+) replies overdue$/, function (m) { return m[1] + ' yanıt gecikti'; }],
+    [/^(\d+) emails not read$/, function (m) { return m[1] + ' e-posta okunamadı'; }],
+    [/^(\d+) drafts failed$/, function (m) { return m[1] + ' taslak oluşmadı'; }],
+    [/^(\d+) need you$/, function (m) { return m[1] + ' e-posta sizi bekliyor'; }],
+    [/^Replied (.+)$/, function (m) { var r = mailRel(m[1]); return r ? (/\d+ [A-ZÇĞİÖŞÜ]/.test(r) ? 'Yanıtlandı: ' + r : (r === 'az önce' ? 'Az önce' : r) + ' yanıtlandı') : null; }],
+    [/^Checked (.+)$/, function (m) { var r = mailRel(m[1]); return r ? 'Denetlendi: ' + r : null; }],
+    [/^Due (.+)$/, function (m) { var r = mailIn(m[1]); return r ? 'Son tarih: ' + r : null; }],
+    [/^Until now$/, function () { return 'Erteleme bitti'; }],
+    [/^Until (.+)$/, function (m) { var r = mailIn(m[1]); return r ? (/sonra$/.test(r) ? r.replace(/sonra$/, 'sonraya kadar') : r + ' tarihine kadar') : null; }],
+    [/^(.+) \| ((?:now|\d+[mhd] ago|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}))$/, function (m) { return m[1] + ' | ' + mailRel(m[2]); }],
+    [/^(\d+[mhd] ago)$/, function (m) { return mailRel(m[1]); }],
+    [/^(\d+) of (\d+) done$/, function (m) { return m[2] + ' e-postanın ' + m[1] + ' tanesi okundu'; }],
+    [/^Available in (Focus|Compose|Coordinate)$/, function (m) { return m[1] + ' paketinde var'; }],
     // Mail: "Sat 09:00" / "Dec 14"
     [/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) (\d{2}:\d{2})$/, function (m) { return { Sun: 'Paz', Mon: 'Pzt', Tue: 'Sal', Wed: 'Çar', Thu: 'Per', Fri: 'Cum', Sat: 'Cmt' }[m[1]] + ' ' + m[2]; }],
     [/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})$/, function (m) { return m[2] + ' ' + MON[m[1].toLowerCase()]; }],
@@ -1692,6 +1759,9 @@
     '[class^="wsb-board"], [class*=" wsb-board"], .tk-lbl, [data-field], ' +
     // form kodu metni karsilastirir / surekli yeniden yazar (18.11 titreme; KLASOR akisi "Edit" metniyle dugmeyi bulur)
     '#toggleInlineEdit, ' +
+    // MAIL-TR (05.12): Mail sekmesinde musteri verisi (konu, gonderen, son tarih metni, alinti) translate=no tasimayan yerler
+    '.octo-tabs-mail-fu-s, .octo-tabs-mail-fu-m > span:first-child, .octo-tabs-mail-cite-s, .octo-tabs-mail-cite-t, .octo-tabs-mail-ctx-t, ' +
+    '.octo-tabs-mail-dk-who, .octo-tabs-mail-dk-subj, .octo-tabs-mail-dk-line, .octo-tabs-mail-dk-next > span:not(.octo-tabs-mail-dk-nk), ' +
     // prompt builder sekme adini degisince hemen geri yazar (Apps / Fields)
     '.palette-fs-tab, ' +
     // tablo filtre listesi musteri hucre degerlerini gosterir (24.11)

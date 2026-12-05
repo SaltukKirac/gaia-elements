@@ -46372,6 +46372,10 @@ button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo
 .octo-tabs-mail-dk-alerts { display: flex; flex-direction: column; gap: 6px; margin: 0 16px; }
 .octo-tabs-mail-dk-alert { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 6px 6px 6px 12px; border-radius: var(--octo-r2); background: rgba(180, 83, 9, .06); box-shadow: inset 0 0 0 1px rgba(180, 83, 9, .28); color: var(--octo-warn); font: 600 13px/18px var(--octo-font); }
 .octo-tabs-mail-dk-alt { flex: 1 1 auto; min-width: 0; }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-dk-alert.is-go { width: 100%; margin: 0; border: 0; padding-right: 10px; text-align: left; cursor: pointer; -webkit-appearance: none; appearance: none; }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-dk-alert.is-go:hover { background: rgba(180, 83, 9, .11); }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-dk-alert.is-go:focus-visible { outline: 2px solid var(--octo-accent); outline-offset: 2px; }
+.octo-tabs-mail-dk-alert.is-go > svg:last-child { flex: 0 0 auto; opacity: .7; }
 .octo-tabs-mail-dk-stale { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 16px; }
 .octo-tabs-mail-dk-stale > .octo-rail-err { padding: 0; }
 .octo-tabs-mail-dk-first { display: flex; align-items: center; gap: 12px; margin: 0 16px; padding: 14px 16px; border-radius: var(--octo-r3); background: var(--octo-bg); box-shadow: inset 0 0 0 1px var(--octo-line); }
@@ -64974,7 +64978,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var fb = isObj(d.first_batch) ? d.first_batch : null;
     var alerts = mailDeskList(d.alerts, function (a) {
       if (!isObj(a) || !MAIL_ALERTS[str(a.kind)]) { return null; }
-      return { kind: str(a.kind), n: mailDeskCount(a.count) };
+      var arid = str(a.record_id);
+      return { kind: str(a.kind), n: mailDeskCount(a.count), rid: MAIL_ID_RE.test(arid) ? arid : '' };
     });
     var state = str(d.state) || 'ready';
     // SERVER_CONTRACT 34.8: auth_required travels in data.state (connected may be null); last_check_at is the time the
@@ -65295,6 +65300,46 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     h.appendChild(st);
     return h;
   }
+  // MAIL-UYARI (05.12): where an alert leads. One email (the server sent its record id) or the only matching email on
+  // screen opens in the detail; deadlines and replies go to their section (opened in full); emails that could not be
+  // read are rows in the table, so the Table tab opens.
+  function mailAlertRows(t, kind) {
+    var d = t.desk.d, out = [], seen = {};
+    if (!d) { return out; }
+    var add = function (it) { if (it && it.rid && !seen[it.rid]) { seen[it.rid] = 1; out.push(it); } };
+    if (kind === 'draft_failed' && d.boxes) {
+      MAIL_BOXES.forEach(function (def) { var b = d.boxes[def[0]]; ((b && b.items) || []).forEach(function (it) { if (it.draft === 'failed') { add(it); } }); });
+    }
+    return out;
+  }
+  function mailAlertSect(t, key) {
+    var p = M.parts.pbody;
+    var to = p ? p.querySelector('[data-sect="' + key + '"]') : null;
+    if (!to) { return false; }
+    if (key !== 'waiting' && !t.desk.open[key]) { t.desk.open[key] = true; mailDirty(t); }
+    setTimeout(function () {
+      var n = M.parts.pbody ? M.parts.pbody.querySelector('section[data-sect="' + key + '"], [data-sect="' + key + '"]') : null;
+      if (!n) { return; }
+      try { n.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { /* yut */ }
+      if (!n.hasAttribute('tabindex')) { n.setAttribute('tabindex', '-1'); }
+      focusNode(n.querySelector('button, a[href], [tabindex="0"]') || n);
+    }, 0);
+    return true;
+  }
+  function mailAlertGo(t, a) {
+    var k = t.desk;
+    if (!k || !k.d || M.tv.mail !== t) { return; }
+    // the detail draws only an email that is in a box on screen (mailCur); any other one is found in the table
+    var open = function (rid) { var f = mailBoxFind(k.d.boxes, rid); if (!f) { return false; } mailItemOpen(t, rid, f.box); return true; };
+    if (a.rid && open(a.rid)) { return; }
+    if (a.kind === 'deadline_today' || a.kind === 'deadline_past') { if (mailAlertSect(t, 'deadlines')) { return; } }
+    if (a.kind === 'overdue_reply') { if (mailAlertSect(t, 'waiting')) { return; } }
+    if (a.kind === 'draft_failed') {
+      var rows = mailAlertRows(t, a.kind);
+      for (var i = 0; i < rows.length; i++) { if (open(rows[i].rid)) { return; } }
+    }
+    selectTab('table');
+  }
   function mailDeskAlertsEl(t) {
     var d = t.desk.d;
     var list = d.alerts.slice();
@@ -65304,8 +65349,11 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     box.setAttribute('role', 'status');
     for (var i = 0; i < list.length; i++) {
       var a = list[i];
-      var r = el('div', 'octo-tabs-mail-dk-alert');
+      // MAIL-UYARI (05.12): every alert but Reconnect is a button that goes to the emails it counts
+      var go = a.kind !== 'not_connected';
+      var r = el(go ? 'button' : 'div', 'octo-tabs-mail-dk-alert' + (go ? ' is-go' : ''));
       r.setAttribute('data-kind', a.kind);
+      if (go) { r.type = 'button'; r.setAttribute('data-act', 'mail-dk-alert'); r.setAttribute('data-k', 'al:' + a.kind); (function (x) { r.addEventListener('click', function () { mailAlertGo(t, x); }); })(a); }
       r.appendChild(octo.icon(a.kind === 'not_connected' ? 'plug' : 'alert', 16));
       r.appendChild(el('span', 'octo-tabs-mail-dk-alt', a.kind === 'not_connected' ? MAIL_ALERTS.not_connected : (a.n + ' ' + MAIL_ALERTS[a.kind])));
       if (a.kind === 'not_connected') {
@@ -65316,6 +65364,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
         cb.addEventListener('click', function () { startConnect(tk); });
         r.appendChild(cb);
       }
+      if (go) { r.appendChild(octo.icon('chevron-right', 16)); }
       box.appendChild(r);
     }
     return box;
