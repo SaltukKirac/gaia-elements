@@ -54144,15 +54144,17 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     // os5: montaj yokken yalniz Home yuzeyi boyanir (tablosuz sayfa).
     if (!M.mounted) { if (M.home) { try { paintHome(); } catch (eh) { logErr(eh); } } return; }
     try {
-      if (d['*']) { paintAll(); return; }
-      var any = false;
-      for (var k in d) {
-        if (!Object.prototype.hasOwnProperty.call(d, k)) { continue; }
-        any = true;
-        if (k === 'head') { paintHead(); } else if (k !== 'tabs') { paintCard(k); }
+      if (d['*']) { paintAll(); } else {
+        var any = false;
+        for (var k in d) {
+          if (!Object.prototype.hasOwnProperty.call(d, k)) { continue; }
+          any = true;
+          if (k === 'head') { paintHead(); } else if (k !== 'tabs') { paintCard(k); }
+        }
+        if (any) { syncEmpty(); paintStrip(); paintTabs(); paintPanel(); layout(); }
       }
-      if (any) { syncEmpty(); paintStrip(); paintTabs(); paintPanel(); layout(); }
     } catch (e4) { logErr(e4); }
+    try { navSync(); } catch (e5) { logErr(e5); }   // MOBIL-GERI: one history entry per open phone screen
   }
   function logErr(e) { M.lastErr = 'error'; dbgSoon(); try { console.warn('[OCTO-RAIL] ' + ((e && e.message) || String(e)).slice(0, 120)); } catch (x) { /* yut */ } }
 
@@ -54575,7 +54577,91 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     M.moTimer = setTimeout(function () { M.moTimer = null; tick(); }, T.throttle);
   }
   // Adres degisimi ve element montaji baglami yeniden okutur; gec gelen ekran id'si icin 30 sn bekleme tazelenir.
-  function onPop() { M.ctxTries = ctxTriesMax(); kick(0); }
+  function onPop() {
+    M.ctxTries = ctxTriesMax(); kick(0);
+    try { navPop(); } catch (e) { logErr(e); }
+  }
+  // MOBIL-GERI (06.12): on a phone the back swipe closed nothing and left /app (often for /login). Now every open shell screen
+  // (sheet, a tab other than Table, Ask Aithia, the Alerts list, an email on its own, a Drive folder or preview) has one history
+  // entry with the same address, marked {octo:1, sid, d}. Back closes the innermost screen; the in app Back button takes its own
+  // entry away. Entries without the mark (Bubble's own, the form's ?start) are never popped. Wide screens add nothing.
+  var NAV_SID = W.__octoNavSid || (W.__octoNavSid = 'n' + now().toString(36));
+  function nav() { return M.nav || (M.nav = { want: 0, base: 0, ign: -1, ignT: 0 }); }
+  function navState() { try { var st = W.history.state; return (st && st.octo === 1 && st.sid === NAV_SID) ? st : null; } catch (e) { return null; } }
+  function navDepth() { var st = navState(); return st ? Math.max(0, +st.d || 0) : 0; }
+  // a marked entry from an earlier load of this page (reload, back to /app): its screens are gone with that load
+  function navOld() { try { var st = W.history.state; return (st && st.octo === 1 && st.sid !== NAV_SID) ? st : null; } catch (e) { return null; } }
+  function navAdopt() {   // the entry this load starts on: an old mark is dropped, the address stays
+    if (navOld()) { try { W.history.replaceState(null, ''); } catch (e) { /* yut */ } }
+  }
+  function navLayers() {
+    var L = [], t;
+    if (!M.mounted || !M.phone || !M.tv) { return L; }
+    if (M.tab !== 'table') {
+      L.push('tab');
+      t = M.tv[M.tab];
+      if (M.tab === 'mail' && t) {
+        if (t.view === 'chat') { L.push('chat'); } else if (t.desk) {
+          if (t.desk.anOpen) { L.push('alerts'); }
+          if (t.desk.sel) { L.push('item'); }
+        }
+      }
+      if (M.tab === 'drive' && t) {
+        for (var i = driveDepth(t); i > 0; i--) { L.push('drive'); }
+        if (t.preview || t.check) { L.push('drive'); }
+      }
+    }
+    if (M.sheet) { L.push('sheet'); }
+    return L;
+  }
+  function navCloseTop(L) {
+    var t = M.tv && M.tv.mail;
+    if (L === 'sheet') { closeSheet(); layout(); paintTabs(); }
+    else if (L === 'item' && t) { mailItemClose(t); }
+    else if (L === 'alerts' && t) { t.desk.anOpen = false; mailDirty(t); }
+    else if (L === 'chat' && t) { mailSetView(t, 'desk'); }
+    else if (L === 'drive') { driveBack(); }
+    else if (L === 'tab') { selectTab('table', { force: true }); }
+  }
+  // after each frame: an opened screen gets its entry; a screen closed in the app takes its own entries away (only marked ones)
+  function navSync() {
+    var n = nav();
+    if (n.ign >= 0 && Date.now() - n.ignT < 2000) { return; }   // a go(-n) is on its way: its popstate syncs again, one traversal at a time
+    var L = navLayers(), want = L.length, prev = n.want, cur = Math.max(0, navDepth() - n.base);
+    n.want = want;
+    if (want > prev) {
+      while (cur < want) { cur++; W.history.pushState({ octo: 1, sid: NAV_SID, d: n.base + cur, layer: L[cur - 1] }, ''); }
+    } else if (want < prev && cur > want && navState()) {
+      n.ign = n.base + want; n.ignT = Date.now();
+      W.history.go(-(cur - want));
+    }
+  }
+  // back (or forward) landed on an entry: close screens down to its depth; an entry whose screen is already gone is stepped over
+  function navPop() {
+    var n = nav(), dd = navDepth();
+    if (n.ign >= 0 && dd === n.ign && Date.now() - n.ignT < 2000) {   // our own go(-n): a screen opened meanwhile gets its entry now
+      n.ign = -1;
+      if (M.mounted && M.phone) { n.want = Math.max(0, dd - n.base); navSync(); }
+      return;
+    }
+    n.ign = -1;
+    if (!M.mounted || !M.phone) { return; }
+    var old = navOld();
+    if (old) {   // an entry of an earlier load: close what is open, then down to that load's base (same screen as this one's)
+      n.base = 0;
+      var L0 = navLayers(), g0 = 12;
+      while (L0.length && g0-- > 0) { navCloseTop(L0[L0.length - 1]); L0 = navLayers(); }
+      n.want = 0;
+      var j = Math.max(0, +old.d || 0);
+      if (j > 0) { n.ign = 0; n.ignT = Date.now(); W.history.go(-j); }
+      return;
+    }
+    if (dd < n.base) { n.base = 0; }   // an entry from before the shell was rebuilt: screens opened since then still close below
+    var L = navLayers(), guard = 12;
+    while (L.length > dd - n.base && guard-- > 0) { navCloseTop(L[L.length - 1]); L = navLayers(); }
+    n.want = L.length;
+    if (dd > n.base + L.length && navState()) { n.ign = n.base + L.length; n.ignT = Date.now(); W.history.go(-(dd - n.ign)); }
+  }
   function onGx(e) {
     var d = e && e.detail;
     M.ctxTries = ctxTriesMax();
@@ -54896,6 +54982,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (!w || !w.parentNode) { return; }
     M.mounted = true;          // ayni karede ikinci montaj istegi dusurulur
     M.pending = true;
+    navAdopt();
+    nav().base = (nav().ign >= 0 && Date.now() - nav().ignT < 2000) ? nav().ign : navDepth(); nav().want = 0;   // a go(-n) on its way: where it lands
     batch(function () { M.pending = false; mountDom(w); });
   }
   function buildAside() {
@@ -55246,6 +55334,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     M.pending = false;
     stopConn();
     portalRestore();
+    nav().want = 0;
     closeSheet();
     resetTabs();
     unmountDom();
@@ -55289,7 +55378,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var phone = isPhone();
     if (phone !== M.phone) {
       M.phone = phone;
-      if (!phone) { closeSheet(); }
+      if (!phone) { closeSheet(); nav().want = 0; }
       // Telefonda sol menu Bubble'in isi: gizleme geri alinir; masaustune donuste yeniden aranir.
       if (phone) { sideRestore(); } else { M.sideTries = 0; sideSoon(0); }
     }
@@ -69022,7 +69111,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       sync('config');
     }, DEBOUNCE);
   }
-  function onPop() { sync('popstate'); }
+  function onPop(e) { if (e && e.state && e.state.octo === 1) { return; } sync('popstate'); }   // MOBIL-GERI: the rail's same address entries change no context
 
   function arm() {
     if (M.armed) { return; }
@@ -74102,7 +74191,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       }
     } catch (e2) { S.mo = null; }
     listen(W, 'resize', onResize);
-    listen(W, 'popstate', function () { later('pop', tick, 0); });
+    listen(W, 'popstate', function (e) { if (e && e.state && e.state.octo === 1) { return; } later('pop', tick, 0); });   // MOBIL-GERI: the shell's own same address entries
     listen(W, 'gx:el-mounted', function () { later('gx', tick, 350); });
     listen(W, 'keydown', onWinKey);
     listen(W, 'scroll', function () {

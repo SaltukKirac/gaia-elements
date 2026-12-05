@@ -13,6 +13,10 @@
      4. Two field hints and one heading: the name field said "adiniz" to everybody; the organisation field only offered a company, under
         "Welcome,   Please Create an organisation".
      It never reads what is typed, presses nothing, and never leaves the page while there is a field to fill in or nobody is signed in.
+     5. (MOBIL-GERI 06.12) Back from the app: Bubble's own log in goes to the app with a normal page change, so /login stays behind it and a back
+        swipe on a phone came here, to the log in card, although the person is signed in. A visit by back / forward (or a page the browser kept and
+        shows again) with a signed in person and no organisation form = straight on to the app, with replace, so the next back goes past /login.
+        Not on an invitation, not after typing, at most 2 automatic turns a minute.
      Language by location like lang-tr: Turkey Turkish, everybody else English. GA4: login_next {result: opened | slow | button | company_form | other_account, kind, wait_s}. -->
 <script>
 (function (W, D) {
@@ -23,6 +27,10 @@
   var INVITE = /[?&]company=[^&#]/.test(location.search || '');
   var ID = /^[A-Za-z0-9_-]{1,80}$/, NONCE = /^[A-Za-z0-9_-]{4,40}$/, CO = 'Acme Inc';   // CO: Bubble's hint in the organisation field, also how that field is known
   var SHOW = 900, GO = INVITE ? 10000 : 2500, LATE = INVITE ? 20000 : 12000;
+  // 5. came here by back / forward: from the browser's own navigation entry, or a kept page shown again (pageshow persisted, below)
+  var BF = false, bfSeen = 0, bfAt = Date.now();
+  try { var ne = W.performance && W.performance.getEntriesByType ? W.performance.getEntriesByType('navigation')[0] : null; BF = !!ne && ne.type === 'back_forward'; } catch (e) { BF = false; }
+  if (!BF) { try { BF = !!W.performance && !!W.performance.navigation && W.performance.navigation.type === 2; } catch (e) { BF = false; } }
   var tr = false;
   try {
     var sv = null; try { sv = W.localStorage.getItem('gx_lang'); } catch (e) { sv = null; }
@@ -250,6 +258,50 @@
   }
 
   // that something was typed, never what. Typing while Bubble "is leaving" = that page change was given up (back from Google); Bubble never takes the flag back
+  // 5. back / forward: every 50 ms for 10 s. Bubble's own redirect is a normal page change (it pushes /app once more, so back keeps coming here):
+  // when Bubble is leaving for the app with a signed in person, our replace overtakes it; otherwise a signed in person with no organisation form
+  // to fill in goes on after 750 ms (a late organisation form has time to show).
+  var bfIv = 0, bfWf = null;
+  function bfOn() { return BF && V.state !== 'went' && !INVITE && !typed && !stay && Date.now() - bfAt <= 10000; }
+  // Bubble's own page change goes through workflow.wait_for_safe and navigates in the same moment: while a back visit is fresh, a signed in
+  // person's page change becomes our replace (a 50 ms look would come too late)
+  function bfWrap() {
+    var wf = null;
+    try { wf = W.Lib().workflow; } catch (e) { wf = null; }
+    if (!wf || bfWf === wf || typeof wf.wait_for_safe !== 'function') return;
+    var orig = wf.wait_for_safe;
+    bfWf = wf;
+    wf.wait_for_safe = function () {
+      if (bfOn() && signed() === true && turns() < 2) { bfGo(); return; }
+      return orig.apply(this, arguments);
+    };
+  }
+  function bfGo() {
+    BF = false; clearInterval(bfIv); bfIv = 0;
+    go('back');
+    // later page changes are held back: this page is going to the app anyway
+    try { var wf = W.Lib().workflow; wf.about_to_change_page = true; wf.wait_for_safe = function () { /* held: the page is already going to the app */ }; } catch (e) { /* Bubble changed: the replace above still runs */ }
+  }
+  function bfTick() {
+    if (!bfOn()) { BF = false; clearInterval(bfIv); bfIv = 0; return; }
+    bfWrap();
+    if (signed() !== true) { bfSeen = 0; return; }
+    var ok = leaving();
+    if (!ok && D.querySelector('.bubble-element') && !fields().org) { bfSeen = bfSeen || Date.now(); ok = Date.now() - bfSeen >= 750; } else if (!ok) bfSeen = 0;
+    if (!ok) return;
+    if (turns() >= 2) { BF = false; clearInterval(bfIv); bfIv = 0; return; }
+    bfGo();
+  }
+  D.addEventListener('pointerdown', function () { BF = false; }, true);   // the person is doing something on this page: theirs
+  function bfStart() { if (BF) { try { bfWrap(); } catch (e) { /* not ready */ } } if (BF && !bfIv) bfIv = setInterval(function () { try { bfTick(); } catch (e) { BF = false; clearInterval(bfIv); bfIv = 0; } }, 50); }
+  bfStart();
+  W.addEventListener('pageshow', function (e) {
+    if (!e || !e.persisted) return;
+    if (V.state === 'went') { went = 0; V.state = 'watch'; }
+    if (cover) hide();
+    typed = false; stay = false; stale = false;   // what the person did on the earlier visit (typing the log in) does not count for this one
+    BF = true; bfSeen = 0; bfAt = Date.now(); bfStart();
+  });
   D.addEventListener('input', function () { typed = true; up = fields().pw > 1; stale = leaving(); keep(); }, true);
   function tick() {
     if (V.state === 'went') { if (Date.now() - went > 12000) slow(); return; }
