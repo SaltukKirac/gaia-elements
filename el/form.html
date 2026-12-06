@@ -5148,7 +5148,7 @@
         return /^(\d+ )?(evrak(lar)?|ek(ler)?|ek evrak(lar)?|(hasar |ekspertiz |arac |kaza |olay yeri )?(foto(graf)?(lar|lari)?)|resim(ler)?|belge(ler)?|dokuman(lar)?|tutanak(lar)?|rapor(lar)?|tarama(lar)?|olay yeri|sorgu(lar)?|onarim|tamir|servis|fatura(lar)?|police|ruhsat|ehliyet|video(lar)?|yazisma(lar)?|mail(ler)?|photos?|pictures?|images?|documents?|docs|scans?)$/.test(n);
       }
       function bdf_davaAdi(ad) {
-        const t = String(ad || "").toLocaleUpperCase("tr");
+        const t = String(ad || "").toLocaleUpperCase("tr").replace(/(^|[^\d])(19|20)\d{2}(?!\d)/g, "$1 ");   // 06.12: a year ("Aralık 2026") is no case number
         return /\d{5,}/.test(t) || /[A-ZÇĞİÖŞÜ]{1,4}\s*-?\s*\d{4,}/.test(t) || /(^|[^\d])\d{2}\s*[A-ZÇĞİÖŞÜ]{1,3}\s*\d{2,4}($|[^\d])/.test(t);
       }
       function bdf_tekDosyaMi(ad, altAdlar) {
@@ -6205,6 +6205,15 @@
         if (!groups || !groups.length) return false;
         // window.__gxBulkSameTab = true: eski yol (bu sekmede); kapatma anahtarı ve yerel düzenek için.
         if (typeof BroadcastChannel !== "function" || G.tabId || window.__gxBulkSameTab === true) { if (sekmeZorunlu) return false; bdf_bulkStart(groups); return true; }
+        // 06.12: an upload tab of this page did not open the table in time: this page adds folders here (the root sync too)
+        if (G.sekmeOlmuyor && !G.running) {
+          G.offer = { action: (G.offer && G.offer.action) || null, groups };
+          bdf_bulkStart(groups);
+          G.bg = true;
+          G.tabNote = "The upload tab did not open this table, so the folders are added here.";
+          bdf_bulkRender();
+          return true;
+        }
         const offerNow = G.offer;
         const acts = bdf_bulkActionList();
         const w0 = offerNow && offerNow.action;
@@ -6273,6 +6282,21 @@
         if (R.state === "opening" && (now - R.at > BDF_BULK_TAB_READY_MS || closed)) {
           R.state = "noready";
           try { if (!closed) R.w.close(); } catch (_) { }
+          // 06.12 (Ömer, canlı: "senkron sonrası yeni sekmede yüklemeye başlamadı, toplu klasör yükleme çalışmıyor"): the new tab did not
+          // open this table in time. The "could not start" card lives in the form, which is closed while a root syncs, so nobody saw it,
+          // the sync opened a new tab again at every look and the bulk queue said "already being added". Now the folders are added in
+          // this tab at once, and the rest of this page skips the tab (G.sekmeOlmuyor). A tab the person closed keeps the card.
+          if (!closed && !G.running && R.groups && R.groups.length) {
+            G.sekmeOlmuyor = true;
+            console.warn("[BULK] the upload tab did not open this table in 90 s; the folders are added in this tab", { folders: R.groups.length });
+            const groups = R.groups.slice();
+            G.offer = { action: R.action, groups };
+            G.remote = null;
+            G.view = "";
+            bdf_bulkStart(groups);
+            G.bg = true;
+            G.tabNote = "The upload tab did not open this table, so the folders are added here.";
+          }
           bdf_bulkRender();
         } else if (R.state === "run" && (closed || now - R.last > BDF_BULK_TAB_QUIET_MS)) {
           R.state = closed ? "closed" : "quiet";
