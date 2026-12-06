@@ -8565,6 +8565,7 @@
       }
       // the button of the current process that leads to `to`, only if this form shows it (so pressing it is the form's own action)
       function bdf_stageBtnFor(info, to) {
+        if (bdf_elseLock()) return null;   // ELSE-LOCK: the buttons on this form are another process's
         var ids = Object.keys(info.btnTo).filter(function (k) { return info.btnTo[k].to === to; });
         for (var i = 0; i < ids.length; i++) {
           var opt = (Array.isArray(actionOptions) ? actionOptions : []).filter(function (o) { return o && o.id === ids[i]; })[0];
@@ -8676,6 +8677,62 @@
         }, 400);
       })();
       // ═══ SUREC-TASI end ═══
+      // ═══ ELSE-LOCK (04.12.2026, with the table's GX-ARAMA-SUREC) ═══
+      // The table's "matches in other processes" list opens a record that is not in the open screen's process. This form takes its
+      // fields and buttons from the open screen, so a button here would run the wrong process's action, and the automatic saves
+      // would send the record with that screen. While such a record is open (window.__gxElseLock(id) answers) nothing is sent, the
+      // buttons and Edit are hidden, typing is refused and a line says which process the record is in. The process picker stays
+      // (a plain move on the server). Only a record opened from that list is ever locked.
+      function bdf_elseLock(id) {
+        try {
+          if (typeof window.__gxElseLock !== "function") return null;
+          var rid = id || readCurrentUniqueId() || bdf_closeIdOverride() || bdfPanelLastId || "";
+          return rid ? (window.__gxElseLock(String(rid)) || null) : null;
+        } catch (_) { return null; }
+      }
+      function bdf_elseText(lock) {
+        var n = (lock && lock.name) || bdf_stageT("another process", "başka bir süreç");
+        return bdf_stageT('View only. This record is in "' + n + '". Open that process to edit it.', 'Yalnız görüntüleme. Bu kayıt "' + n + '" sürecinde. Düzenlemek için o süreci açın.');
+      }
+      function bdf_elseBlock(autosave, trigger) {
+        var lock = bdf_elseLock();
+        if (!lock) return false;
+        traceAutosave("runSubmitFlow:blocked-other-process", { trigger: trigger });
+        bdfCreateWithoutActionPending = false;
+        pendingStartCloseAutosave = null; pendingSubmitUntilConfigReady = null;   // never sent later, under another record
+        try { clearChangedTracking(); } catch (_) { }
+        isFormDirty = false; hasChangesSinceStartOpen = false; hasAiHydratedData = false; isFormSaving = false;
+        if (!autosave) bdf_showToast(bdf_elseText(lock), "info");
+        return true;
+      }
+      function bdf_elsePaint() {
+        var root = (rootElement && rootElement.isConnected) ? rootElement : document.getElementById("bdf-root"), bar = byId("actionBar"), lock = bdf_elseLock(), el = byId("bdfElseNote");
+        if (root) { if (lock) root.setAttribute("data-gx-else", "1"); else root.removeAttribute("data-gx-else"); }
+        if (!lock || !bar || !bar.parentNode) { if (el) el.remove(); return; }
+        if (!el) {
+          el = document.createElement("div");
+          el.id = "bdfElseNote"; el.className = "bdf-else-note";
+          el.setAttribute("role", "status"); el.setAttribute("translate", "no"); el.setAttribute("data-gx-notr", "1");
+        }
+        if (el.nextSibling !== bar) bar.parentNode.insertBefore(el, bar);
+        var text = bdf_elseText(lock);
+        if (el.textContent !== text) el.textContent = text;
+      }
+      (function () {
+        var gen = (window.__bdfElseGen = (Number(window.__bdfElseGen) || 0) + 1);
+        var refuse = function (ev) {
+          if (window.__bdfElseGen !== gen) { document.removeEventListener(ev.type, refuse, true); return; }
+          var t = ev.target;
+          if (!t || !t.closest || !t.closest("#dynamicForm, #editModeRoot") || (t.id === "editSearchInput") || !bdf_elseLock()) return;
+          ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
+        };
+        ["beforeinput", "paste", "drop"].forEach(function (n) { document.addEventListener(n, refuse, true); });
+        var t = setInterval(function () {
+          if (window.__bdfElseGen !== gen) { clearInterval(t); return; }
+          try { bdf_elsePaint(); } catch (_) { }
+        }, 300);
+      })();
+      // ═══ ELSE-LOCK end ═══
 
       // CREATE-FOOTER: yeni kayıtta aksiyonlar menü yerine formun altında düğme olur.
       // Var olan kayıt, düzenleme ve test kipi eskisi gibi kalır.
@@ -16526,6 +16583,7 @@
 
       function runSubmitFlow({ autosave = false, forceSubmit = false, trigger = "unknown", modeHint = "" } = {}) {
         traceAutosave("runSubmitFlow:start", { autosave, forceSubmit, trigger });
+        if (bdf_elseBlock(autosave, trigger)) return;   // ELSE-LOCK
         if (!autosave && !forceSubmit) {
           // Çift bağlanmış submit / hızlı çift tık koruması (300 ms).
           const nowTs = Date.now();
@@ -22672,6 +22730,16 @@
 
   <!-- SUREC-TASI (20.11): the record's process next to the action menu, targets under the buttons, plain moves -->
   <style>
+    /* ELSE-LOCK (04.12): a record opened from the table's "other processes" list is for viewing only */
+    #bdf-root .bdf-else-note { margin: 8px 12px; padding: 9px 12px; border-radius: 10px; background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; font-size: 12.5px; font-weight: 600; line-height: 1.4; }
+    #bdf-root[data-gx-else] #actionBar .action-split, #bdf-root[data-gx-else] #predictedActionBtn, #bdf-root[data-gx-else] #toggleInlineEdit,
+    #bdf-root[data-gx-else] #moreActions, #bdf-root[data-gx-else] .file-remove, #bdf-root[data-gx-else] .file-drop, #bdf-root[data-gx-else] .file-folder-row,
+    #bdf-root[data-gx-else] .bubble-uploader-host, #bdf-root[data-gx-else] #bdf-ai-workspace { display: none !important; }
+    #bdf-root[data-gx-else] .field-control.file-field-control { min-height: 0 !important; }
+    #bdf-root[data-gx-else] .bdf-klasor-not { display: none !important; }
+    #bdf-root[data-gx-else] #dynamicForm input, #bdf-root[data-gx-else] #dynamicForm textarea, #bdf-root[data-gx-else] #dynamicForm select,
+    #bdf-root[data-gx-else] #dynamicForm [contenteditable="true"], #bdf-root[data-gx-else] #dynamicForm .toggle,
+    #bdf-root[data-gx-else] #dynamicForm .multiselect-control, #bdf-root[data-gx-else] #dynamicForm .bdf-people-control { pointer-events: none !important; }
     #bdf-root .bdf-stage-chip { display: inline-flex; align-items: center; max-width: 260px; min-height: 30px; padding: 0 10px; margin-right: 8px;
       border-radius: 999px; background: #eef2ff; color: var(--gx-primary-deep, #4f46e5); font-size: 12px; font-weight: 600;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
