@@ -5139,6 +5139,23 @@
         });
       }
 
+      // 06.12 (Saltuk: "dosyaları ayrı kayıt sayıyor, klasör seçme deneyimi sıkıntılı"): ONE case folder chosen or dropped (its name carries a
+      // case number and its sub folders do not, or its sub folders are only EVRAKLAR / FOTOĞRAFLAR / ...) is one record, never one record per
+      // sub folder (the table's root sync, dtKokAltBelgeAdi / dtKokDavaAdi, uses the same rule)
+      function bdf_altBelgeAdi(ad) {
+        const n = String(ad || "").toLocaleLowerCase("tr").replace(/ğ/g, "g").replace(/ı/g, "i").replace(/ş/g, "s").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ç/g, "c")
+          .replace(/[_\-.]+/g, " ").replace(/\s+/g, " ").trim();
+        return /^(\d+ )?(evrak(lar)?|ek(ler)?|ek evrak(lar)?|(hasar |ekspertiz |arac |kaza |olay yeri )?(foto(graf)?(lar|lari)?)|resim(ler)?|belge(ler)?|dokuman(lar)?|tutanak(lar)?|rapor(lar)?|tarama(lar)?|olay yeri|sorgu(lar)?|onarim|tamir|servis|fatura(lar)?|police|ruhsat|ehliyet|video(lar)?|yazisma(lar)?|mail(ler)?|photos?|pictures?|images?|documents?|docs|scans?)$/.test(n);
+      }
+      function bdf_davaAdi(ad) {
+        const t = String(ad || "").toLocaleUpperCase("tr");
+        return /\d{5,}/.test(t) || /[A-ZÇĞİÖŞÜ]{1,4}\s*-?\s*\d{4,}/.test(t) || /(^|[^\d])\d{2}\s*[A-ZÇĞİÖŞÜ]{1,3}\s*\d{2,4}($|[^\d])/.test(t);
+      }
+      function bdf_tekDosyaMi(ad, altAdlar) {
+        const l = (altAdlar || []).filter(Boolean);
+        return l.length > 0 && ((bdf_davaAdi(ad) && !l.some(bdf_davaAdi)) || l.every(bdf_altBelgeAdi));
+      }
+
       // Bırakılan öğeler -> Promise<{ groups:[{name, files, truncated}], loose, more }>
       // Tek klasör bırakıldıysa, kökünde dosya yoksa ve alt klasörleri varsa üst klasör sayılır: alt klasörler birer kayıt.
       function bdf_bulkGroupsFromEntries(entries) {
@@ -5155,7 +5172,7 @@
             const kids = await bdf_bulkReadDir(top);
             const sub = kids.filter((k) => k && k.isDirectory && !bdf_isFolderJunkName(k.name));
             const direct = kids.filter((k) => k && k.isFile && !bdf_isFolderJunkName(k.name));
-            if (sub.length && (!direct.length || sub.length >= 2)) {
+            if (sub.length && (!direct.length || sub.length >= 2) && !bdf_tekDosyaMi(top.name, sub.map((k) => k.name))) {
               const all = await bdf_filesFromDropEntries([top]);
               whole = { name: top.name, files: all.files, truncated: all.truncated };
               dirs = sub;
@@ -5180,7 +5197,8 @@
         const all = Array.from(fileList || []).filter((f) => !partsOf(f).some(bdf_isFolderJunkName));
         const subNames = new Set(all.filter((f) => partsOf(f).length >= 3).map((f) => partsOf(f)[1]));
         // Kökte dosya var ve en çok 1 alt klasör: tek vaka. Aksi halde alt klasörler birer kayıt, kökteki dosyalar dışarıda.
-        const direct = all.some((f) => partsOf(f).length === 2) && subNames.size < 2;
+        const kokAd = all.length ? partsOf(all[0])[0] : "";
+        const direct = (all.some((f) => partsOf(f).length === 2) && subNames.size < 2) || bdf_tekDosyaMi(kokAd, Array.from(subNames));   // 06.12: one case folder
         const map = new Map();
         let loose = 0;
         all.forEach((f) => {
