@@ -8448,6 +8448,17 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       dizin += 1;
       bildir(parca.join(' › '));
       if (!parca.length && dosya) out.kokDosya = true;
+      // 06.12 (Saltuk: "dosyaları ayrı kayıt sayıyor, klasör seçme deneyimi sıkıntılı"): the person chose ONE case folder (its name
+      // carries a case number, or its sub folders are only EVRAKLAR / FOTOĞRAFLAR / ... with no case number of their own): it is that
+      // one case, never one record per sub folder
+      if (!parca.length && k.h) {
+        const davaAdli = dtKokDavaAdi(k.h.name), hepsiBelge = altlar.length > 0 && altlar.every(([ad]) => dtKokAltBelgeAdi(ad));
+        if ((davaAdli && !altlar.some(([ad]) => dtKokDavaAdi(ad))) || (hepsiBelge && (dosya || !dtKokDavaAdi(k.h.name)))) {
+          let belge = dosya;
+          for (const [, h] of altlar.slice(0, 8)) { if (belge) break; belge = await belgeVar(h); }
+          if (belge) { out.tek = true; return { dava: true, isaret }; }
+        }
+      }
       const belgeAlt = altlar.filter(([ad]) => dtKokAltBelgeAdi(ad)), digerAlt = altlar.filter(([ad]) => !dtKokAltBelgeAdi(ad));
       if (dosya && parca.length) {
         let dolu = 0;
@@ -8473,7 +8484,11 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       }));
       return null;
     };
-    await gez(k.h, []);
+    const kokDava = await gez(k.h, []);
+    if (kokDava && kokDava.dava && out.tek) {   // the chosen folder itself is the case folder
+      out.length = 0;
+      out.push({ h: k.h, ad: k.h.name, yol: '.', ust: '', anahtar: await dtKokAnahtar('./' + k.h.name), isaret: kokDava.isaret, kok: true });
+    }
     out.sort((a, b) => (a.yol < b.yol ? -1 : a.yol > b.yol ? 1 : 0));   // the same order every look (listings come back in any order)
     out.iptal = Boolean(o.iptal && o.iptal());
     out.dizin = dizin;
@@ -9403,6 +9418,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const now = Date.now(), yapilan = [];
     for (const o of bagli) {
       if (yapilan.length >= DT_KOK_DUZEN_PARTI || (guncel && !guncel())) break;
+      if (o.x.kok) continue;   // the chosen folder itself: never renamed or moved
       if (!o.b.duzenDendi) {   // 02.12 test (Ömer: "6 saat koruması yenilemede sıfırlanıyor"): a taken name is remembered across a reload
         const d = (dtKokYerelAl('gx_kok_ad_dolu') || {})[o.id];
         if (d && now - Number(d) < 6 * 3600000) { o.b.duzenDendi = Number(d); o.b.duzenDolu = true; }
@@ -9776,7 +9792,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     // what the person should know before Start
     const uyar = [];
     if (!l.tam) uyar.push(l.eksik ? 'Some folders could not be read (offline or locked): Gaia makes no new records until a complete look.' : 'The folder is very large: Gaia looked at the first ' + DT_KOK_DIZIN_MAX + ' folders only.');
-    if (l.kokDosya) uyar.push('This folder holds documents itself: if it is one case, choose the office folder above it instead.');
+    if (l.tek) uyar.push('This folder is one case folder: it becomes one record with all its sub folders. To sync every case of the office, choose the office folder above it.');
+    else if (l.kokDosya) uyar.push('This folder holds documents itself: if it is one case, choose the office folder above it instead.');
     if (dtKokTaklit()) uyar.push('Test account: no folder joins a real record. A copied case folder becomes a test record that takes the claim of the record it came from; no new claim is prepared.');
     if (yeniN) uyar.push('Only records loaded in this table are matched: clear the table\'s search and filters first, or a case already in Gaia becomes a second record.');
     if (l.length > DT_KOK_ONIZLEME_SATIR) uyar.push('The list shows the first ' + DT_KOK_ONIZLEME_SATIR + ' folders; the counts above cover all ' + l.length + '.');
