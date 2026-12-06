@@ -6223,7 +6223,18 @@
         try { const u = new URL(location.href); u.searchParams.set(BDF_BULK_TAB_PARAM, id); u.searchParams.delete("start"); url = u.toString(); } catch (_) { url = ""; }
         let w = null;
         try { w = url ? window.open(url, "_blank") : null; } catch (_) { w = null; }
-        if (!w && sekmeZorunlu) { console.warn("[BULK] KOK-KLASOR: the upload tab did not open (blocked?); not run here"); return false; }
+        // 06.12 (Ömer, canlı: "seçtik, yükle dedik, yeni sekme açılmadı"): Chrome blocks a tab opened seconds after the press (the files of
+        // the folders are read first), and the root sync then only waited for another press. Now a blocked tab runs the queue here, as for Folders.
+        if (!w && sekmeZorunlu) {
+          console.warn("[BULK] KOK-KLASOR: Chrome did not open the upload tab; the folders are added in this tab", { folders: groups.length });
+          if (G.running) return false;
+          G.offer = { action: act ? { id: act.id, name: act.name } : null, groups };
+          bdf_bulkStart(groups);
+          G.bg = true;
+          G.tabNote = "Your browser did not open a new tab, so the folders are added here.";
+          bdf_bulkRender();
+          return true;
+        }
         if (!w) {
           console.warn("[BULK] the upload tab did not open (blocked?), running here");
           bdf_bulkStart(groups);
