@@ -7735,15 +7735,21 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const yalniz = bagla ? p.c.yerel.filter(y => !p.c.alinan.has(y) && !dtKkGecici(y.ad) && y.boy > 0) : [];
     const b = dtKkBilinenAl(bag) || { yol: new Set(), sig: new Set() };
     const ekle = (y) => { if (y && y.yol) { b.yol.add(dtKkKucuk(y.yol)); b.sig.add(dtKkImza(y)); } };
-    const kokYalniz = bagla && bag.kaynak === 'kok' ? new Set(yalniz) : null;   // KOK-ESLE: they go to the record by themselves
+    // KOK-ESLE: a root-linked folder's own files that are not in the record go to it by themselves (the watcher uploads them).
+    // 06.12 (Saltuk: "yüklenirken hepsini yüklemedi, arkadan da tetiklenmedi"): also after the record was made from the folder (a file
+    // the queue did not upload was learned as known and never went); a file learned so before is let go again
+    const kokTum = bag.kaynak === 'kok' ? p.c.yerel.filter(y => !p.c.alinan.has(y) && !dtKkGecici(y.ad) && y.boy > 0 && !(p.c.yazilan || []).some(k => dtKkKucuk(k) === dtKkKucuk(y.yol))) : [];
+    const kokYalniz = kokTum.length ? new Set(kokTum) : null;
+    if (kokYalniz) kokYalniz.forEach(y => { b.yol.delete(dtKkKucuk(y.yol)); b.sig.delete(dtKkImza(y)); });
     if (!bag.bilinen || bagla) p.c.yerel.forEach(y => { if (!kokYalniz || !kokYalniz.has(y)) ekle(y); });
     p.c.alinan.forEach(ekle);   // matched a document of the record ("already there"): never uploaded back, even after an interrupted run
     (p.c.yazilan || []).forEach(k => b.yol.add(dtKkKucuk(k)));
     (p.c.yazilanSig || []).forEach(sg => b.sig.add(sg));   // a file Gaia wrote and the person renamed before the next look
     (s.kk.geri && Array.isArray(s.kk.geri.tasindi) ? s.kk.geri.tasindi : []).forEach(m => { if (m && m.to) b.yol.add(dtKkKucuk(m.to)); });
     dtKkBilinenKur(bag, b.yol, b.sig);
-    if (bagla) bag.teklif = yalniz.length && !kokYalniz ? yalniz.map(y => dtKkKucuk(y.yol)).slice(0, DT_KK_TARA_MAX) : null;
-    if (kokYalniz) yalniz.length = 0;
+    if (bagla) bag.teklif = yalniz.length && bag.kaynak !== 'kok' ? yalniz.map(y => dtKkKucuk(y.yol)).slice(0, DT_KK_TARA_MAX) : null;
+    if (kokYalniz) dtKokIz('files of the folder not in the record yet: the watcher uploads them', (bag.ad || id) + ': ' + kokYalniz.size);
+    if (bag.kaynak === 'kok') yalniz.length = 0;
     // what the watcher had seen as new and the sync just matched or wrote does not wait any more; a folder that is back is watched again
     const iz = _dtKkIzle.get(id);
     if (iz) {
