@@ -1970,9 +1970,10 @@
     }
   }
 
-  var pend = [], sched = false;
+  var pend = [], sched = false, schedT = null;
   function flush() {
     sched = false;
+    if (schedT) { clearTimeout(schedT); schedT = null; }
     gen++;
     var list = pend; pend = [];
     if (skipCache) skipCache = new WeakMap();   // DOM tasindi: atlama kararlarini tazele
@@ -1985,7 +1986,7 @@
   }
   function queue(n) {
     pend.push(n);
-    if (!sched) { sched = true; setTimeout(flush, 30); }   // rAF arka plan sekmesinde hic calismaz
+    if (!sched) { sched = true; schedT = setTimeout(flush, 30); }   // rAF arka plan sekmesinde hic calismaz
   }
 
   function start() {
@@ -2003,6 +2004,10 @@
           if (r.target.nodeType === 1) { try { doAttrs(r.target); } catch (e) { /* ignore */ } }
         }
       }
+      // ANI-CEVIRI (06.12, Saltuk: "aktivite kismi Turkce olunca titriyor, ilk acilirken gelip gidiyor"): gozlemci, metni yazan
+      // isin hemen ardindan ve ekran cizilmeden once calisir. Ceviri 30 ms sonraya birakilinca yeni yazilan Ingilizce bir iki kare
+      // gorunup Turkceye donuyordu (her yeniden cizimde yanip sonme, uzunluk farkiyla kayma). Simdi ayni turda cevrilir.
+      if (sched && !api.noNow) flush();
     });
     mo.observe(D.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
     api.observer = mo;

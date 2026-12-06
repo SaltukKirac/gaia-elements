@@ -10087,14 +10087,39 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       r.classList.toggle('is-folded', _dtIslerKapali);
       const head = r.querySelector('.gx-is-head');
       head.setAttribute('aria-expanded', _dtIslerKapali ? 'false' : 'true');
-      r.querySelector('.gx-is-head-n').textContent = dtIslerBaslik(l.map(([, j]) => j));
+      // GX-ISLER-SABIT (06.12, Saltuk: "aktivite kısmı Türkçe olunca titriyor"): the panel was drawn again from English every 2 s
+      // while a job ran (and on every look); the Turkish layer then turned it into Turkish again: the cards flashed and the panel
+      // changed width. Now the head's count and each card are written only when their own English source changed (the source is
+      // kept on the node, so a translated text is not read as a change); a card that did not change is left as it is.
+      const hn = r.querySelector('.gx-is-head-n'), hs = dtIslerBaslik(l.map(([, j]) => j));
+      if (hn.__gxSrc !== hs) { hn.__gxSrc = hs; hn.textContent = hs; }
       const tm = r.querySelector('.gx-is-clear');
       if (tm) tm.hidden = !biten || _dtIslerKapali;   // GX-ISLER-TEMIZLE
       const list = r.querySelector('.gx-is-list');
       const had = list.contains(document.activeElement) && document.activeElement.closest ? document.activeElement.closest('.gx-is-card') : null;
       const hadId = had ? had.getAttribute('data-is-id') : '';
-      list.innerHTML = l.map(([id, j]) => dtIslerCardHtml(id, j)).join('');
-      if (hadId) { const c = list.querySelector('.gx-is-card[data-is-id="' + (window.CSS && CSS.escape ? CSS.escape(hadId) : hadId) + '"] [data-is-act], .gx-is-card[data-is-id="' + (window.CSS && CSS.escape ? CSS.escape(hadId) : hadId) + '"] a'); if (c) try { c.focus({ preventScroll: true }); } catch (e) {} }
+      const eskiKart = new Map();
+      Array.from(list.children).forEach((c) => { const cid = c.getAttribute('data-is-id'); if (cid !== null && !eskiKart.has(cid)) eskiKart.set(cid, c); });
+      const kalan = new Set();
+      let once = null;
+      l.forEach(([id, j]) => {
+        const html = dtIslerCardHtml(id, j);
+        let c = eskiKart.get(String(id));
+        if (!c || c.__gxSrc !== html) {
+          const t = document.createElement('div');
+          t.innerHTML = html;
+          const yeni = t.firstElementChild;
+          yeni.__gxSrc = html;
+          if (c) list.replaceChild(yeni, c);
+          c = yeni;
+        }
+        kalan.add(c);
+        const yer = once ? once.nextSibling : list.firstChild;
+        if (yer !== c) list.insertBefore(c, yer);
+        once = c;
+      });
+      Array.from(list.children).forEach((c) => { if (!kalan.has(c)) c.remove(); });
+      if (hadId && !list.contains(document.activeElement)) { const c = list.querySelector('.gx-is-card[data-is-id="' + (window.CSS && CSS.escape ? CSS.escape(hadId) : hadId) + '"] [data-is-act], .gx-is-card[data-is-id="' + (window.CSS && CSS.escape ? CSS.escape(hadId) : hadId) + '"] a'); if (c) try { c.focus({ preventScroll: true }); } catch (e) {} }
     } catch (e) {}
   }
   // a new card: a small dot flies from the pressed button to the card, then the card lights up
