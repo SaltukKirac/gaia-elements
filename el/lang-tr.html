@@ -265,7 +265,9 @@
     api.fitSheets = tick;
   })();
 
-  if (choice.lang !== 'tr') return;
+  // TR-ORTU (06.12): loader Turkce acilista govdeyi ilk ceviriye dek gizler; Ingilizce secildiyse hemen ac
+  function ortuAc() { try { D.documentElement.classList.remove('gx-tr-ortu'); } catch (e) { /* ignore */ } }
+  if (choice.lang !== 'tr') { ortuAc(); return; }
 
   // ---- sozluk: tam eslesen (bosluklari sadelestirilmis) metin -> Turkce
   var T = {
@@ -1272,6 +1274,13 @@
     'Update your folder': 'Klasörünüzü güncelleyin',
     'Folder on another computer': 'Klasör başka bir bilgisayarda',
     'Update asked': 'Güncelleme istendi',
+    // GX-ISLER kartlari (06.12)
+    'Waiting for other files to finish': 'Diğer dosyaların bitmesi bekleniyor',
+    'Reading the record files': 'Kaydın dosyaları okunuyor',
+    'Sending the request': 'İstek gönderiliyor',
+    'Download here too': 'Buraya da indir',
+    'Download again': 'Yeniden indir',
+    'Open PDF': 'PDF’i aç',
     'Browse documents': 'Belgelere göz at',
     'Write how your company wants files ordered and named': 'Şirketinizin dosyaları nasıl sıralayıp adlandırmak istediğini yazın',
     'Files not added': 'Dosyalar eklenmedi',
@@ -1692,6 +1701,16 @@
     [/^Making (\d+) records? in a new tab(?:, (\d+) more folders? waiting)?$/, function (m) { return m[1] + ' kayıt yeni sekmede açılıyor' + (m[2] ? ', ' + m[2] + ' klasör daha bekliyor' : ''); }],
     [/^(\d+) new folders? found, waiting until copying ends$/, function (m) { return m[1] + ' yeni klasör bulundu, kopyalamanın bitmesi bekleniyor'; }],
     [/^About (\d+) min left$/, function (m) { return 'Yaklaşık ' + m[1] + ' dk kaldı'; }],
+    // GX-ISLER kartlari (06.12): ilerleme satiri ve kalan sure Ingilizce kaliyordu
+    [/^(\d+) of (\d+) files$/, function (m) { return m[2] + ' dosyanın ' + m[1] + ' tanesi'; }],
+    [/^Saving (\d+) of (\d+) files$/, function (m) { return m[2] + ' dosyanın ' + m[1] + ' tanesi kaydediliyor'; }],
+    [/^Making the PDF: (\d+) of (\d+) files$/, function (m) { return 'PDF hazırlanıyor: ' + m[2] + ' dosyanın ' + m[1] + ' tanesi'; }],
+    [/^Packing: (\d+) of (\d+) files$/, function (m) { return 'Paketleniyor: ' + m[2] + ' dosyanın ' + m[1] + ' tanesi'; }],
+    [/^· about (\d+) (s|min) left$/, function (m) { return '· yaklaşık ' + m[1] + (m[2] === 's' ? ' sn' : ' dk') + ' kaldı'; }],
+    [/^Downloaded(?:, (\d+) skipped)?\. Look in your downloads\.$/, function (m) { return 'İndirildi' + (m[1] ? ', ' + m[1] + ' atlandı' : '') + '. İndirilenler klasörüne bakın.'; }],
+    [/^Ready(?:, (\d+) skipped)?\. Link works for 15 min\.$/, function (m) { return 'Hazır' + (m[1] ? ', ' + m[1] + ' atlandı' : '') + '. Bağlantı 15 dakika geçerli.'; }],
+    [/^Asked (.+)\. Their folder gets the new documents when they open Gaia\.$/, function (m) { return 'İstendi: ' + m[1] + '. Klasörleri, Gaia’yı açtıklarında yeni belgeleri alır.'; }],
+    [/^Ask (\S+)$/, function (m) { return m[1] === 'them' ? 'Onlardan iste' : 'İste: ' + m[1]; }],
     [/^Created\. (.+)$/, function (m) { return 'Oluşturuldu. ' + m[1]; }],
     [/^Saved without (.+)\. The form did not offer it\.$/, function (m) { return m[1] + ' olmadan kaydedildi. Form bu eylemi sunmadı.'; }],
     [/^Create (\d+) records?$/, function (m) { return m[1] + ' kayıt oluştur'; }],
@@ -1971,9 +1990,10 @@
     }
   }
 
-  var pend = [], sched = false;
+  var pend = [], sched = false, schedT = null;
   function flush() {
     sched = false;
+    if (schedT) { clearTimeout(schedT); schedT = null; }
     gen++;
     var list = pend; pend = [];
     if (skipCache) skipCache = new WeakMap();   // DOM tasindi: atlama kararlarini tazele
@@ -1986,12 +2006,14 @@
   }
   function queue(n) {
     pend.push(n);
-    if (!sched) { sched = true; setTimeout(flush, 30); }   // rAF arka plan sekmesinde hic calismaz
+    if (!sched) { sched = true; schedT = setTimeout(flush, 30); }   // rAF arka plan sekmesinde hic calismaz
   }
 
   function start() {
     try { D.documentElement.setAttribute('lang', 'tr'); } catch (e) { /* ignore */ }
     queue(D.body);
+    flush();     // ilk gecis hemen: ortu acilmadan once sayfadaki metin Turkce olsun
+    ortuAc();
     var mo = new MutationObserver(function (recs) {
       gen++;   // ozellik yolu (doAttrs) flush beklemez: her gozlemci turu ayri gecis
       for (var i = 0; i < recs.length; i++) {
@@ -2004,6 +2026,10 @@
           if (r.target.nodeType === 1) { try { doAttrs(r.target); } catch (e) { /* ignore */ } }
         }
       }
+      // ANI-CEVIRI (06.12, Saltuk: "aktivite kismi Turkce olunca titriyor, ilk acilirken gelip gidiyor"): gozlemci, metni yazan
+      // isin hemen ardindan ve ekran cizilmeden once calisir. Ceviri 30 ms sonraya birakilinca yeni yazilan Ingilizce bir iki kare
+      // gorunup Turkceye donuyordu (her yeniden cizimde yanip sonme, uzunluk farkiyla kayma). Simdi ayni turda cevrilir.
+      if (sched && !api.noNow) flush();
     });
     mo.observe(D.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
     api.observer = mo;

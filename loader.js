@@ -374,6 +374,35 @@
   }
   api.auto = autoMount;
 
+  // TR-ORTU (06.12.2026, Saltuk: "ilk acilirken farkli header tipleri gelip gidiyor"): Turkce secilen /app acilisinda sayfa
+  // once Ingilizce cizilip lang-tr gelince Turkceye donuyordu (My Workspace -> Calisma Alanim, Add Table -> Tablo Ekle...).
+  // Dil karari lang-tr'nin pick() ile ayni (?lang= > gx_lang > saat dilimi). Turkce ise govde lang-tr ilk cevirisini bitirene
+  // dek gorunmez (lang-tr 'gx-tr-ortu' sinifini kaldirir); en cok TR_ORTU_MS. Manifestte lang-tr yoksa hemen acilir.
+  // Sablondan gelis (use_template, SETUP-VEIL kendi perdesini gosterir) ortulmez. Kapatma: window.__gxNoTrOrtu = true.
+  var TR_ORTU_MS = 1800;
+  function trOrtuAc() { try { D.documentElement.classList.remove('gx-tr-ortu'); } catch (e) { /* ignore */ } }
+  (function trOrtu() {
+    try {
+      if (W.__gxNoTrOrtu || !/^\/(version-test\/)?app(\/|$)/.test(location.pathname || '') || /[?&]use_template=/.test(location.search || '')) return;
+      var q = /[?&]lang=(tr|en)(?:&|#|$)/i.exec(location.search || ''), v = q ? q[1].toLowerCase() : null;
+      if (!v) { try { v = localStorage.getItem('gx_lang'); } catch (e) { v = null; } }
+      if (v !== 'tr' && v !== 'en') {
+        var tz = '';
+        try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { tz = ''; }
+        v = tz === 'Europe/Istanbul' || tz === 'Asia/Istanbul' ? 'tr' : 'en';
+      }
+      if (v !== 'tr' || (W.__gxTr && W.__gxTr.observer)) return;   // lang-tr zaten calisiyor
+      var st = D.createElement('style');
+      st.setAttribute('data-gx-tr-ortu', '1');
+      st.textContent = 'html.gx-tr-ortu body{opacity:0!important}';
+      (D.head || D.documentElement).appendChild(st);
+      D.documentElement.classList.add('gx-tr-ortu');
+      setTimeout(trOrtuAc, TR_ORTU_MS);
+      getManifest().then(function (m) { if (!Object.prototype.hasOwnProperty.call(m.elements, 'lang-tr')) trOrtuAc(); }, trOrtuAc);
+    } catch (e) { trOrtuAc(); }
+  })();
+  api.trOrtuAc = trOrtuAc;
+
   installShims();
   scan();
   setTimeout(scan, 400);
