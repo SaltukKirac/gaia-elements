@@ -5148,12 +5148,22 @@
         return /^(\d+ )?(evrak(lar)?|ek(ler)?|ek evrak(lar)?|(hasar |ekspertiz |arac |kaza |olay yeri )?(foto(graf)?(lar|lari)?)|resim(ler)?|belge(ler)?|dokuman(lar)?|tutanak(lar)?|rapor(lar)?|tarama(lar)?|olay yeri|sorgu(lar)?|onarim|tamir|servis|fatura(lar)?|police|ruhsat|ehliyet|video(lar)?|yazisma(lar)?|mail(ler)?|photos?|pictures?|images?|documents?|docs|scans?)$/.test(n);
       }
       function bdf_davaAdi(ad) {
-        const t = String(ad || "").toLocaleUpperCase("tr").replace(/(^|[^\d])(19|20)\d{2}(?!\d)/g, "$1 ");   // 06.12: a year ("Aralık 2026") is no case number
-        return /\d{5,}/.test(t) || /[A-ZÇĞİÖŞÜ]{1,4}\s*-?\s*\d{4,}/.test(t) || /(^|[^\d])\d{2}\s*[A-ZÇĞİÖŞÜ]{1,3}\s*\d{2,4}($|[^\d])/.test(t);
+        const t0 = String(ad || "").toLocaleUpperCase("tr");
+        const t = t0.replace(/(^|[^\d])((?:19|20)\d{2})(?!\d)/g, (m, a, y, i, str) => (/-\s*$/.test(str.slice(0, i + a.length)) ? m : a + " "));   // 06.12: a year ("Aralık 2026") is no case number; after a dash it is a file number
+        return /\d{5,}/.test(t) || /[A-ZÇĞİÖŞÜ]{1,4}\s*-?\s*\d{4,}/.test(t) || bdf_plakaVar(t0);   // 07.12: a plate ending in 2015 is still a plate
+      }
+      function bdf_plakaVar(t0) {
+        return /(^|[^\dA-ZÇĞİÖŞÜ])(0[1-9]|[1-7]\d|8[01])\s*[A-ZÇĞİÖŞÜ]{1,3}\s*\d{2,4}($|[^\d])/.test(String(t0 || "").toLocaleUpperCase("tr"));
+      }
+      // 07.12 test (Ömer: "dava klasörünün alt klasörleri hiçbir koşulda ayrı kayıt açmasın"): a name that IS a case code (AK260001) or
+      // carries a plate; a policy number inside a sub folder name (SBM TRAMER SORGU 1234567) is not. 2 or more such sub folders: a folder of cases
+      function bdf_gucluAd(ad) {
+        const t = String(ad || "").toLocaleUpperCase("tr");
+        return /(^|[^A-ZÇĞİÖŞÜ])[A-ZÇĞİÖŞÜ]{2,4}-?\d{6,}/.test(t) || bdf_plakaVar(t);
       }
       function bdf_tekDosyaMi(ad, altAdlar) {
         const l = (altAdlar || []).filter(Boolean);
-        return l.length > 0 && ((bdf_davaAdi(ad) && !l.some(bdf_davaAdi)) || l.every(bdf_altBelgeAdi));
+        return l.length > 0 && ((bdf_davaAdi(ad) && l.filter(bdf_gucluAd).length < 2) || l.every(bdf_altBelgeAdi));
       }
 
       // Bırakılan öğeler -> Promise<{ groups:[{name, files, truncated}], loose, more }>
@@ -5957,7 +5967,7 @@
           <ul>${jobs.map((j, i) => `
             <li class="${i === G.i && G.view !== "done" ? "is-cur" : ""}"><span class="gxb-n" title="${bdf_bulkEsc(j.name)}">${bdf_bulkEsc(j.name)}</span>
               <span class="gxb-s ${j.st === "done" ? "is-ok" : (j.st === "fail" || j.st === "skip" ? "is-err" : "")}">${bdf_bulkEsc(bdf_bulkJobLabel(j))}</span></li>`).join("")}</ul>
-          ${G.action ? `<div class="gxb-note">Each record runs ${bdf_bulkEsc(G.action.name)}.</div>` : ""}
+          ${G.action ? `<div class="gxb-note"${/claim/i.test(String(G.action.name || "")) ? ' style="color:#b91c1c;font-weight:600"' : ""}>Each record runs ${bdf_bulkEsc(G.action.name)}.</div>` : ""}
           ${G.view === "done" ? "" : (G.tabId ? '<div class="gxb-note">This tab only adds your folders and closes itself when done. Go back to your other tab and keep working.</div>' : '<div class="gxb-note">A folder that fails is skipped and listed; you can try it again at the end. In the background the form moves aside so you can use the table. You can switch tabs, but do not close this one.</div>')}
           ${G.tabNote && G.view !== "done" ? `<div class="gxb-note">${bdf_bulkEsc(G.tabNote)}</div>` : ""}
           <div class="gxb-f">${G.view === "done"
@@ -6585,6 +6595,7 @@
           try { window.removeEventListener("beforeunload", bdf_bulkBeforeUnload); } catch (_) { }
           bdf_bulkParkAfterFinish();
           bdf_bulkSaveRun();
+          bdf_bulkBitmeyenBildir(G.jobs);
           console.log("[BULK] finished", G.jobs.map((j) => `${j.name}: ${j.st}${j.note ? " (" + j.note + ")" : ""}`));
         }
         bdf_bulkRender();
@@ -6597,6 +6608,18 @@
           if (!job || !Array.isArray(job.urls) || !job.urls.length || typeof BroadcastChannel !== "function") return;
           const ch = new BroadcastChannel("gx-kayit-klasor");
           ch.postMessage({ t: "kayit", ad: String(job.name || ""), urls: job.urls.slice(0, 500).map(String), token: String((job.group && job.group.token) || "") });   // KOK-KLASOR
+          setTimeout(() => { try { ch.close(); } catch (_) { } }, 1000);
+        } catch (_) { }
+      }
+      // 07.12 test (Ömer, madde 7 ve 10: kart "atlandı", durum penceresi "yeni sekmede kayıt oluyor" dedi): the root sync's folders that did not
+      // become records (skipped, failed, stopped) are told to the table with their reason, so its status window says the same as the card
+      function bdf_bulkBitmeyenBildir(jobs) {
+        try {
+          if (typeof BroadcastChannel !== "function") return;
+          const l = (jobs || []).filter((j) => j && j.st !== "done" && j.group && j.group.token).map((j) => ({ token: String(j.group.token), ad: String(j.name || ""), st: String(j.st || ""), note: String(j.note || j.msg || "").slice(0, 200) }));
+          if (!l.length) return;
+          const ch = new BroadcastChannel("gx-kayit-klasor");
+          ch.postMessage({ t: "kok-bitmedi", l });
           setTimeout(() => { try { ch.close(); } catch (_) { } }, 1000);
         } catch (_) { }
       }
@@ -6694,7 +6717,7 @@
           if (!why) {
             const target = bdf_bulkTarget();
             const max = Math.max(1, Number(target.max()) || 1);
-            const usable = job.files.filter((f) => bdf_fileMatchesAccept(f, target.accept));
+            let usable = job.files.filter((f) => bdf_fileMatchesAccept(f, target.accept));
             const dropped = job.files.length - usable.length;
             if (!usable.length) {
               job.st = "skip";
@@ -6702,15 +6725,18 @@
               bdf_bulkNext(now);
               return;
             }
+            // 07.12 test (Ömer, madde 6: AK260003 "580 files. A record takes up to 200." atlandı): a case folder with more files than a
+            // record takes is no longer skipped; its record gets the documents first, then photos, up to the limit; the rest is said
+            let fazla = 0;
             if (usable.length > max) {
-              job.st = "skip";
-              job.note = `${usable.length} files. A record takes up to ${max}.`;
-              bdf_bulkNext(now);
-              return;
+              const gorsel = (f) => /^(image|video)\//.test(String((f && f.type) || "")) || /\.(jpe?g|png|heic|heif|gif|bmp|webp|tiff?|mp4|mov|avi|3gp)$/i.test(String((f && f.name) || ""));
+              fazla = usable.length - max;
+              usable = usable.filter((f) => !gorsel(f)).concat(usable.filter(gorsel)).slice(0, max);
             }
             job.expect = usable.length;
             job.names = usable.map((f) => String(f.name || ""));
             if (dropped) job.note = `${dropped} file${dropped === 1 ? "" : "s"} of an unsupported type left out.`;
+            if (fazla) job.note = `A record takes up to ${max} files: the first ${max} went in (documents first, then photos), ${fazla} left out.` + (dropped ? ` ${dropped} of an unsupported type left out too.` : "");
             job.up = 0;
             job.lastMove = now;
             job.st = "upload";

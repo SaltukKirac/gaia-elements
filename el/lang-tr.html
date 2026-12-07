@@ -1158,6 +1158,14 @@
     'Could not become a record (tried 3 times): left alone': 'Kayıt olamadı (3 kez denendi): dokunulmuyor',
     'There before the watching started: left alone': 'İzleme başlamadan önce oradaydı: dokunulmuyor',
     'Sync the folders left alone': 'Dokunulmayanları da eşitle',
+    'No plate or file number in its name: left alone. Rename the folder, or press Sync the folders left alone': 'Adında plaka ya da dosya no yok: dokunulmuyor. Klasörün adını değiştirin ya da Dokunulmayanları da eşitle\'ye basın',
+    'No plate or file number in its name: left alone (unticked)': 'Adında plaka ya da dosya no yok: dokunulmuyor (işaretsiz)',
+    'No plate or file number in its name: tick it to make it one record with all its sub folders': 'Adında plaka ya da dosya no yok: işaretlerseniz alt klasörleriyle birlikte tek kayıt olur',
+    'Each new record starts a real claim with this action. Choose Save only to add the folders without one.': 'Bu eylemle her yeni kayıt gerçek bir claim başlatır. Klasörleri claim olmadan eklemek için Yalnız kaydet\'i seçin.',
+    'Queued': 'Sırada',
+    'Preparing…': 'Hazırlanıyor…',
+    'Waiting for its turn. The claims before it are prepared first.': 'Sırasını bekliyor. Önündeki claim\'ler önce hazırlanıyor.',
+    'The claim is being prepared from the documents.': 'Claim belgelerden hazırlanıyor.',
     "Stopping...": "Durduruluyor...",
     "No record in this table: left alone (the second option makes it a record)": "Bu tabloda kaydı yok: dokunulmuyor (ikinci seçenek kayıt yapar)",
     "The claim is being completed now, about 5 min. Watch the Claim column, no need to fill it by hand.": "Claim şimdi tamamlanıyor, yaklaşık 5 dk. Claim sütununu izleyin, elle doldurmanıza gerek yok.",
@@ -1299,6 +1307,7 @@
     // 01.12 Ömer raporu (@a4d3a10): hâlâ İngilizce kalanlar + kaydın neden dosyaları almadığı
     'The record opened, but its document folder (Evraklar) did not get ready. Press Try again.': 'Kayıt açıldı ama belge klasörü (Evraklar) hazır olmadı. Yeniden dene\'ye basın.',
     'The record opened, but its form shows no document folder (Evraklar). Open the record and check that it has one.': 'Kayıt açıldı ama formunda belge klasörü (Evraklar) görünmüyor. Kaydı açıp klasörün olduğuna bakın.',
+    'The record opened, but its Evraklar field did not show in the form in time. Press Try again; if it happens again, open the record and see whether its form has the Evraklar field.': 'Kayıt açıldı ama Evraklar alanı formda zamanında görünmedi. Yeniden dene\'ye basın; yine olursa kaydı açıp formunda Evraklar alanı var mı bakın.',
     'Another record stayed open in the form. Close it, then press Try again.': 'Formda başka bir kayıt açık kaldı. Onu kapatıp Yeniden dene\'ye basın.',
     'Please stay on this page until it finishes.': 'İş bitene kadar bu sayfada kalın.',
     'Folder not renamed': 'Klasörün adı verilemedi',
@@ -1746,6 +1755,13 @@
     [/^The folder is very large: Gaia looked at the first (\d+) folders only\.$/, function (m) { return 'Klasör çok büyük: Gaia yalnız ilk ' + m[1] + ' klasöre baktı.'; }],
     [/^Also make new records from the folders there now that have no record \((\d+)\)$/, function (m) { return 'Şu an orada olup kaydı olmayan klasörlerden de yeni kayıt aç (' + m[1] + ')'; }],
     [/^Yes, make (\d+) new records from the folders there now \(each uploads all its files\)$/, function (m) { return 'Evet, şu an oradaki klasörlerden ' + m[1] + ' yeni kayıt açılsın (her biri bütün dosyalarını yükler)'; }],
+    // 07.12 test (Ömer, madde 6 ve 14): the folder queue's lines
+    [/^Each record runs (.+)\.$/, function (m) { return 'Her kayıtta ' + m[1] + ' çalışır.'; }],
+    [/^A record takes up to (\d+) files: the first (\d+) went in \(documents first, then photos\), (\d+) left out\.(?: (\d+) of an unsupported type left out too\.)?$/, function (m) { return 'Bir kayıt en çok ' + m[1] + ' dosya alır: ilk ' + m[2] + ' dosya eklendi (önce belgeler, sonra fotoğraflar), ' + m[3] + ' dosya dışarıda kaldı.' + (m[4] ? ' Desteklenmeyen türde ' + m[4] + ' dosya da dışarıda kaldı.' : ''); }],
+    [/^(\d+) files\. A record takes up to (\d+)\.$/, function (m) { return m[1] + ' dosya var. Bir kayıt en çok ' + m[2] + ' dosya alır.'; }],
+    [/^(Skipped|Not created) by the upload tab(?:: (.+?))?\. Sync the folders left alone tries again$/, function (m) { return (m[1] === 'Skipped' ? 'Yükleme sekmesi atladı' : 'Yükleme sekmesi kayıt açamadı') + (m[2] ? ': ' + String(tr(m[2] + '.') || m[2]).replace(/\.\s*$/, '') : '') + '. Dokunulmayanları da eşitle yeniden dener'; }],
+    // 07.12 test (Ömer, madde 8): the claim cell's time is its own text ("49 min", "48 min in", "4 / ~10 min", "~29 min", "<1 min")
+    [/^(<1|~?\d+(?: \/ ~\d+)?) min( in)?$/, function (m) { return m[1] + ' dk' + (m[2] ? ' oldu' : ''); }],
     [/^(Preparing|Queued|Completing) ((?:<|~)?\d+(?: \/ ~\d+)? min(?: in)?)$/, function (m) { return ({ Preparing: 'Hazırlanıyor', Queued: 'Sırada', Completing: 'Tamamlanıyor' })[m[1]] + ' ' + m[2].replace(/ min in$/, ' dk').replace(/ min$/, ' dk'); }],
     // kurulum penceresi (LAND-NEW 03.12): "Adding 13 fields to Inbox. This can take about a minute." / "X is ready with 13 fields in Inbox."
     [/^Adding (\d+) fields?(?: to (.+?))?([.…])?( This can take about a minute\.)?$/, function (m) { return (m[2] ? m[2] + ' çalışma alanına ' : '') + m[1] + ' alan ekleniyor' + (m[3] || '') + (m[4] ? ' Bu yaklaşık bir dakika sürebilir.' : ''); }],
