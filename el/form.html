@@ -6127,8 +6127,9 @@
           api.set(id, { title, sub, state: "working", k: finished, n: total, line, href: "", msg: "", onRetry: null });
         } else if (R.state === "done" || R.state === "closed") {
           const retryable = snap.stopUser ? [] : failed.filter((j) => !j.unsure);
-          const retry = retryable.length ? () => {
-            const names = new Set(retryable.map((j) => j.name));
+          const kalan = R.state === "closed" && !R.auto ? (R.kalan || []) : [];
+          const retry = retryable.length || kalan.length ? () => {
+            const names = new Set(retryable.map((j) => j.name).concat(kalan.map((g) => g.name)));
             const again = (R.groups || []).filter((g) => names.has(g.name));
             BDF_BULK.offer = { action: R.action, groups: again };
             bdf_bulkStartInTab(again);
@@ -6138,7 +6139,7 @@
           } else {
             const first = failed[0];
             const why = snap.stopUser ? "Stopped: you are signed in as another user."
-              : R.state === "closed" ? "The upload tab was closed before it finished."
+              : R.state === "closed" ? (R.auto && (R.kalan || []).length ? `The uploader tab was closed before it finished. ${(R.kalan || []).length} folder${(R.kalan || []).length === 1 ? "" : "s"} wait and are added when it is open again.` : "The upload tab was closed before it finished.")
               : first ? `${first.name}: ${bdf_bulkJobLabel(first)}` : "";
             api.set(id, { title, sub, state: "error", k: finished, n: total, line: "", msg: `${created} of ${total} created. ${why}`.trim(), href: "", onRetry: retry });
           }
@@ -6209,6 +6210,17 @@
               try { window.focus(); } catch (_) { }
             }
           };
+          // YUK-KAPANMA: kapanırken kişinin sekmesine hemen söyler (6 sn sessizliği beklemeden); yarım iş geri verilir
+          try {
+            window.addEventListener("pagehide", () => {
+              try {
+                const snap = G.tabGot ? bdf_bulkTabSnap() : null;
+                if (G.tabChan) G.tabChan.postMessage({ t: "bye", req: G.tabReq || "", snap });
+                if (!G.yukChan) G.yukChan = new BroadcastChannel(BDF_BULK_YUK_KANAL);
+                G.yukChan.postMessage({ t: "bye", id });
+              } catch (_) { }
+            });
+          } catch (_) { }
         }
         const now = Date.now();
         try { bdf_bulkSyncVeil(); } catch (_) { }
@@ -6222,6 +6234,7 @@
         }
         if (G.tabCloseAt && now >= G.tabCloseAt && !G.running) {
           G.tabCloseAt = 0;
+          G.yukKendiKapat = true;
           try { sessionStorage.removeItem("gx_bulk_tab"); } catch (_) { }
           try { window.removeEventListener("beforeunload", bdf_bulkBeforeUnload); } catch (_) { }
           try { window.onbeforeunload = null; } catch (_) { }
@@ -6271,8 +6284,15 @@
           const ch = new BroadcastChannel(BDF_BULK_YUK_KANAL);
           ch.onmessage = (ev) => {
             const m = ev && ev.data;
-            if (!m || m.t !== "here" || !/^[a-z0-9]{6,40}$/i.test(String(m.id || ""))) return;
+            if (!m || (m.t !== "here" && m.t !== "bye") || !/^[a-z0-9]{6,40}$/i.test(String(m.id || ""))) return;
             if (!G.yuklar) G.yuklar = {};
+            if (m.t === "bye") {
+              delete G.yuklar[m.id];
+              if (G.yukYeni && G.yukYeni.id === m.id) G.yukYeni = null;
+              G.yukGittiAt = Date.now();
+              console.log("[BULK] the uploader tab was closed", { id: m.id });
+              return;
+            }
             G.yuklar[m.id] = { id: String(m.id), user: String(m.user || ""), tkey: String(m.tkey || ""), busy: Boolean(m.busy), at: Date.now() };
           };
           G.yukDinleChan = ch;
@@ -6317,6 +6337,32 @@
           const tokens = (R.groups || []).map((g) => String(g.token || "")).filter(Boolean);
           if (tokens.length && typeof window.__dtKokGeri === "function") window.__dtKokGeri(tokens);
         } catch (_) { }
+      }
+
+      // YUK-KAPANMA: yükleyici kapanınca kaydına hiç başlanmamış klasörler (sırada, açılıyor, yükleniyor). Kaydet'e basılmış olan
+      // (save / saving) kayıt olmuş olabilir: geri verilmez, tablo onu 45 dk bekler (iki kayıt olmasın).
+      function bdf_bulkKalan(R) {
+        const groups = (R && R.groups) || [];
+        const jobs = (R && R.snap && R.snap.jobs) || [];
+        if (!jobs.length) return groups.slice();
+        return groups.filter((g, i) => { const j = jobs[i]; return !j || j.st === "wait" || j.st === "open" || j.st === "upload"; });
+      }
+
+      // YUK-KAPANMA (08.12): kök senkronu izlerken yükleyici açık değilse tablo bunu ister (BDF_BULK.yukleyiciIste); kişi bu sayfada
+      // bir yere bastığında (tarayıcı yalnız bir basışın hemen ardından sekme açtırır) yükleyici kendiliğinden yeniden açılır.
+      // Yazarken (klavye) açılmaz; 15 sn'de bir denenir. window.__gxNoYukOto = true: kendiliğinden açmaz, yalnız uyarır.
+      function bdf_bulkYukOto() {
+        const G = BDF_BULK;
+        if (!G.yukIste || G.tabId || window.__gxNoYukOto === true || window.__gxBulkSameTab === true) return;
+        const now = Date.now();
+        if (document.hidden || now - Number(G.yukBasAt || 0) > 4000 || now - Number(G.yukOtoAt || 0) < 15000) return;
+        let aktif = true;
+        try { if (navigator.userActivation) aktif = Boolean(navigator.userActivation.isActive); } catch (_) { aktif = true; }
+        if (!aktif || bdf_bulkYukBul()) return;
+        G.yukOtoAt = now;
+        const y = bdf_bulkYukAc();
+        console.log("[BULK] reopening the uploader tab after a press", { opened: Boolean(y) });
+        if (y) G.yukOtoAcildi = now;
       }
 
       function bdf_bulkYukGoster(R) {
@@ -6385,6 +6431,11 @@
             R.snap = m.snap;
             try { chan.close(); } catch (_) { }
             bdf_bulkRender();
+          } else if (m.t === "bye") {
+            // YUK-KAPANMA: yükleyici kapandı (iş sürerken ya da almadan): bir sonraki tikte "kapandı" işlenir
+            R.byeAt = Date.now();
+            if (m.snap && R.state === "run") R.snap = m.snap;
+            bdf_bulkRemoteTick();
           }
         };
         G.offer = null;
@@ -6405,6 +6456,7 @@
         let closed = false;
         try { closed = Boolean(R.w && R.w.closed); } catch (_) { closed = false; }
         if (!R.w && y && !canli) closed = true;   // açık bulunan yükleyici duyurmayı kesti: kapandı
+        if (R.byeAt) closed = true;              // YUK-KAPANMA: kapanırken söyledi
         if (R.state === "opening" || R.state === "queued") {
           // canlı ve bu tabloyu açmış yükleyici meşgulken beklenir (sırası gelince "hazırım" der); yoksa 90 sn
           const bekler = canli && y.tkey && y.tkey === R.tkey;
@@ -6418,8 +6470,15 @@
             if (R.auto) { G.remote = null; G.view = ""; }
             bdf_bulkRender();
           }
-        } else if (R.state === "run" && (closed || now - R.last > BDF_BULK_TAB_QUIET_MS)) {
+        } else if ((R.state === "run" || R.state === "quiet") && (closed || (R.state === "run" && now - R.last > BDF_BULK_TAB_QUIET_MS))) {
           R.state = closed ? "closed" : "quiet";
+          if (closed) {
+            try { R.chan.close(); } catch (_) { }
+            R.kalan = bdf_bulkKalan(R);
+            console.warn("[BULK] the uploader tab was closed during the upload", { left: R.kalan.length, auto: R.auto });
+            // otomatik senkron: başlanmamış klasörler tabloya geri verilir, yükleyici yeniden açılınca yeniden gönderilir
+            if (R.auto && R.kalan.length) bdf_bulkKokGeri({ auto: true, groups: R.kalan });
+          }
           bdf_bulkRender();
         } else if (R.state === "quiet" && now - R.last < 5000) {
           R.state = "run";
@@ -6494,8 +6553,11 @@
           const retryN = snap.stopUser ? 0 : jobs.filter((j) => j.st === "fail" && !j.unsure).length;
           if (retryN) foot = `<button type="button" data-a="retry">Try ${retryN} again</button>${foot}`;
         } else if (R.state === "closed") {
+          const kalanN = (R.kalan || []).length;
           head = created ? `${created} of ${jobs.length} records created` : "The upload tab was closed";
-          status = "The upload tab was closed before it finished. Check the table, then add the rest again.";
+          status = R.auto ? (kalanN ? `The uploader tab was closed before it finished. ${kalanN} folder${kalanN === 1 ? "" : "s"} wait and are added when it is open again.` : "The uploader tab was closed before it finished.")
+            : "The upload tab was closed before it finished. Check the table, then add the rest again.";
+          if (!R.auto && kalanN) foot = `<button type="button" data-a="kalan">Add ${kalanN} again</button>${foot}`;
         } else if (R.state === "noready" || R.state === "refused") {
           head = R.why === "blocked" ? "Open the uploader tab" : "The upload tab could not start";
           status = R.state === "refused" ? (R.why === "user" ? "The new tab is signed in as another user. Nothing was added there." : "The new tab opened a different table.")
@@ -6515,6 +6577,13 @@
         if (b("close")) b("close").addEventListener("click", () => { G.remote = null; G.view = ""; bdf_bulkRender(); });
         if (b("cancelr")) b("cancelr").addEventListener("click", () => { G.remote = null; G.view = ""; bdf_bulkRender(); });
         if (b("again")) b("again").addEventListener("click", again);
+        // YUK-KAPANMA: kapanan yükleyicinin başlamadığı klasörler (basış içinden: yeni yükleyici açılabilir)
+        if (b("kalan")) b("kalan").addEventListener("click", () => {
+          const groups = (R.kalan || []).slice();
+          G.offer = { action: R.action, groups };
+          G.remote = null;
+          bdf_bulkStartInTab(groups);
+        });
         if (b("retry")) b("retry").addEventListener("click", () => {
           const failed = new Set(jobs.filter((j) => j.st === "fail" && !j.unsure).map((j) => j.name));
           const again = R.groups.filter((g) => failed.has(g.name));
@@ -6744,6 +6813,7 @@
       function bdf_bulkTick() {
         const G = BDF_BULK;
         try { bdf_bulkRemoteTick(); } catch (_) { }
+        try { bdf_bulkYukOto(); } catch (_) { }
         try { if (G.tabId) bdf_bulkTabWorkerTick(); } catch (e) { console.warn("[BULK] upload tab", e); }
         try { bdf_bulkSyncPark(); } catch (_) { }
         try { bdf_bulkSyncLock(); } catch (_) { }
@@ -7284,7 +7354,19 @@
       // eklenir; sonradan eklenen beforeunload dinleyicileri ve onbeforeunload özelliği bu sekmede yok sayılır.
       if (BDF_BULK.tabId && !BDF_BULK.tabUnloadGuard) {
         BDF_BULK.tabUnloadGuard = true;
-        try { window.addEventListener("beforeunload", (e) => { try { e.stopImmediatePropagation(); } catch (_) { } }); } catch (_) { }
+        // YUK-KAPANMA (08.12 Saltuk: "sekmeyi yanlışlıkla kapattım"): yükleyici kendini kapatmıyorsa tarayıcı "ayrılmak istiyor musun" sorar
+        // (Chrome bunu yalnız sekmeye bir kez dokunulduysa gösterir; asıl uyarı kişinin sekmesinde: bkz. bdf_bulkYukIzle).
+        try {
+          window.addEventListener("beforeunload", (e) => {
+            try { e.stopImmediatePropagation(); } catch (_) { }
+            try {
+              const G = BDF_BULK;
+              if (window.__gxYukKapat === true || G.yukKendiKapat || window.__gxNoYukSor === true) return;
+              e.preventDefault();
+              e.returnValue = "Closing this tab stops the folder sync.";
+            } catch (_) { }
+          });
+        } catch (_) { }
         try {
           const origAdd = window.addEventListener;
           window.addEventListener = function (type) { if (String(type) === "beforeunload") return undefined; return origAdd.apply(this, arguments); };
@@ -7316,6 +7398,16 @@
         } catch (_) { return false; }
       };
       BDF_BULK.yukleyiciVar = () => { try { return Boolean(bdf_bulkYukBul()); } catch (_) { return false; } };
+      // YUK-KAPANMA: tablo kök senkronu izlerken ve yükleyici yokken true verir; kişinin bir sonraki basışında yükleyici açılır
+      BDF_BULK.yukleyiciIste = (on) => {
+        const G = BDF_BULK;
+        G.yukIste = Boolean(on) && !G.tabId;
+        if (!G.yukIste || G.yukBasBagli) return G.yukIste;
+        G.yukBasBagli = true;
+        bdf_bulkYukDinle();
+        try { document.addEventListener("pointerdown", (e) => { try { if (e.isTrusted) G.yukBasAt = Date.now(); } catch (_) { } }, true); } catch (_) { }
+        return G.yukIste;
+      };
       BDF_BULK.offerAuto = (fileList, eylem) => {
         const G = BDF_BULK;
         if (!bdf_bulkCanRun() || G.running || G.view === "confirm") return false;

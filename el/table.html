@@ -9066,7 +9066,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // free page. Chrome blocks a tab opened without a press: then a card asks for the press ("Open in a new tab").
   async function dtKokYap(k, guncel) {
     const api = typeof dtBulkApi === 'function' ? dtBulkApi() : null;
-    if (k.sekmeBekle && k.sekmeBekle.length) { if (k.sekmeEngel) dtKokSekmeKart(k); else dtKokGonder(k, api); return; }   // blocked: the press; busy: again
+    // blocked: the press (or the uploader opened again since, YUK-KAPANMA); busy: again
+    if (k.sekmeBekle && k.sekmeBekle.length) { if (k.sekmeEngel && !dtKokYukAcik(api)) dtKokSekmeKart(k); else dtKokGonder(k, api); return; }
     const now = Date.now();
     const hazir = Array.from(k.aday.entries()).filter(([, a]) => a.hazir && !(a.sorAt && now - a.sorAt < 60000)).slice(0, DT_KOK_PARTI);
     dtKokBekleKart(k);
@@ -9151,9 +9152,45 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const line = yap ? 'Making ' + dtKkSay(yap, 'record') + ' in the uploader tab' + (bek ? ', ' + dtKkSay(bek, 'more folder') + ' waiting' : '') : dtKkSay(bek, 'new folder') + ' found, waiting until copying ends';
     dtIslerSet(kart, { title: 'New folders in ' + dtKkKartAd(k), sub: '', state: 'done', line, href: '', msg: '', onRetry: null });
   }
+  function dtKokYukAcik(api) { try { return Boolean(api && typeof api.yukleyiciVar === 'function' && api.yukleyiciVar()); } catch (e) { return false; } }
+  // YUK-KAPANMA (08.12 Saltuk: "sekmeyi yanlışlıkla kapattım … uyarı vermeli, otomatik açmalı"): while this tab watches a root folder the
+  // uploader tab must be open (new folders become records there). Missing for 6 s: a card says the sync is paused, and the form opens the
+  // uploader again at the person's next press on this page (Chrome opens a tab only right after a press). window.__gxNoYukUyari: off.
+  let _dtKokYukYokAt = 0, _dtKokYukUyardi = false;
+  function dtKokYukIzle() {
+    const api = typeof dtBulkApi === 'function' ? dtBulkApi() : null;
+    const izle = Boolean(dtKokOn() && _dtKkKok.size && api && typeof api.yukleyiciVar === 'function' && !window.__gxNoYukUyari);
+    if (!izle || dtKokYukAcik(api)) {
+      if (_dtKokYukYokAt) {
+        _dtKokYukYokAt = 0;
+        try { if (api && typeof api.yukleyiciIste === 'function') api.yukleyiciIste(false); } catch (e) {}
+        try { dtIslerSil('kok-yuk'); } catch (e) {}
+        if (_dtKokYukUyardi && izle) dtKokIz('the uploader tab is open again: folder sync goes on');
+        _dtKokYukUyardi = false;
+      }
+      return;
+    }
+    const now = Date.now();
+    if (!_dtKokYukYokAt) { _dtKokYukYokAt = now; return; }
+    if (now - _dtKokYukYokAt < 6000 || _dtKokYukUyardi) return;
+    _dtKokYukUyardi = true;
+    try { if (typeof api.yukleyiciIste === 'function') api.yukleyiciIste(true); } catch (e) {}
+    const ad = dtKkKartAd(Array.from(_dtKkKok.values())[0] || {});
+    dtKokIz('the uploader tab is not open: folder sync paused until it opens');
+    if (!dtIslerOn()) { showWakeToast('The uploader tab is closed, so the folder sync is paused. It opens again at your next click on this page.', 'error'); return; }
+    dtKkKartAc('kok-yuk');
+    dtIslerSet('kok-yuk', { title: 'Folder sync is paused', sub: '', state: 'done', line: 'The uploader tab is closed, so new folders in ' + ad + ' wait. It opens again at your next click on this page. Keep it open.',
+      anaLabel: 'Open the uploader tab', onAna: () => {
+        const a = typeof dtBulkApi === 'function' ? dtBulkApi() : null;
+        let ok = false;
+        try { ok = Boolean(a && typeof a.yukleyiciAc === 'function' && a.yukleyiciAc()); } catch (e) { ok = false; }
+        if (!ok) showWakeToast('Chrome blocked the uploader tab. Allow pop-ups for this site in the address bar, then press again.', 'error');
+      }, altLabel: '', onAlt: null, href: '', msg: '' });
+  }
   // every 4 s (dtKkTik): the root whose look is due (one at a time; sooner while a new folder settles)
   function dtKokTik() {
     try { dtKokCip(); } catch (e) {}
+    try { dtKokYukIzle(); } catch (e) {}
     if (!dtKokOn() || !_dtKkKok.size) return;
     try { dtKokSiraYurut(); } catch (e) {}
     // a look that has not moved for 2 min is given up (a large root may read for longer while it moves: KOK 30.11)
