@@ -7243,11 +7243,12 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     try {
       window.__dtKkGeldi = dtKkKayitGeldi;
       window.__dtKokGeldi = dtKokGeldi;   // KOK-KLASOR: another tab started / stopped watching a root
-      window.__dtKokBitmedi = dtKokBitmedi;   // 07.12: the upload tab says which folders did not become records, and why
+      window.__dtKokBitmedi = dtKokBitmedi;
+      window.__dtKokNot = dtKokNotGeldi;   // B7: files left out of a record (200 limit), said in the status window and the Documents panel   // 07.12: the upload tab says which folders did not become records, and why
       window.__dtKokGeri = dtKokGeri;   // 08.12 BULK-YUK: the uploader tab did not take the folders
       if (window.__dtKkKanal || typeof BroadcastChannel !== 'function') return;
       window.__dtKkKanal = new BroadcastChannel('gx-kayit-klasor');
-      window.__dtKkKanal.onmessage = (ev) => { const m = ev && ev.data; if (m && m.t === 'kayit' && window.__dtKkGeldi) window.__dtKkGeldi(m); if (m && m.t === 'kok' && window.__dtKokGeldi) window.__dtKokGeldi(m); if (m && m.t === 'kok-bitmedi' && window.__dtKokBitmedi) window.__dtKokBitmedi(m); };
+      window.__dtKkKanal.onmessage = (ev) => { const m = ev && ev.data; if (m && m.t === 'kayit' && window.__dtKkGeldi) window.__dtKkGeldi(m); if (m && m.t === 'kok' && window.__dtKokGeldi) window.__dtKokGeldi(m); if (m && m.t === 'kok-bitmedi' && window.__dtKokBitmedi) window.__dtKokBitmedi(m); if (m && m.t === 'kok-not' && window.__dtKokNot) window.__dtKokNot(m); };
     } catch (e) {}
   }
   // --- 2) the files of a folder and the server's list
@@ -7273,6 +7274,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     return out;
   }
   function dtKkUzanti(ad) { const m = /\.([a-z0-9]{1,8})$/i.exec(String(ad || '')); const u = m ? m[1].toLowerCase() : ''; return u === 'jpeg' ? 'jpg' : u === 'tiff' ? 'tif' : u; }
+  // B12: types Gaia never renames in a folder (data, archives, notes, shortcuts): they are the office's own
+  function dtKkDokunma(ad) { return /^(json|txt|zip|rar|7z|xml|html?|csv|log|ini|db|exe|lnk|url|bat|cmd|ps1|js|css|tmp|bak|dat)$/.test(dtKkUzanti(ad)); }
   function dtKkUzantiUyar(a, b) { const x = dtKkUzanti(a), y = dtKkUzanti(b); return !x || !y || x === y; }
   async function dtKkOzet(buf) {
     try { const d = await crypto.subtle.digest('SHA-256', buf); return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; }
@@ -7335,7 +7338,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (!aday.length) { kes(); return { tur: 'yeni' }; }
       const yerinde = aday.find(y => y.yol.toLowerCase() === hedef.yol.toLowerCase());
       if (yerinde) { kes(); return al(yerinde); }   // same name, same size: an earlier Klasör wrote it
-      if (aday.length === 1 && boy >= DT_KK_OZET_ALT) { kes(); return al(aday[0]); }
+      if (aday.length === 1 && boy >= DT_KK_OZET_ALT && dtKkUzanti(aday[0].ad) && dtKkUzanti(aday[0].ad) === dtKkUzanti(hedef.ad)) { kes(); return al(aday[0]); }   // B12: size alone only for the same type
     }
     let buf = null;
     try { buf = await r.arrayBuffer(); } catch (e) { throw Object.assign(new Error('download failed'), { gx: 'download failed' }); }
@@ -7382,7 +7385,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (a.slice(0, kok.length + 2) !== kok + ' (' || a.slice(a.length - uz.length) !== uz) return false;
       return /^\d+\)$/.test(a.slice(kok.length + 2, a.length - uz.length));
     };
-    const tasi = sonuc.filter(x => x.tur === 'var' && !yerinde(x));
+    // B12 (Ömer 08.12: .json / .txt / .zip became "DİĞER (n)", one lost its extension): files that are not documents are never renamed,
+    // and a file never gets a name of another type (or none)
+    const tasi = sonuc.filter(x => x.tur === 'var' && !yerinde(x) && !dtKkDokunma(x.y.ad) && dtKkUzanti(x.y.ad) === dtKkUzanti(x.hedef.ad));
     return { c, sonuc, tasi, yeni: sonuc.filter(x => x.tur === 'yeni'), tasiOlur: tasi.length > 0 && tasi.every(x => x.y.h && typeof x.y.h.move === 'function') };
   }
   // phase B: the found files get their office order names. Each first steps aside under a temporary name in its own folder (so a
@@ -8519,8 +8524,56 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   function dtKokOn() { try { return dtKkIzleOn() && !window.__gxNoKokKlasor && !dtKokYukleSekmesi(); } catch (e) { return false; } }
   // this tab's own mark for the server lock: the same person in two tabs / on two computers are two takers
   function dtKokSekme() {
-    try { let s = sessionStorage.getItem('gx_kok_sekme'); if (!s || !/^[a-z0-9]{8,32}$/.test(s)) { s = (Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).slice(0, 24); sessionStorage.setItem('gx_kok_sekme', s); } return s; }
-    catch (e) { return window.__gxKokSekme || (window.__gxKokSekme = (Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).slice(0, 24)); }
+    const yeni = () => (dtKokPc() + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).slice(0, 24);   // B3: this browser's id first
+    try { let s = sessionStorage.getItem('gx_kok_sekme'); if (!s || !/^[a-z0-9]{8,32}$/.test(s)) { s = yeni(); sessionStorage.setItem('gx_kok_sekme', s); } return s; }
+    catch (e) { return window.__gxKokSekme || (window.__gxKokSekme = yeni()); }
+  }
+  // === KOK-CANLI (08.12, Ömer'in dönüş testi B3/B4: eski bir sekmenin "kaydı açılıyor" işareti ve sunucu kilidi klasörü süresiz tuttu;
+  // AK260005 35+ dk "Yeni: şimdi kayıt oluyor"da kaldı) ===
+  //  A tab that takes a folder writes '.gaia' {durum: 'yapiliyor', sekme} and holds the server lock; while it lives it refreshes both
+  //  every 10 min. A tab closed meanwhile held them until they ran out (45 / 60 min), and the status said "there before". Now:
+  //   - each tab id starts with this browser's id; the table tabs of this browser answer "who is alive" at once (channel gx-kok-sekme);
+  //   - a mark or lock of a tab of this browser that does not answer in 1.5 s is taken over at once (server: kok_kilit devral);
+  //   - any mark not refreshed for 25 min is old; the server lock runs out after 25 min too;
+  //   - a folder waiting for another live tab says so in the status window.
+  const DT_KOK_ISARET_BAYAT = 25 * 60000;
+  const _dtKokCanli = new Map();   // tab id → when it said it is alive
+  let _dtKokCanliCh = null, _dtKokSor = null;
+  function dtKokPc() {
+    try { let p = localStorage.getItem('gx_kok_pc'); if (!p || !/^[a-z0-9]{8}$/.test(p)) { p = (Math.random().toString(36).slice(2) + 'a0000000').slice(0, 8); localStorage.setItem('gx_kok_pc', p); } return p; }
+    catch (e) { return window.__gxKokPc || (window.__gxKokPc = (Math.random().toString(36).slice(2) + 'a0000000').slice(0, 8)); }
+  }
+  function dtKokCanliKanal() {
+    if (_dtKokCanliCh || typeof BroadcastChannel !== 'function') return _dtKokCanliCh;
+    try {
+      const ch = new BroadcastChannel('gx-kok-sekme');
+      ch.onmessage = (ev) => {
+        const m = ev && ev.data;
+        if (!m || typeof m !== 'object') return;
+        if (m.t === 'kim') { try { ch.postMessage({ t: 'canli', s: dtKokSekme() }); } catch (e) {} }
+        else if (m.t === 'canli' && /^[a-z0-9]{8,32}$/.test(String(m.s || ''))) _dtKokCanli.set(String(m.s), Date.now());
+      };
+      _dtKokCanliCh = ch;
+    } catch (e) { _dtKokCanliCh = null; }
+    return _dtKokCanliCh;
+  }
+  // asks the tabs of this browser once (answers within 1.5 s); several folders of one look share the question
+  function dtKokCanliSor() {
+    const ch = dtKokCanliKanal();
+    if (!ch) return Promise.resolve(0);
+    if (_dtKokSor && Date.now() - _dtKokSor.at < 10000) return _dtKokSor.p;
+    const at = Date.now();
+    try { ch.postMessage({ t: 'kim' }); } catch (e) {}
+    const p = new Promise(r => setTimeout(() => r(at), 1500));
+    _dtKokSor = { at, p };
+    return p;
+  }
+  // true: tab s is a tab of THIS browser and it is closed (it did not answer); another browser's tab is never judged so
+  async function dtKokSekmeOlu(s) {
+    s = String(s || '');
+    if (!/^[a-z0-9]{8,32}$/.test(s) || s === dtKokSekme() || s.indexOf(dtKokPc()) !== 0 || !dtKokCanliKanal()) return false;
+    const at = await dtKokCanliSor();
+    return !at ? false : !((_dtKokCanli.get(s) || 0) >= at);
   }
   // a case folder's key: its path from the root (so AXA/34 KL 55 and ALLIANZ/34 KL 55 are two), SHA-256 (no name leaves the page)
   async function dtKokAnahtar(yol) {
@@ -8539,6 +8592,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     return k;
   }
   // 27.11 (Saltuk: every folder "Bağlı değil: önceden oradaydı"): why a folder is left alone, for the status window
+  function dtKokNedenAl(k, an) { return String((k && k.neden && k.neden[an]) || ''); }
   function dtKokNeden(k, an, kod) { if (!an) return; if (!k.neden || typeof k.neden !== 'object') k.neden = {}; if (kod) k.neden[an] = kod; else delete k.neden[an]; }
   // a folder handle that still leads somewhere (a folder deleted or replaced by a new copy answers NotFoundError)
   async function dtKokErisilir(h) {
@@ -8574,7 +8628,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   function dtKokAltBelgeAdi(ad) {
     const n = String(ad || '').toLocaleLowerCase('tr').replace(/ğ/g, 'g').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ö/g, 'o').replace(/ü/g, 'u').replace(/ç/g, 'c')
       .replace(/[_\-.]+/g, ' ').replace(/\s+/g, ' ').trim();
-    return /^(\d+ )?(evrak(lar)?|ek(ler)?|ek evrak(lar)?|(hasar |ekspertiz |arac |kaza |olay yeri )?(foto(graf)?(lar|lari)?)|resim(ler)?|belge(ler)?|dokuman(lar)?|tutanak(lar)?|rapor(lar)?|tarama(lar)?|olay yeri|sorgu(lar)?|onarim|tamir|servis|fatura(lar)?|police|ruhsat|ehliyet|video(lar)?|yazisma(lar)?|mail(ler)?|photos?|pictures?|images?|documents?|docs|scans?)$/.test(n);
+    return /^(\d+ )?(evrak(lar)?|ek(ler)?|ek evrak(lar)?|(hasar |ekspertiz |arac |kaza |olay yeri )?(foto(graf)?(lar|lari)?)|resim(ler)?|belge(ler)?|dokuman(lar)?|tutanak(lar)?|rapor(lar)?|tarama(lar)?|olay yeri|sorgu(lar)?|sorgulama(lar)?|sbm( .*)?|tramer( .*)?|whatsapp( .*)?|onarim|tamir|servis|fatura(lar)?|police|ruhsat|ehliyet|video(lar)?|yazisma(lar)?|mail(ler)?|photos?|pictures?|images?|documents?|docs|scans?)$/.test(n);
   }
   // 04.12 (Ömer: "OLAY YERİ, sorgu, ONARIM ayrı dosya klasörü sayılıyor"): a name that carries a case number (AK260001, 10132604957,
   // a plate 34 ABC 1234); a year (2026) alone does not
@@ -8582,8 +8636,25 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const t0 = String(ad || '').toLocaleUpperCase('tr'), t = t0.replace(/(^|[^\d])((?:19|20)\d{2})(?!\d)/g, (m, a, y, i, str) => (/-\s*$/.test(str.slice(0, i + a.length)) ? m : a + ' '));   // 06.12: a year ("Aralık 2026") is no case number; after a dash it is a file number
     return /\d{5,}/.test(t) || /[A-ZÇĞİÖŞÜ]{1,4}\s*-?\s*\d{4,}/.test(t) || dtKokPlakaVar(t0);   // 07.12: a plate ending in 2015 is still a plate
   }
+  // B2 (Ömer 08.12: "WhatsApp Unknown 2026-08-20 at 10.11.12" klasörleri ayrı kayıt oldu): "20 at 10" plaka sanılıyordu; tarih ve saat önce silinir
+  function dtKokTarihSil(t) { return String(t || '').replace(/\d{1,4}[-./]\d{1,2}[-./]\d{1,4}/g, ' ').replace(/(^|[^\d])\d{1,2}[.:]\d{2}(?:[.:]\d{2})?(?![\d])/g, '$1 '); }
   function dtKokPlakaVar(t0) {
-    return /(^|[^\dA-ZÇĞİÖŞÜ])(0[1-9]|[1-7]\d|8[01])\s*[A-ZÇĞİÖŞÜ]{1,3}\s*\d{2,4}($|[^\d])/.test(String(t0 || '').toLocaleUpperCase('tr'));
+    return /(^|[^\dA-ZÇĞİÖŞÜ])(0[1-9]|[1-7]\d|8[01])\s*[A-ZÇĞİÖŞÜ]{1,3}\s*\d{2,4}($|[^\d])/.test(dtKokTarihSil(String(t0 || '').toLocaleUpperCase('tr')));
+  }
+  // B2: a name's case codes (AK260001, ALL260003, plates), letters and digits only: a sub folder carrying its parent's own code is its part
+  function dtKokKodlar(ad) {
+    const t = dtKokTarihSil(String(ad || '').toLocaleUpperCase('tr')), out = new Set();
+    (t.match(/[A-ZÇĞİÖŞÜ]{2,4}-?\d{6,}/g) || []).forEach(x => out.add(x.replace(/[^0-9A-ZÇĞİÖŞÜ]/g, '')));
+    let m; const re = /(^|[^\dA-ZÇĞİÖŞÜ])((?:0[1-9]|[1-7]\d|8[01])\s*[A-ZÇĞİÖŞÜ]{1,3}\s*\d{2,4})(?=$|[^\d])/g;
+    while ((m = re.exec(t))) out.add(m[2].replace(/\s+/g, ''));
+    return out;
+  }
+  // a sub folder that names a case of its own (not its parent's): 2 or more of them make the parent a folder of cases
+  function dtKokBaskaDava(ust, ad) {
+    if (!dtKokGucluAd(ad)) return false;
+    const u = dtKokKodlar(ust);
+    if (!u.size) return true;
+    return !Array.from(dtKokKodlar(ad)).some(x => u.has(x));
   }
   // 07.12 test (Ömer: "dava klasörünün alt klasörleri hiçbir koşulda ayrı kayıt açmasın"): a name that IS a case code (AK260001, ALL260001)
   // or carries a plate (34 ABC 123); a policy or damage number inside a sub folder name (SBM TRAMER SORGU 1234567) is not. A folder holding
@@ -8616,12 +8687,14 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       dizin += 1;
       bildir(parca.join(' › '));
       if (!parca.length && dosya) out.kokDosya = true;
+      // B6 (Ömer 08.12: "boş klasör hiç görülmedi"): an empty folder named like a case is shown in the status window (nothing to add yet)
+      if (parca.length && !dosya && !altlar.length && dtKokDavaAdi(parca[parca.length - 1])) { (out.bos || (out.bos = [])).push({ ad: parca[parca.length - 1], ust: parca.slice(0, -1).join('/') }); return null; }
       // 06.12 (Saltuk: "dosyaları ayrı kayıt sayıyor, klasör seçme deneyimi sıkıntılı"): the person chose ONE case folder (its name
       // carries a case number, or its sub folders are only EVRAKLAR / FOTOĞRAFLAR / ... with no case number of their own): it is that
       // one case, never one record per sub folder
       if (!parca.length && k.h) {
         const davaAdli = dtKokDavaAdi(k.h.name), hepsiBelge = altlar.length > 0 && altlar.every(([ad]) => dtKokAltBelgeAdi(ad));
-        if ((davaAdli && altlar.filter(([ad]) => dtKokGucluAd(ad)).length < 2) || (hepsiBelge && (dosya || !dtKokDavaAdi(k.h.name)))) {   // 07.12: a sub folder with a policy number is still its part
+        if ((davaAdli && altlar.filter(([ad]) => dtKokBaskaDava(k.h.name, ad)).length < 2) || (hepsiBelge && (dosya || !dtKokDavaAdi(k.h.name)))) {   // 07.12: a sub folder with a policy number is still its part
           let belge = dosya;
           for (const [, h] of altlar.slice(0, 8)) { if (belge) break; belge = await belgeVar(h); }
           if (belge) { out.tek = true; return { dava: true, isaret }; }
@@ -8630,7 +8703,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       // 07.12 test (Ömer, madde 1, 5, 9): the rules below decide whether this folder is ONE case (everything under it is its parts)
       const ad0 = parca.length ? parca[parca.length - 1] : '';
       if (parca.length && dtKokAltBelgeAdi(ad0)) return null;   // EVRAKLAR / FOTOĞRAFLAR / ... is never a case of its own: it belongs to the folder above
-      const gruplama = altlar.filter(([ad]) => dtKokGucluAd(ad)).length >= 2;   // AK260001 + AK260002 under it: a folder of cases
+      const gruplama = altlar.filter(([ad]) => dtKokBaskaDava(ad0, ad)).length >= 2;   // AK260001 + AK260002 under it: a folder of cases (B2: not its own code again, not a date)
       const davaAlt = altlar.filter(([ad]) => dtKokDavaAdi(ad));
       // the sub folders were cases or records already (a look before this rule): the folder stays as it was, never a second record
       const altBilinen = async () => { if (!bil.size) return false; for (const [ad] of altlar.slice(0, 40)) { if (bil.has(await dtKokAnahtar(parca.concat(ad).join('/')))) return true; } return false; };
@@ -9015,6 +9088,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     try { l = await dtKokTara(k, { ilerle, iptal: () => _dtKkKok.get(key) !== k }); k.sureMs = Date.now() - t0; } catch (e) { dtKokIz('read failed', (e && e.name) + ': ' + (e && e.message)); if (k.ilk) dtKokIlkKart(k, 'Could not read ' + dtKkKartAd(k) + ' (' + ((e && e.name) || 'error') + '). Gaia tries again in a moment.'); return; }   // offline share: tried again at the next look
     if (!guncel()) return;
     k.sonL = l.map(x => ({ ad: x.ad, ust: x.ust, anahtar: x.anahtar, adsiz: Boolean(x.adsiz) }));   // the status window lists these
+    k.bosL = (l.bos || []).slice(0, 200);   // B6: empty case folders (status window only)
     k.hOf = new Map(l.filter(x => x.anahtar).map(x => [x.anahtar, x.h]));   // a late record's token finds its folder here
     if (k.ilk) dtKokIlkKart(k, l.length + ' case folders found, linking them to their records...');
     dtKokGozle(k);
@@ -9073,7 +9147,15 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (isaretId && k.burada && k.burada[x.anahtar] === isaretId) isaretId = '';   // KOK-BURADA: the person chose a record here
       const benim = dtKokIsaretBenim(o);   // KOK-SAHIP: only this account's own marks hold a folder back
       if (!isaretId && benim && o.durum === 'belirsiz' && !(k.zorla && k.zorla.has(x.anahtar))) { bil.add(x.anahtar); degisti = true; dtKokNeden(k, x.anahtar, 'yapim'); continue; }
-      if (!isaretId && benim && o.durum === 'yapiliyor' && now - (Number(o.at) || 0) < DT_KOK_YAPIM_MS && (o.sekme !== dtKokSekme() || !k.aday.has(x.anahtar))) { dtKokIz('being made elsewhere', x.yol); continue; }
+      if (!isaretId && benim && o.durum === 'yapiliyor' && now - (Number(o.at) || 0) < DT_KOK_YAPIM_MS && (o.sekme !== dtKokSekme() || !k.aday.has(x.anahtar))) {
+        // KOK-CANLI: an old mark (not refreshed for 25 min), this tab's own forgotten one, or one of a closed tab of this browser is taken over
+        const bayat = now - (Number(o.at) || 0) > DT_KOK_ISARET_BAYAT || (o.sekme === dtKokSekme() && !k.aday.has(x.anahtar)) || await dtKokSekmeOlu(o.sekme);
+        if (!guncel()) return;
+        if (!bayat) { if (dtKokNedenAl(k, x.anahtar) !== 'baskasekme') { dtKokNeden(k, x.anahtar, 'baskasekme'); degisti = true; } dtKokIz('being made elsewhere', x.yol); continue; }
+        dtKokIz('an old "being made" mark (its tab is closed or it was not refreshed): taken over', x.yol);
+        (k.devral || (k.devral = {}))[x.anahtar] = String(o.sekme || '');
+        if (dtKokNedenAl(k, x.anahtar) === 'baskasekme') dtKokNeden(k, x.anahtar, null);
+      }
       if (!isaretId && o && !benim && (o.durum === 'belirsiz' || o.durum === 'yapiliyor')) dtKokIz('a mark of another account (or an old one): not held back', x.yol);
       const once = await dtKokOnceki(x, isaretId, bagIdx || (bagIdx = dtKokBagIndeks()), o && o.an, varAn, benim);
       if (once.yabanci) { isaretId = ''; dtKokIz('its .gaia names a record of another account: a new case here', x.yol); }
@@ -9107,7 +9189,10 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (!hemen && (!a || a.imza !== imza)) { k.aday.set(x.anahtar, { h: x.h, ad: x.ad, yol: x.yol, imza, at: now, deneme: a ? a.deneme : 0, sorAt: a ? a.sorAt : 0 }); continue; }
       if (hemen && !a) k.aday.set(x.anahtar, { h: x.h, ad: x.ad, yol: x.yol, imza, at: now, deneme: 0, sorAt: 0 });
       if (hemen) k.hemen.delete(x.anahtar);
-      if ((!hemen && now - a.at < DT_KOK_SAKIN) || !dosyalar.length) continue;   // a copy may still run
+      if (!hemen && now - a.at < DT_KOK_SAKIN) continue;   // a copy may still run
+      // B6 (Ömer 08.12: a folder with only an empty .txt stayed "waiting until copying ends" for good): settled and no file with
+      // anything in it: skipped, and said
+      if (!dosyalar.length) { k.aday.delete(x.anahtar); bil.add(x.anahtar); degisti = true; dtKokNeden(k, x.anahtar, 'bos'); dtKokAtlaKart(k, x.ad); dtKokIz('no file with content in it: skipped', x.yol); continue; }
       const a2 = k.aday.get(x.anahtar); a2.dosyalar = dosyalar; a2.hazir = true;
     }
     k.aday.forEach((a, an) => { if (!gorulen.has(an)) k.aday.delete(an); });   // gone / renamed / taken elsewhere
@@ -9158,8 +9243,17 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     for (const [anahtar, a] of hazir) {
       if (guncel && !guncel()) return;
       const yeniden = k.burada && idMiKk(k.burada[anahtar]) ? k.burada[anahtar] : '';
-      const r = await dtKkSunucu('kok_kilit', Object.assign({ anahtar, sekme: dtKokSekme() }, yeniden ? { yeniden } : {}));
+      const devral = k.devral && k.devral[anahtar] ? String(k.devral[anahtar]) : '';
+      let r = await dtKkSunucu('kok_kilit', Object.assign({ anahtar, sekme: dtKokSekme() }, yeniden ? { yeniden } : {}, devral ? { devral } : {}));
+      if (k.devral) delete k.devral[anahtar];
       if (!r || typeof r !== 'object') { dtKokIz('server did not answer for a folder; tried again later'); a.sorAt = Date.now(); continue; }
+      // KOK-CANLI: another tab of this person holds it; a closed tab of this browser is taken over at once
+      if (!r.sahip && !idMiKk(r.kayit) && r.tutan && await dtKokSekmeOlu(r.tutan)) {
+        dtKokIz('the folder was held by a closed tab of this browser: taken over', a.ad);
+        const r2 = await dtKkSunucu('kok_kilit', { anahtar, sekme: dtKokSekme(), devral: String(r.tutan) });
+        if (r2 && typeof r2 === 'object') r = r2;
+      }
+      a.baska = Boolean(!r.sahip && !idMiKk(r.kayit));
       if (!r.sahip) {
         // the record made for it (another computer): linked; one deleted that the server still names: asked again in a minute
         if (idMiKk(r.kayit) && dtKokTaklit()) _dtKokKendi.add(String(r.kayit));   // TAKLIT: the server's answer comes from this account's own space
@@ -9205,6 +9299,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const bizim = k.sekmeBekle || [];
     if (!bizim.length || !api) return false;
     const groups = bizim.map(([anahtar, a]) => ({ name: a.ad, token: anahtar, files: a.dosyalar || [] }));
+    try { window.__gxKokBekleyen = Math.max(0, (k.aday ? k.aday.size : 0) - bizim.length); } catch (e) {}   // B10: the uploader's title counts the folders still waiting here
     let r = false;
     try { r = api.offerAuto({ groups }, k.eylem || undefined); } catch (e) { r = false; }
     dtKokIz('folder queue', r === true ? bizim.length + ' folder(s) sent to the uploader tab' : r === 'engel' ? 'the uploader tab is not open and Chrome blocked opening it' : 'queue busy, again at the next look');
@@ -9231,7 +9326,15 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (!dtIslerOn()) return;
     const bek = k.aday ? k.aday.size : 0, yap = k.yapim ? k.yapim.size : 0, kart = 'kok-bekle:' + k.key;
     if (!bek && !yap) { try { dtIslerSil(kart); } catch (e) {} return; }
-    const line = yap ? 'Making ' + dtKkSay(yap, 'record') + ' in the uploader tab' + (bek ? ', ' + dtKkSay(bek, 'more folder') + ' waiting' : '') : dtKkSay(bek, 'new folder') + ' found, waiting until copying ends';
+    // B11 (Ömer 08.12: "hiçbir şey kopyalanmamışken: 1 yeni klasör bulundu, kopyalamanın bitmesi bekleniyor"): "copying" only for a folder
+    // whose files changed in the last minute; a ready one or one another tab makes says so
+    const now = Date.now(), al = k.aday ? Array.from(k.aday.values()) : [];
+    const baska = al.filter(a => a.baska).length, kopya = al.filter(a => !a.baska && !a.hazir && now - Number(a.at || 0) < 60000).length, hazir = bek - baska - kopya;
+    const parca = [];
+    if (hazir > 0) parca.push(dtKkSay(hazir, 'new folder') + ' ready to become ' + (hazir === 1 ? 'a record' : 'records'));
+    if (kopya > 0) parca.push(dtKkSay(kopya, 'new folder') + ' found, waiting until copying ends');
+    if (baska > 0) parca.push(dtKkSay(baska, 'new folder') + ' being made in another Gaia tab');
+    const line = yap ? 'Making ' + dtKkSay(yap, 'record') + ' in the uploader tab' + (bek ? ', ' + dtKkSay(bek, 'more folder') + ' waiting' : '') : parca.join('; ');
     dtIslerSet(kart, { title: 'New folders in ' + dtKkKartAd(k), sub: '', state: 'done', line, href: '', msg: '', onRetry: null });
   }
   function dtKokYukAcik(api) { try { return Boolean(api && typeof api.yukleyiciVar === 'function' && api.yukleyiciVar()); } catch (e) { return false; } }
@@ -9271,6 +9374,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   }
   // every 4 s (dtKkTik): the root whose look is due (one at a time; sooner while a new folder settles)
   function dtKokTik() {
+    try { dtKokCanliKanal(); } catch (e) {}   // KOK-CANLI: this tab answers "who is alive"
     try { dtKokCip(); } catch (e) {}
     try { dtKokYukIzle(); } catch (e) {}
     if (!dtKokOn() || !_dtKkKok.size) return;
@@ -9636,19 +9740,43 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       }
     }
     // the old folder goes only when nothing is left in it (a file copied in meanwhile stays where it is)
-    const bosSil = async (ust0, ad0) => {
-      let d0; try { d0 = await ust0.getDirectoryHandle(ad0); } catch (e) { return true; }
-      let dolu = false;
-      for await (const [n, c] of d0.entries()) { if (c.kind === 'directory') { if (!(await bosSil(d0, n))) dolu = true; } else dolu = true; }
-      if (dolu) return false;
-      try { await ust0.removeEntry(ad0); return true; } catch (e) { return false; }
-    };
-    const bos = await bosSil(eskiUst, ad);
-    if (!bos) dtKokIz('the old folder ' + ad + ' still holds files put in during the move: left where it is');
+    const bos = await dtKokBosSil(eskiUst, ad);
+    if (bos === 'dolu') dtKokIz('the old folder ' + ad + ' still holds files put in during the move: left where it is');
+    else if (bos !== 'ok') { dtKokBosSonra(kok, ust, ad); dtKokIz('the old empty folder ' + ad + ' could not be removed now (' + bos + '): tried again at the next looks'); }
     return { ok: true, h: yeni };
+  }
+  // B8 (Ömer 08.12: "adlandırmadan sonra eski klasör boş kalıyor; kullanıcı dosyaların silindiğini sanıyor"): Windows leaves Thumbs.db /
+  // desktop.ini in a folder, and a folder open in File Explorer cannot be removed at once. Those files do not count; a folder that could
+  // not be removed is tried again at the next looks (for a day). → 'ok' | 'dolu' (real files in it) | the error's name
+  function dtKokCop(n) { return /^(thumbs\.db|desktop\.ini|\.ds_store|\.gaia|ehthumbs\.db)$/i.test(String(n || '')) || dtKkGecici(n); }
+  async function dtKokBosSil(ust0, ad0) {
+    let d0; try { d0 = await ust0.getDirectoryHandle(ad0); } catch (e) { return 'ok'; }
+    const dolu = async (d) => { for await (const [n, c] of d.entries()) { if (c.kind === 'directory') { if (await dolu(c)) return true; } else if (!dtKokCop(n)) return true; } return false; };
+    try { if (await dolu(d0)) return 'dolu'; } catch (e) { return (e && e.name) || 'error'; }
+    try { await ust0.removeEntry(ad0, { recursive: true }); return 'ok'; } catch (e) { return (e && e.name) || 'error'; }
+  }
+  function dtKokBosSonra(kok, ust, ad) {
+    const l = (dtKokYerelAl('gx_kok_bossil') || []).filter(x => x && Date.now() - Number(x.at) < 86400000);
+    if (!l.some(x => x.ad === ad && JSON.stringify(x.ust) === JSON.stringify(ust))) l.push({ ad, ust: ust || [], at: Date.now(), kok: String((kok && kok.name) || '') });
+    dtKokYerelYaz('gx_kok_bossil', l.slice(-50));
+  }
+  async function dtKokBosTekrar(k) {
+    const l = dtKokYerelAl('gx_kok_bossil');
+    if (!Array.isArray(l) || !l.length || !k || !k.h) return;
+    const kalan = [];
+    for (const x of l) {
+      if (!x || Date.now() - Number(x.at) > 86400000) continue;
+      if (x.kok && x.kok !== k.h.name) { kalan.push(x); continue; }
+      let ust0; try { ust0 = await dtKokYolH(k.h, x.ust || [], false); } catch (e) { continue; }   // its parent is gone: nothing to do
+      const r = await dtKokBosSil(ust0, x.ad);
+      if (r === 'ok') dtKokIz('the old empty folder ' + x.ad + ' is removed now');
+      else if (r !== 'dolu') kalan.push(x);
+    }
+    dtKokYerelYaz('gx_kok_bossil', kalan.length ? kalan : null);
   }
   async function dtKokDuzenle(k, l, guncel) {
     if (window.__gxNoKokDuzen || !l.tam || !k.h) return;
+    try { await dtKokBosTekrar(k); } catch (e) {}   // B8
     const satir = new Map((state.rawRows || []).filter(r => r && !r.__gxPend && rowIdOf(r)).map(r => [rowIdOf(r), r]));
     const adla = new Map();
     l.forEach(x => { const a = dtKkKucuk(x.ad); const v = adla.get(a); if (v) v.push(x); else adla.set(a, [x]); });
@@ -9792,6 +9920,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if ((k.haric || []).indexOf(an) >= 0) return [nd === 'sonra' ? 'There before you started (you chose only new folders): left alone' : x.adsiz ? 'No plate or file number in its name: left alone (unticked)' : 'Left alone (unticked)', '#64748b', true];
     if (k.yapim instanceof Map && k.yapim.has(an)) return ['Becoming a new record in a new tab', '#b45309'];
     const a = k.aday instanceof Map ? k.aday.get(an) : null;
+    if (a && a.baska) return ['New: another open Gaia tab is making its record; waiting for it (if that tab was closed, it is taken over within 25 min)', '#b45309'];   // KOK-CANLI
     if (a) return [a.hazir ? 'New: becoming a record now' : 'New: waiting until copying ends', '#b45309'];
     const id = idOf.get(dtKkKucuk(x.ad));
     // KOK-BURADA (08.12): linked to a record of the company that this table does not show (another account made it)
@@ -9812,11 +9941,23 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (k.belirsiz && k.belirsiz.has(an)) return ['Unclear: its name fits several records, left alone (rename the folder to link it)', '#64748b'];
     if (nd.indexOf('baska:') === 0) return ['Its name matches record ' + dtKokEtiket(nd.slice(6)) + ', which is linked to another folder: left alone', '#64748b', true];
     if (nd === 'deneme') return ['Could not become a record (tried 3 times): left alone', '#b91c1c', true];
+    if (nd === 'baskasekme') return ['Another open Gaia tab is making its record; waiting for it (if that tab was closed, it is taken over within 25 min)', '#b45309'];   // KOK-CANLI
     if (nd === 'yapim') return ['No record came back for it in 45 min. Check the table first; if it is not there, Sync the folders left alone makes it again', '#b91c1c', true];
     if (nd === 'ilk') return ['There before the watching started: left alone', '#64748b', true];
     if (nd.indexOf('bitmedi:') === 0) { const p = nd.split(':'), not = p.slice(2).join(':'); return [(p[1] === 'skip' ? 'Skipped by the upload tab' : 'Not created by the upload tab') + (not ? ': ' + not.replace(/\.\s*$/, '') : '') + '. Sync the folders left alone tries again', '#b91c1c', true]; }
     if (nd === 'adsiz') return ['No plate or file number in its name: left alone. Rename the folder, or press Sync the folders left alone', '#64748b', true];
+    if (nd === 'bos') return ['Skipped: no file with anything in it (empty files only). Put documents in, then press Sync the folders left alone', '#64748b', true];   // B6
+    if (x.bos) return ['Empty: nothing to add yet. It becomes a record when documents are put in', '#64748b'];   // B6
     return ['Not linked: it was there before (left alone)', '#64748b', true];
+  }
+  // B6: one card per root for the folders skipped (the newest name shown)
+  function dtKokAtlaKart(k, ad) {
+    k.atlaN = (k.atlaN || 0) + 1;
+    const line = (k.atlaN === 1 ? 'The folder ' + ad + ' in ' + dtKkKartAd(k) + ' was skipped: it has no file with anything in it.' : k.atlaN + ' folders in ' + dtKkKartAd(k) + ' were skipped (the last: ' + ad + '): they have no file with anything in it.') + ' Put documents in, then press Sync the folders left alone.';
+    if (!dtIslerOn()) { showWakeToast(line, 'success'); return; }
+    const kart = 'kok-atla:' + k.key;
+    dtKkKartAc(kart);
+    dtIslerSet(kart, { title: 'Skipped', sub: '', state: 'done', line, href: '', msg: '', altLabel: '', onAlt: null });
   }
   // --- KOK-BURADA (08.12, Saltuk: a new account of the same company synced the root: "4 kaydına bağlı", the uploader stayed idle;
   // "var olan kayda bağla, açıkça söyle"). The server keeps the record made for a folder per company: another account's record is linked
@@ -9944,7 +10085,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       const idOf = new Map();
       _dtKk.forEach((b, id) => { if (b && (b.kaynak === 'kok' || b.kaynak === 'bagla') && b.ad) idOf.set(dtKkKucuk(b.ad), id); });
       const l = Array.isArray(k.sonL) ? k.sonL : [];
-      const satir = l.map(x => [x, dtKokKlasorDurum(k, x, idOf)]);
+      const satir = l.map(x => [x, dtKokKlasorDurum(k, x, idOf)]).concat((Array.isArray(k.bosL) ? k.bosL : []).map(b => { const x = { ad: b.ad, ust: b.ust, anahtar: 'bos:' + b.ust + '/' + b.ad, bos: true }; return [x, dtKokKlasorDurum(k, x, idOf)]; }));   // B6
       const bagli = satir.filter(([, d]) => d[1] === '#15803d' || d[1] === '#1d4ed8').length, yeni = satir.filter(([, d]) => d[1] === '#b45309').length, hata = satir.filter(([, d]) => d[1] === '#b91c1c').length, baska = satir.filter(([, d]) => d[1] === DT_KOK_BASKA_RENK).length;
       const sn = k.sonAt ? Math.max(0, Math.round((Date.now() - k.sonAt) / 1000)) : -1;
       const ust = k.izinYok ? 'Gaia has no permission for this folder: press the chip on the toolbar to allow it.'
@@ -9953,13 +10094,13 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         : l.length + ' case folders: ' + bagli + ' linked to their records, ' + yeni + ' becoming new records' + (baska ? ', ' + baska + ' linked to records not in this table' : '') + (hata ? ', ' + hata + ' failed' : '') + '. Last look ' + sn + ' s ago.';
       yaz(o.querySelector('.a'), ust);
       const liste = o.querySelector('.l');
-      const birak = satir.filter(([, d]) => d[2]).map(([x]) => x.anahtar);
+      const birak = satir.filter(([x, d]) => d[2] && !x.bos).map(([x]) => x.anahtar);
       liste.dataset.birak = birak.join(',');
       const z = o.querySelector('.z');
       z.hidden = !birak.length || k.okunuyor;
       const bu = o.querySelector('.bu');   // KOK-BURADA
       if (bu) { bu.hidden = !baska || k.okunuyor; yaz(bu, 'Make records here (' + baska + ')'); }
-      const imza = (dtGezOn() ? 'g|' : '') + satir.map(([x, d]) => x.anahtar + d[0]).join('|');   // GEZGINDE-AC: the Open buttons come when the extension says it can
+      const imza = (dtGezOn() ? 'g|' : '') + satir.map(([x, d]) => x.anahtar + d[0] + (x.bos ? '' : dtKokNotAl(x.anahtar))).join('|');   // GEZGINDE-AC: the Open buttons come when the extension says it can
       if (liste.dataset.imza === imza) return;
       liste.dataset.imza = imza;
       liste.textContent = '';
@@ -9972,6 +10113,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         const w = document.createElement('div'); w.style.cssText = 'font-size:12px;color:' + d[1];
         w.textContent = d[0];
         sol.appendChild(n); sol.appendChild(w); r.appendChild(sol);
+        const not = x.bos ? '' : dtKokNotAl(x.anahtar);   // B7: files left out of its record
+        if (not) { const nn = document.createElement('div'); nn.style.cssText = 'font-size:12px;color:' + DT_KOK_BASKA_RENK; nn.textContent = not; sol.appendChild(nn); }
         if (dtGezOn()) {   // GEZGINDE-AC
           const ac = document.createElement('button');
           ac.type = 'button'; ac.textContent = 'Open'; ac.title = 'Open this folder in Windows File Explorer';
@@ -10226,6 +10369,33 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   }
   // 07.12 test (Ömer, madde 7 ve 10): a folder the upload tab skipped or could not make is no longer "becoming a new record in a new tab"
   // for 45 min: it is left alone with the tab's reason (the card and the status window say the same); Sync the folders left alone tries again
+  // B7 (Ömer 08.12): a record made from a case folder with files left out (a record takes up to 200): the note stays with the folder (its
+  // key) for 30 days on this computer; the status window and the Documents panel say it
+  function dtKokNotlar() { const o = dtKokYerelAl('gx_kok_not'); return o && typeof o === 'object' ? o : {}; }
+  function dtKokNotGeldi(m) {
+    try {
+      const l = m && Array.isArray(m.l) ? m.l : [];
+      if (!l.length) return;
+      const o = dtKokNotlar(), now = Date.now();
+      Object.keys(o).forEach(an => { if (!o[an] || now - Number(o[an].at) > 30 * 86400000) delete o[an]; });
+      l.forEach(x => { const an = String((x && x.token) || ''); if (/^[a-f0-9]{64}$/.test(an) && x.note) o[an] = { not: String(x.note).slice(0, 300), at: now }; });
+      dtKokYerelYaz('gx_kok_not', o);
+      dtKokIz('notes from the upload tab', l.map(x => (x.ad || '') + ': ' + x.note).join(' | '));
+      try { dtKokPanelCiz(); dtGezPaintActs(); } catch (e) {}
+    } catch (e) {}
+  }
+  function dtKokNotAl(an) { const x = an ? dtKokNotlar()[an] : null; return x && x.not ? String(x.not) : ''; }
+  // the note of a record's folder (its key in a watched root)
+  function dtKokKayitNot(id) {
+    const bag = _dtKk.get(id);
+    if (!bag) return '';
+    const ad = dtKkKucuk(bag.ad || (bag.h && bag.h.name) || '');
+    for (const k of _dtKkKok.values()) {
+      const l = Array.isArray(k && k.sonL) ? k.sonL.filter(x => dtKkKucuk(x.ad) === ad) : [];
+      for (const x of l) { const n = dtKokNotAl(x.anahtar); if (n) return n; }
+    }
+    return '';
+  }
   function dtKokBitmedi(m) {
     try {
       const l = m && Array.isArray(m.l) ? m.l : [];
@@ -10808,7 +10978,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const ks = _dtSirali.get(dtSiraliKey(g.id, 'klasor'));
     const zipBtn = (window.__gxNoIndirZip || (ks && ks.st === 'working')) ? ''   // GX-INDIR-ZIP: while a folder / ZIP job runs, its progress is on the button before
       : '<button class="dt-gez-act" type="button" data-gez-act="job" data-bicim="klasor" data-kip="zip" title="All documents as one ZIP download, numbered in office order (no folder to pick)">Download all (ZIP)</button>';
-    box.innerHTML = dtGezActHtml(g.id, 'klasor') + zipBtn + dtGezActHtml(g.id, 'pdf') + dtKkBaglaHtml(g.id)
+    const kokNot = (() => { try { return dtKokKayitNot(g.id); } catch (e) { return ''; } })();   // B7
+    box.innerHTML = (kokNot ? '<div class="dt-gez-kok-not" style="flex-basis:100%;font-size:12px;color:#a16207;margin:0 0 6px">' + escapeHtml(kokNot) + '</div>' : '') + dtGezActHtml(g.id, 'klasor') + zipBtn + dtGezActHtml(g.id, 'pdf') + dtKkBaglaHtml(g.id)
       + (dtKuralVar() ? `<button class="dt-gez-act${g.kural ? ' is-on' : ''}" type="button" data-gez-act="kural" aria-expanded="${g.kural ? 'true' : 'false'}" title="Write how your company wants files ordered and named">Folder rules</button>` : '');   // EVRAK-BIRAK: "Add files" is the drop area in the list now
     if (had) { const f = box.querySelector('[data-bicim="' + had + '"]'); if (f) try { f.focus({ preventScroll: true }); } catch (e) {} }
   }
@@ -11087,7 +11258,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   }
   // EKLE-GIZLI (16.11 Saltuk: "formun arkada görünmesi de hoşuma gitmedi"): kaydın yan paneli iş boyunca görünmez (form window.__gxPanelGizle)
   function dtEklePanel(on) { try { if (typeof window.__gxPanelGizle === 'function') window.__gxPanelGizle(on); } catch (e) {} }
+  // B9 (Ömer 08.12): a record at its file limit: Try again cannot help, so it is not offered (old copies of the form said it in English)
   function dtEkleSayfaHata(j, msg) {
+    if (/most files it (accepts|takes)/i.test(String(msg || ''))) { j.dolu = true; msg = 'This record already has the most files it takes. Remove some of its documents first; adding again does not help.'; }
     j.st = 'error'; j.msg = msg;
     if (j.kayit) { try { dtKkIsBosalt(j); } catch (e) {} }   // KLASOR-IZLE: no Try again after a broken save: the in-memory copies go
     dtEklePanel(false);
@@ -11125,6 +11298,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       j.st = 'done'; j.k = Math.max(0, Math.min(j.n, Number(o.k) || j.n)); j.not = String(o.not || ''); j.doneAt = Date.now();
       dtEkleSonYaz(j.rid, j.k);   // EK-SAYIM
       try { dtKokYuklendi(j); } catch (e) {}   // KOK: the folder gets Gaia's names after Gaia reads them
+      // B5 (Ömer 08.12: "satıra bırakılan dosya kayda gitti, klasöre yazılmadı"): files dropped on a row go into the record's folder on
+      // this computer too (the helper tab path did it; this in-page path did not). Files that came FROM the folder (KLASOR-IZLE) are there already
+      if (!j.klasor) { try { dtKkEkSonra(j); } catch (e) {} }
       try { dtKkIsBosalt(j); } catch (e) {}   // KLASOR-IZLE: the in-memory copies go (a done job is not tried again)
       setTimeout(() => { if (!dtEkleSayfaAktif(null)) dtEklePanel(false); try { dtKkIzleSecimGeri(j); } catch (e) {} }, 4000);
     }
@@ -11172,7 +11348,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
           const b = e.target && e.target.closest ? e.target.closest('[data-ev]') : null;
           const cur = v.__is;
           if (!b || !cur) return;
-          if (b.getAttribute('data-ev') === 'retry' && cur.st === 'error' && !cur.kayit) { dtEkleCalistir(cur); return; }
+          if (b.getAttribute('data-ev') === 'retry' && cur.st === 'error' && !cur.kayit && !cur.dolu) { dtEkleCalistir(cur); return; }
           if (b.getAttribute('data-ev') === 'close') dtEklePerdeKapat(v);
         });
         v.addEventListener('keydown', (e) => { if (e.key === 'Escape' && v.__is && (v.__is.st === 'error' || v.__is.st === 'done')) dtEklePerdeKapat(v); });
@@ -11194,7 +11370,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       v.classList.toggle('is-err', j.st === 'error');
       v.classList.toggle('is-ok', j.st === 'done');
       const rb = v.querySelector('[data-ev="retry"]');
-      if (rb) rb.hidden = !(j.st === 'error' && !j.kayit);
+      if (rb) rb.hidden = !(j.st === 'error' && !j.kayit && !j.dolu);
       v.hidden = false;
       if (j.st === 'error') { try { (rb && !rb.hidden ? rb : v.querySelector('[data-ev="close"]')).focus(); } catch (e) {} }
       else if (ilk) { try { v.querySelector('.gx-ev-card').focus(); } catch (e) {} }
@@ -11212,7 +11388,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     else if (j.st === 'done') kart = { title: 'Added ' + dtEkleAd(j.k), sub: kime, state: 'done', k: j.k, n: j.n, line: [j.k < j.n ? (j.n - j.k) + ' could not be added.' : '', DT_EK_TAMAM_NOT, j.not].filter(Boolean).join(' ') };
     else kart = { title: 'Files not added', sub: kime, state: 'error', msg: j.msg, line: '' };
     if (kart.state !== 'error') kart.msg = '';   // the card keeps earlier fields: the error shows its own sentence, not the last line
-    kart.onRetry = j.st === 'error' && !j.kayit ? () => dtEkleCalistir(j) : null;
+    kart.onRetry = j.st === 'error' && !j.kayit && !j.dolu ? () => dtEkleCalistir(j) : null;
     kart.href = '';
     dtIslerSet('ekle:' + j.id, kart);
     dtEkleGezBoya(j.rid);
@@ -11238,7 +11414,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     // 01.12 test (Ömer: "Eklenmedi yazıyor, neden yok"): a failed add says why here too, with Try again when nothing was saved
     l.filter(j => j.st === 'error' && j.msg).forEach(j => {
       satir.push(`<li class="dt-gez-nerr" role="status"><span>${escapeHtml(j.msg)}</span>`
-        + (j.kayit ? '' : `<button class="dt-gez-btn" type="button" data-gez-act="ekle-tekrar" data-is="${escapeHtml(j.id)}">Try again</button>`) + '</li>');
+        + (j.kayit || j.dolu ? '' : `<button class="dt-gez-btn" type="button" data-gez-act="ekle-tekrar" data-is="${escapeHtml(j.id)}">Try again</button>`) + '</li>');
     });
     return `<div class="dt-gez-new" aria-live="polite"><div class="dt-gez-new-h">New</div><ul class="dt-gez-list">${satir.join('')}</ul></div>`;
   }
@@ -11549,7 +11725,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (act === 'download' && i >= 0) { dtGezDownload(g, i); return; }
     if (act === 'add' || act === 'pick') { event.preventDefault(); dtGezEkleSec(g, el); return; }   // EVRAK-KLASOR / EVRAK-BIRAK
     if (act === 'ask-ok') { event.preventDefault(); dtIslerKaynak(el); dtEkleBaslat(g); return; }
-    if (act === 'ekle-tekrar') { event.preventDefault(); const j = _dtEkle.get(el.getAttribute('data-is') || ''); if (j && j.st === 'error' && !j.kayit) dtEkleCalistir(j); return; }
+    if (act === 'ekle-tekrar') { event.preventDefault(); const j = _dtEkle.get(el.getAttribute('data-is') || ''); if (j && j.st === 'error' && !j.kayit && !j.dolu) dtEkleCalistir(j); return; }
     if (act === 'kk-geri') { event.preventDefault(); dtIslerKaynak(el); dtKkGeriAl(g.id); return; }   // KAYIT-KLASOR
     if (act === 'kk-bagla') { event.preventDefault(); dtIslerKaynak(el); try { dtKkBagla(g.raw); } catch (e) {} return; }   // KLASOR-BAGLA: synchronous up to the folder dialog
     if (act === 'kk-coz') { event.preventDefault(); dtKkCoz(g.id); return; }
@@ -11737,6 +11913,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       // EK-SAYIM: a ready claim (Ready ✓) that new documents are completing
       if (value === DT_PAKET_BADGE && dtNormKey(c.id || '') === 'claim') {
         try { const p = instance.toPhysicalRow(row), dr = state.displayRows[p], raw = dr ? state.rawRows[dr.__sourceIndex] : null; const st = dtClaimWaitState(raw); if (st === 'completing' || st === 'ekfail') { dtRenderClaimWait(td, st, raw); return; } } catch (e) {}
+        // B9 (Ömer 08.12: tabloda "Ready ✓"): the cell value stays the marker, the person reads their language
+        if (dtStageTr()) { dtAppendText(td, 'Hazır ✓'); return; }
       }
 
       if (kind === 'number') { dtAppendText(td, typeof value === 'number' ? dtNumberText(c, value) : dtRawText(value)); return; }
@@ -19790,10 +19968,22 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   function dtBulkHasFiles(e) {
     try { return Array.from((e.dataTransfer && e.dataTransfer.types) || []).indexOf('Files') >= 0; } catch (_) { return false; }
   }
+  // B14 (Ömer 08.12: "Console'da yalnız table @99f3b98 görünüyor, rev değil"): once per page, the live revision the guide asks to check
+  function dtSurumYaz() {
+    try {
+      if (window.__gxRevYazildi) return;
+      const el = window.__gxEl, m = el && el.manifest;
+      if (!m || !m.rev) { setTimeout(dtSurumYaz, 3000); return; }
+      window.__gxRevYazildi = true;
+      const c = (ad) => { const e = m.elements && m.elements[ad]; return e && e.commit ? String(e.commit).slice(0, 7) : '-'; };
+      console.info('[Gaia] live version rev ' + m.rev + ' · table @' + c('table') + ' · form @' + c('form') + ' · lang-tr @' + c('lang-tr') + (m.channel && m.channel !== 'main' ? ' [' + m.channel + ']' : ''));
+    } catch (e) {}
+  }
   function attachBulkFolders() {
+    try { dtSurumYaz(); } catch (_) {}
     // BULK-ACTS (13.11): the form remembers this table's actions under this key, so the folder card can offer them before
     // Bubble sends the form its data (15-23 s after the page opens)
-    window.__dtBulkKey = () => (state.columns || []).filter(c => c && !c.__uiOnly && c.id).map(c => String(c.id)).sort().join('|');
+    window.__dtBulkKey = () => (state.columns || []).filter(c => c && !c.__uiOnly && !c.__pending && c.id).map(c => String(c.id)).sort().join('|');
     try { dtSatirBirakAttach(); } catch (_) {}   // EVRAK-BIRAK: files dropped on a row go to that record's folder
     if (!els.wrapper || !els.foldersButton || !els.foldersInput || els.wrapper.__dtBulkBound) return;
     els.wrapper.__dtBulkBound = true;

@@ -5156,15 +5156,31 @@
       function bdf_altBelgeAdi(ad) {
         const n = String(ad || "").toLocaleLowerCase("tr").replace(/ğ/g, "g").replace(/ı/g, "i").replace(/ş/g, "s").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ç/g, "c")
           .replace(/[_\-.]+/g, " ").replace(/\s+/g, " ").trim();
-        return /^(\d+ )?(evrak(lar)?|ek(ler)?|ek evrak(lar)?|(hasar |ekspertiz |arac |kaza |olay yeri )?(foto(graf)?(lar|lari)?)|resim(ler)?|belge(ler)?|dokuman(lar)?|tutanak(lar)?|rapor(lar)?|tarama(lar)?|olay yeri|sorgu(lar)?|onarim|tamir|servis|fatura(lar)?|police|ruhsat|ehliyet|video(lar)?|yazisma(lar)?|mail(ler)?|photos?|pictures?|images?|documents?|docs|scans?)$/.test(n);
+        return /^(\d+ )?(evrak(lar)?|ek(ler)?|ek evrak(lar)?|(hasar |ekspertiz |arac |kaza |olay yeri )?(foto(graf)?(lar|lari)?)|resim(ler)?|belge(ler)?|dokuman(lar)?|tutanak(lar)?|rapor(lar)?|tarama(lar)?|olay yeri|sorgu(lar)?|sorgulama(lar)?|sbm( .*)?|tramer( .*)?|whatsapp( .*)?|onarim|tamir|servis|fatura(lar)?|police|ruhsat|ehliyet|video(lar)?|yazisma(lar)?|mail(ler)?|photos?|pictures?|images?|documents?|docs|scans?)$/.test(n);
       }
       function bdf_davaAdi(ad) {
         const t0 = String(ad || "").toLocaleUpperCase("tr");
         const t = t0.replace(/(^|[^\d])((?:19|20)\d{2})(?!\d)/g, (m, a, y, i, str) => (/-\s*$/.test(str.slice(0, i + a.length)) ? m : a + " "));   // 06.12: a year ("Aralık 2026") is no case number; after a dash it is a file number
         return /\d{5,}/.test(t) || /[A-ZÇĞİÖŞÜ]{1,4}\s*-?\s*\d{4,}/.test(t) || bdf_plakaVar(t0);   // 07.12: a plate ending in 2015 is still a plate
       }
+      // B2 (Ömer 08.12): tarih ve saat ("2026-08-20 at 10.11.12") plaka sanılmaz
+      function bdf_tarihSil(t) { return String(t || "").replace(/\d{1,4}[-./]\d{1,2}[-./]\d{1,4}/g, " ").replace(/(^|[^\d])\d{1,2}[.:]\d{2}(?:[.:]\d{2})?(?![\d])/g, "$1 "); }
       function bdf_plakaVar(t0) {
-        return /(^|[^\dA-ZÇĞİÖŞÜ])(0[1-9]|[1-7]\d|8[01])\s*[A-ZÇĞİÖŞÜ]{1,3}\s*\d{2,4}($|[^\d])/.test(String(t0 || "").toLocaleUpperCase("tr"));
+        return /(^|[^\dA-ZÇĞİÖŞÜ])(0[1-9]|[1-7]\d|8[01])\s*[A-ZÇĞİÖŞÜ]{1,3}\s*\d{2,4}($|[^\d])/.test(bdf_tarihSil(String(t0 || "").toLocaleUpperCase("tr")));
+      }
+      function bdf_kodlar(ad) {
+        const t = bdf_tarihSil(String(ad || "").toLocaleUpperCase("tr")), out = new Set();
+        (t.match(/[A-ZÇĞİÖŞÜ]{2,4}-?\d{6,}/g) || []).forEach((x) => out.add(x.replace(/[^0-9A-ZÇĞİÖŞÜ]/g, "")));
+        let m; const re = /(^|[^\dA-ZÇĞİÖŞÜ])((?:0[1-9]|[1-7]\d|8[01])\s*[A-ZÇĞİÖŞÜ]{1,3}\s*\d{2,4})(?=$|[^\d])/g;
+        while ((m = re.exec(t))) out.add(m[2].replace(/\s+/g, ""));
+        return out;
+      }
+      // B2: alt klasör üstün kendi kodunu taşıyorsa (2026-08/ALL260003 …) onun parçasıdır, ayrı dava değil
+      function bdf_baskaDava(ust, ad) {
+        if (!bdf_gucluAd(ad)) return false;
+        const u = bdf_kodlar(ust);
+        if (!u.size) return true;
+        return !Array.from(bdf_kodlar(ad)).some((x) => u.has(x));
       }
       // 07.12 test (Ömer: "dava klasörünün alt klasörleri hiçbir koşulda ayrı kayıt açmasın"): a name that IS a case code (AK260001) or
       // carries a plate; a policy number inside a sub folder name (SBM TRAMER SORGU 1234567) is not. 2 or more such sub folders: a folder of cases
@@ -5174,7 +5190,7 @@
       }
       function bdf_tekDosyaMi(ad, altAdlar) {
         const l = (altAdlar || []).filter(Boolean);
-        return l.length > 0 && ((bdf_davaAdi(ad) && l.filter(bdf_gucluAd).length < 2) || l.every(bdf_altBelgeAdi));
+        return l.length > 0 && ((bdf_davaAdi(ad) && l.filter((x) => bdf_baskaDava(ad, x)).length < 2) || l.every(bdf_altBelgeAdi));
       }
 
       // Bırakılan öğeler -> Promise<{ groups:[{name, files, truncated}], loose, more }>
@@ -5730,7 +5746,10 @@
             return;
           }
           const p = bdf_bulkProgress();
-          const want = `(${Math.min(p.finished + 1, p.total)}/${p.total} · ${p.pct}%) ${cur.replace(prefix, "")}`;
+          // B10 (Ömer 08.12: "her klasörde (1/1 · n%)"): the root sync sends folders as they settle; the title counts the folders done in
+          // this run of batches and the ones still waiting in the person's page
+          const once = Number(G.baslikOnce || 0), bek = Number(G.tabBekleyen || 0);
+          const want = `(${Math.min(once + p.finished + 1, once + p.total)}/${once + p.total + bek} · ${p.pct}%) ${cur.replace(prefix, "")}`;
           if (cur !== want) document.title = want;
           G.titleSet = true;
         } catch (_) { }
@@ -6202,6 +6221,11 @@
               const groups = (m.groups || []).filter((g) => g && g.name && Array.isArray(g.files));
               console.log("[BULK] upload tab got folders", { folders: groups.length, action: m.action ? m.action.name : "" });
               G.offer = { action: m.action || null, groups };
+              // B10: a batch right after the last one continues its count in the tab title
+              const nowB = Date.now();
+              G.baslikOnce = G.sonBitisAt && nowB - G.sonBitisAt < 180000 ? Number(G.baslikOnce || 0) + Number(G.sonToplam || 0) : 0;
+              G.sonToplam = groups.length;
+              G.tabBekleyen = Math.max(0, Math.min(500, Number(m.bekleyen) || 0));
               bdf_bulkStart(groups);
               // Bu sekmenin formu aksiyonları henüz vermediyse seçim yine geçerli: kaydetme adımı aksiyonu bekler (BULK-ACTS).
               if (!G.action && m.action && m.action.name) G.action = { id: String(m.action.id || ""), name: String(m.action.name) };
@@ -6242,7 +6266,10 @@
               // YUK-UYANIK: kişinin sayfası "orada mısın" der; mesaj sayaç yavaşlamasına takılmaz, hemen duyurulur (ve boşsa "hazırım" denir)
               G.yukChan.onmessage = (ev) => { const m = ev && ev.data; if (m && m.t === "ping") { G.yukDuyuruAt = 0; G.tabReadyAt = 0; try { bdf_bulkTabWorkerTick(); } catch (_) { } } };
             }
-            G.yukChan.postMessage({ t: "here", id, user: bdf_bulkUserKey(), tkey: bdf_bulkTableKey(), busy: Boolean(G.tabGot || G.running) });
+            // B1 (Ömer 08.12): Bubble tabloyu yeniden çizerken sütunlar bir an boş kalır; boş kimlik duyurulmaz, son bilinen gider
+            const tk = bdf_bulkTableKey();
+            if (tk) G.yukTkeySon = tk;
+            G.yukChan.postMessage({ t: "here", id, user: bdf_bulkUserKey(), tkey: tk || G.yukTkeySon || "", busy: Boolean(G.tabGot || G.running) });
           } catch (_) { }
         }
         if (G.tabCloseAt && now >= G.tabCloseAt && !G.running) {
@@ -6279,6 +6306,7 @@
         // BULK-YUK: iş bitti, sekme açık kalır ve sıradaki işi bekler
         if (G.tabResetAt && now >= G.tabResetAt && !G.running) {
           G.tabResetAt = 0;
+          G.sonBitisAt = now;   // B10
           G.tabGot = false;
           G.tabDoneSent = false;
           G.tabReq = "";
@@ -6301,6 +6329,7 @@
             if (!G.yuklar) G.yuklar = {};
             if (m.t === "bye") {
               delete G.yuklar[m.id];
+              if (G.yukW) delete G.yukW[m.id];
               if (G.yukYeni && G.yukYeni.id === m.id) G.yukYeni = null;
               G.yukGittiAt = Date.now();
               console.log("[BULK] the uploader tab was closed", { id: m.id });
@@ -6317,8 +6346,13 @@
         const G = BDF_BULK;
         const now = Date.now();
         const user = bdf_bulkUserKey(), tkey = bdf_bulkTableKey();
-        const canli = Object.values(G.yuklar || {}).filter((y) => bdf_bulkYukAcikMi(y, now) && y.tkey && y.tkey === tkey && (!user || !y.user || y.user === user));
-        canli.sort((a, b) => (Number(now - a.at > BDF_BULK_YUK_TAZE_MS) - Number(now - b.at > BDF_BULK_YUK_TAZE_MS)) || (Number(a.busy) - Number(b.busy)) || (b.at - a.at));
+        // B1 (Ömer 08.12, "her tıklamada yeni yükleyici sekmesi açılıyor"): tablo kimliği sütunlardan çıkar ve Bubble yeniden çizerken bir an
+        // değişir; aynı kişinin açık yükleyicisi kimlik tutmasa da açık sayılır (aynı tablo önce). Gerçekten başka tabloyu açmış yükleyici
+        // işi "table" diye geri çevirir; o yükleyici 5 dk kullanılmaz (yukRed).
+        const red = G.yukRed || {};
+        const canli = Object.values(G.yuklar || {}).filter((y) => bdf_bulkYukAcikMi(y, now) && !(now - Number(red[y.id] || 0) < 300000) && (!user || !y.user || y.user === user));
+        const tablo = (y) => Number(!(y.tkey && tkey && y.tkey === tkey));
+        canli.sort((a, b) => (tablo(a) - tablo(b)) || (Number(now - a.at > BDF_BULK_YUK_TAZE_MS) - Number(now - b.at > BDF_BULK_YUK_TAZE_MS)) || (Number(a.busy) - Number(b.busy)) || (b.at - a.at));
         if (canli.length) {
           if (now - canli[0].at > BDF_BULK_YUK_TAZE_MS) bdf_bulkYukPing();
           return { id: canli[0].id, w: (G.yukW && G.yukW[canli[0].id]) || null };
@@ -6333,6 +6367,12 @@
         let acik = false;
         try { acik = Boolean(p && p.w && !p.w.closed); } catch (_) { acik = false; }
         if (acik && now - p.at < BDF_BULK_TAB_READY_MS) return { id: p.id, w: p.w };
+        // B1: bu sayfanın açtığı ve hâlâ açık olan pencere (pencere tutamacı kapanmayı kesin bilir) yükleyicidir; yenisi açılmaz
+        for (const [wid, w] of Object.entries(G.yukW || {})) {
+          let ac = false;
+          try { ac = Boolean(w && !w.closed); } catch (_) { ac = false; }
+          if (ac && !(now - Number(red[wid] || 0) < 300000)) return { id: wid, w };
+        }
         return null;
       }
 
@@ -6455,12 +6495,15 @@
           if (m.req && m.req !== R.req) return;   // aynı yükleyicide başka sekmenin işi
           if (m.t === "ready" && !R.sent) {
             R.sent = true;
-            chan.postMessage({ t: "go", req: R.req, groups: R.groups, action: R.action, tkey: R.tkey, user: R.user });
+            let bekleyen = 0;
+            try { bekleyen = Math.max(0, Math.min(500, Number(window.__gxKokBekleyen) || 0)); } catch (_) { bekleyen = 0; }   // B10
+            chan.postMessage({ t: "go", req: R.req, groups: R.groups, action: R.action, tkey: R.tkey, user: R.user, bekleyen });
           } else if (m.t === "accepted") {
             R.state = "run";
             bdf_bulkRender();
           } else if (m.t === "refused") {
             if (m.why === "busy") { R.sent = false; R.state = "queued"; R.at = Date.now(); bdf_bulkRender(); return; }
+            if (m.why === "table" || m.why === "user") { G.yukRed = Object.assign(G.yukRed || {}, { [R.id]: Date.now() }); console.warn("[BULK] the uploader tab has another table open: not used for 5 min", { id: R.id }); }
             R.state = "refused";
             R.why = m.why || "";
             bdf_bulkKokGeri(R);
@@ -6835,9 +6878,12 @@
         try {
           if (typeof BroadcastChannel !== "function") return;
           const l = (jobs || []).filter((j) => j && j.st !== "done" && j.group && j.group.token).map((j) => ({ token: String(j.group.token), ad: String(j.name || ""), st: String(j.st || ""), note: String(j.note || j.msg || "").slice(0, 200) }));
-          if (!l.length) return;
+          // B7 (Ömer 08.12: "380 dosyanın dışarıda kaldığı hiçbir yerde yazmıyor"): a record made with a note (files left out) tells the table too
+          const notlu = (jobs || []).filter((j) => j && j.st === "done" && j.note && j.group && j.group.token).map((j) => ({ token: String(j.group.token), ad: String(j.name || ""), note: String(j.note).slice(0, 300) }));
+          if (!l.length && !notlu.length) return;
           const ch = new BroadcastChannel("gx-kayit-klasor");
-          ch.postMessage({ t: "kok-bitmedi", l });
+          if (l.length) ch.postMessage({ t: "kok-bitmedi", l });
+          if (notlu.length) ch.postMessage({ t: "kok-not", l: notlu });
           setTimeout(() => { try { ch.close(); } catch (_) { } }, 1000);
         } catch (_) { }
       }
@@ -16224,7 +16270,7 @@
             feeder.feed(t.files, "Add files", (ok, msg) => {
               if (verildi) return;
               verildi = true;
-              if (ok === false) { bdfKlasorOtoKey = ""; rapor({ st: "error", msg: ({ full: "The folder already has the most files it accepts.", notready: "The file was not ready. Try again.", type: "These files are not a supported type.", read: "The files could not be read." })[msg] || "The files could not be added. Try again." }); return; }
+              if (ok === false) { bdfKlasorOtoKey = ""; rapor({ st: "error", msg: ({ full: "This record already has the most files it takes. Remove some of its documents first; adding again does not help.", notready: "The file was not ready. Try again.", type: "These files are not a supported type.", read: "The files could not be read." })[msg] || "The files could not be added. Try again." }); return; }
               bdf_klasorOtoIzle(t, field, n, onceki, dzBase);
             });
             return;
@@ -16232,7 +16278,7 @@
           const kart = (state, line) => { try { if (window.__gxIsler && t.kart) window.__gxIsler.set(t.kart, { title: "Add to folder", sub: t.etiket || "", state, line, k: 0, n: 0 }); } catch (_) { } };
           kart("working", `Uploading ${n} file${n === 1 ? "" : "s"} into the folder`);
           feeder.feed(t.files, "Add files", (ok, msg) => {
-            if (ok === false) { kart("error", ({ full: "The folder already has the most files it accepts.", notready: "The form was not ready. Try again.", type: "These files are not a supported type.", read: "The files could not be read." })[msg] || "The files could not be added. Try again."); return; }
+            if (ok === false) { kart("error", ({ full: "This record already has the most files it takes. Remove some of its documents first; adding again does not help.", notready: "The form was not ready. Try again.", type: "These files are not a supported type.", read: "The files could not be read." })[msg] || "The files could not be added. Try again."); return; }
             kart("done", `${n} file${n === 1 ? "" : "s"} in the folder. Press Save to keep them.`);
             bdf_showToast(`${n} file${n === 1 ? "" : "s"} added to the folder. Press Save to keep them.`, "info");
           });
