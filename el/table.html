@@ -8472,7 +8472,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const yapim = k.yapim instanceof Map ? Array.from(k.yapim.entries()).map(([an, y]) => ({ an, h: y.h, ad: y.ad, at: y.at })) : (Array.isArray(k.yapim) ? k.yapim : []);
     if (k.birakildi) return Promise.resolve(null);   // a root stopped here or in another tab is never written back
     return dtKkYaz(k.key, { h: k.h, ad: k.ad || '', at: k.at, v: 2, u: _dtKkUid || '', bilinen: Array.isArray(k.bilinen) ? k.bilinen.slice(-40000) : null, haric: Array.isArray(k.haric) ? k.haric.slice(-40000) : [], eylem: k.eylem || null, yapim, neden: k.neden && typeof k.neden === 'object' ? k.neden : {}, eksikOgren: Boolean(k.eksikOgren),
-      kaynak: k.kaynak && typeof k.kaynak === 'object' ? k.kaynak : {}, taklitBekle: k.taklitBekle && typeof k.taklitBekle === 'object' ? k.taklitBekle : {}, taklitSay: Number(k.taklitSay) || 0 });
+      kaynak: k.kaynak && typeof k.kaynak === 'object' ? k.kaynak : {}, taklitBekle: k.taklitBekle && typeof k.taklitBekle === 'object' ? k.taklitBekle : {}, taklitSay: Number(k.taklitSay) || 0, burada: k.burada && typeof k.burada === 'object' ? k.burada : {} });
   }
   // the case folders under the root: [{ h, ad, yol, ust, anahtar, isaret }] — known ones (bilinen) are not listed again. A folder with
   // documents of its own is a case folder, unless 3 or more of its sub folders hold documents themselves (an insurer or year folder
@@ -8991,6 +8991,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       // then the folder is a new case again
       const o = x.isaret ? (x.isaretO !== undefined ? x.isaretO : await dtKokIsaretOku(x.h)) : null;
       let isaretId = o && idMiKk(o.kayit) ? String(o.kayit) : '';
+      if (isaretId && k.burada && k.burada[x.anahtar] === isaretId) isaretId = '';   // KOK-BURADA: the person chose a record here
       const benim = dtKokIsaretBenim(o);   // KOK-SAHIP: only this account's own marks hold a folder back
       if (!isaretId && benim && o.durum === 'belirsiz' && !(k.zorla && k.zorla.has(x.anahtar))) { bil.add(x.anahtar); degisti = true; dtKokNeden(k, x.anahtar, 'yapim'); continue; }
       if (!isaretId && benim && o.durum === 'yapiliyor' && now - (Number(o.at) || 0) < DT_KOK_YAPIM_MS && (o.sekme !== dtKokSekme() || !k.aday.has(x.anahtar))) { dtKokIz('being made elsewhere', x.yol); continue; }
@@ -9033,6 +9034,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     k.aday.forEach((a, an) => { if (!gorulen.has(an)) k.aday.delete(an); });   // gone / renamed / taken elsewhere
     if (degisti) { k.bilinen = Array.from(bil); await dtKokKaydet(k); }
     dtKokSay(k, l);   // the chip counts what this look linked too
+    try { dtKokBaskaKart(k); } catch (e) {}   // KOK-BURADA
     // folders this tab handed over: the lock and the mark are kept fresh while the record is made; a folder whose record never came
     // (the upload tab failed or was closed) is given back after 45 min and tried again
     for (const [an, y] of Array.from(k.yapim.entries())) {
@@ -9076,7 +9078,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const bizim = [];
     for (const [anahtar, a] of hazir) {
       if (guncel && !guncel()) return;
-      const r = await dtKkSunucu('kok_kilit', { anahtar, sekme: dtKokSekme() });
+      const yeniden = k.burada && idMiKk(k.burada[anahtar]) ? k.burada[anahtar] : '';
+      const r = await dtKkSunucu('kok_kilit', Object.assign({ anahtar, sekme: dtKokSekme() }, yeniden ? { yeniden } : {}));
       if (!r || typeof r !== 'object') { dtKokIz('server did not answer for a folder; tried again later'); a.sorAt = Date.now(); continue; }
       if (!r.sahip) {
         // the record made for it (another computer): linked; one deleted that the server still names: asked again in a minute
@@ -9711,6 +9714,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const a = k.aday instanceof Map ? k.aday.get(an) : null;
     if (a) return [a.hazir ? 'New: becoming a record now' : 'New: waiting until copying ends', '#b45309'];
     const id = idOf.get(dtKkKucuk(x.ad));
+    // KOK-BURADA (08.12): linked to a record of the company that this table does not show (another account made it)
+    if (id && !dtKokTablodaMi(id)) return ['Record ' + dtKokEtiket(id) + ': linked to a record of your company that is not in this table (another account made it). Its files are not added from here. Make records here makes it a record of this table.', DT_KOK_BASKA_RENK];
     if (id) {
       const r = 'Record ' + dtKokEtiket(id), j = _dtSirali.get(dtSiraliKey(id, 'klasor'));
       if (j && j.st === 'working') return [r + ': syncing now', '#1d4ed8'];
@@ -9732,6 +9737,62 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (nd.indexOf('bitmedi:') === 0) { const p = nd.split(':'), not = p.slice(2).join(':'); return [(p[1] === 'skip' ? 'Skipped by the upload tab' : 'Not created by the upload tab') + (not ? ': ' + not.replace(/\.\s*$/, '') : '') + '. Sync the folders left alone tries again', '#b91c1c', true]; }
     if (nd === 'adsiz') return ['No plate or file number in its name: left alone. Rename the folder, or press Sync the folders left alone', '#64748b', true];
     return ['Not linked: it was there before (left alone)', '#64748b', true];
+  }
+  // --- KOK-BURADA (08.12, Saltuk: a new account of the same company synced the root: "4 kaydına bağlı", the uploader stayed idle;
+  // "var olan kayda bağla, açıkça söyle"). The server keeps the record made for a folder per company: another account's record is linked
+  // (no second record), but this table does not show it, so its files cannot be added from here. The status window and a card say so,
+  // and one press makes those folders records of this table (the server frees the folder for this account: kok_kilit yeniden).
+  const DT_KOK_BASKA_RENK = '#a16207';
+  function dtKokTablodaMi(id) { return (state.rawRows || []).some(r => r && !r.__gxPend && rowIdOf(r) === String(id)); }
+  function dtKokIdOf() { const m = new Map(); _dtKk.forEach((b, id) => { if (b && (b.kaynak === 'kok' || b.kaynak === 'bagla') && b.ad) m.set(dtKkKucuk(b.ad), id); }); return m; }
+  // the case folders of the last look linked to a record this table does not show: [{ an, id, ad }]
+  function dtKokBaskaListe(k) {
+    if (!k || !Array.isArray(k.sonL)) return [];
+    const idOf = dtKokIdOf(), out = [];
+    k.sonL.forEach(x => {
+      if (!x || !x.anahtar || (k.haric || []).indexOf(x.anahtar) >= 0 || (k.yapim instanceof Map && k.yapim.has(x.anahtar)) || (k.aday instanceof Map && k.aday.has(x.anahtar))) return;
+      const id = idOf.get(dtKkKucuk(x.ad));
+      if (id && !dtKokTablodaMi(id)) out.push({ an: x.anahtar, id, ad: x.ad });
+    });
+    return out;
+  }
+  function dtKokBaskaKart(k) {
+    if (!k) return;
+    const l = dtKokBaskaListe(k), kart = 'kok-baska:' + k.key;
+    if (!l.length) { try { dtIslerSil(kart); } catch (e) {} k.baskaImza = ''; return; }
+    const imza = l.map(x => x.an).sort().join(',');
+    if (k.baskaImza === imza) return;   // said once for these folders (the person may close the card)
+    k.baskaImza = imza;
+    dtKokIz('folders linked to records this table does not show (another account of the company made them)', l.length);
+    if (!dtIslerOn()) { showWakeToast(dtKkSay(l.length, 'folder') + ' in ' + dtKkKartAd(k) + (l.length === 1 ? ' is linked to a record' : ' are linked to records') + ' of your company that are not in this table. Open the sync status to make them records here.', 'success'); return; }
+    dtKkKartAc(kart);
+    dtIslerSet(kart, { title: 'Folders linked elsewhere', sub: '', state: 'done', line: dtKkSay(l.length, 'folder') + ' in ' + dtKkKartAd(k) + (l.length === 1 ? ' is linked to a record of your company that is not in this table (another account made it), so its files are not added from here.' : ' are linked to records of your company that are not in this table (another account made them), so their files are not added from here.'),
+      anaLabel: 'Make records here', onAna: () => dtKokBurada(k, dtKokBaskaListe(k)), altLabel: '', onAlt: null, href: '', msg: '' });
+  }
+  // the press: those folders become new records of this table (the uploader opens inside this press)
+  function dtKokBurada(k, l) {
+    if (!k || !Array.isArray(l) || !l.length) return 0;
+    try { const api = typeof dtBulkApi === 'function' ? dtBulkApi() : null; if (api && typeof api.yukleyiciAc === 'function') api.yukleyiciAc(); } catch (e) {}
+    if (!k.burada || typeof k.burada !== 'object') k.burada = {};
+    const ans = [];
+    l.forEach(x => {
+      if (!x || !x.an || !idMiKk(x.id)) return;
+      k.burada[x.an] = String(x.id);
+      ans.push(x.an);
+      if (_dtKk.has(x.id)) dtKkUnut(x.id);   // this account's link to the other account's record goes (the record itself stays)
+      const h = k.hOf instanceof Map ? k.hOf.get(x.an) : null;
+      if (h) { try { Promise.resolve(dtKokIsaretSil(h)).catch(() => {}); } catch (e) {} }
+    });
+    const keys = Object.keys(k.burada); if (keys.length > 2000) keys.slice(0, keys.length - 2000).forEach(an => delete k.burada[an]);
+    if (!ans.length) return 0;
+    dtKokKat(k, ans);
+    try { dtIslerSil('kok-baska:' + k.key); } catch (e) {}
+    k.baskaImza = '';
+    dtKokIz('the person chose records here for folders linked elsewhere', ans.length);
+    showWakeToast(dtKkSay(ans.length, 'folder') + ' become records of this table. The uploader tab adds them.', 'success');
+    try { dtKokPanelCiz(); } catch (e) {}
+    try { dtKokTik(); } catch (e) {}
+    return ans.length;
   }
   function dtKokKat(k1, l) {
     const set = new Set(l);
@@ -9755,7 +9816,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       + '<div style="padding:16px 18px 8px"><div class="t" style="font-size:16px;font-weight:600"></div><div class="a" role="status" aria-live="polite" style="color:#475569;margin-top:4px"></div></div>'
       + '<div class="l" style="overflow:auto;padding:0 18px;border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0"></div>'
       + '<div style="padding:12px 18px;display:flex;gap:8px;justify-content:space-between"><button class="d" type="button" style="padding:8px 14px;border:1px solid #fecaca;border-radius:8px;background:#fff;color:#b91c1c;cursor:pointer"></button>'
-      + '<span style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="g" type="button" hidden style="padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer"></button><button class="z" type="button" hidden style="padding:8px 14px;border:1px solid #c7d2fe;border-radius:8px;background:#eef2ff;color:#3730a3;cursor:pointer"></button><button class="y" type="button" style="padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer"></button><button class="k" type="button" style="padding:8px 14px;border:0;border-radius:8px;background:#4f46e5;color:#fff;font-weight:600;cursor:pointer"></button></span></div></div>';
+      + '<span style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="g" type="button" hidden style="padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer"></button><button class="z" type="button" hidden style="padding:8px 14px;border:1px solid #c7d2fe;border-radius:8px;background:#eef2ff;color:#3730a3;cursor:pointer"></button><button class="bu" type="button" hidden style="padding:8px 14px;border:1px solid #fde68a;border-radius:8px;background:#fffbeb;color:#92400e;cursor:pointer"></button><button class="y" type="button" style="padding:8px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer"></button><button class="k" type="button" style="padding:8px 14px;border:0;border-radius:8px;background:#4f46e5;color:#fff;font-weight:600;cursor:pointer"></button></span></div></div>';
     o.querySelector('.d').textContent = 'Stop watching';
     o.querySelector('.y').textContent = 'Look again';
     // GEZGINDE-AC: the watched folder itself, in Windows File Explorer
@@ -9772,6 +9833,12 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       dtKokKat(k1, l);
       k1.okunuyor = true; dtKokPanelCiz();
       try { dtKokTik(); } catch (e) {}
+    });
+    // KOK-BURADA: the folders linked to records this table does not show become records here
+    o.querySelector('.bu').addEventListener('click', () => {
+      const k1 = Array.from(_dtKkKok.values())[0];
+      if (!k1) return;
+      if (dtKokBurada(k1, dtKokBaskaListe(k1))) { k1.okunuyor = true; dtKokPanelCiz(); }
     });
     o.querySelector('.k').textContent = 'Close';
     o.querySelector('.k').addEventListener('click', dtKokPanelKapat);
@@ -9798,18 +9865,20 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       _dtKk.forEach((b, id) => { if (b && (b.kaynak === 'kok' || b.kaynak === 'bagla') && b.ad) idOf.set(dtKkKucuk(b.ad), id); });
       const l = Array.isArray(k.sonL) ? k.sonL : [];
       const satir = l.map(x => [x, dtKokKlasorDurum(k, x, idOf)]);
-      const bagli = satir.filter(([, d]) => d[1] === '#15803d' || d[1] === '#1d4ed8').length, yeni = satir.filter(([, d]) => d[1] === '#b45309').length, hata = satir.filter(([, d]) => d[1] === '#b91c1c').length;
+      const bagli = satir.filter(([, d]) => d[1] === '#15803d' || d[1] === '#1d4ed8').length, yeni = satir.filter(([, d]) => d[1] === '#b45309').length, hata = satir.filter(([, d]) => d[1] === '#b91c1c').length, baska = satir.filter(([, d]) => d[1] === DT_KOK_BASKA_RENK).length;
       const sn = k.sonAt ? Math.max(0, Math.round((Date.now() - k.sonAt) / 1000)) : -1;
       const ust = k.izinYok ? 'Gaia has no permission for this folder: press the chip on the toolbar to allow it.'
         : k.okunuyor ? 'Reading the folder now...'
         : !l.length ? (sn < 0 ? 'Waiting for the first look...' : 'No case folders found (a case folder holds documents itself).')
-        : l.length + ' case folders: ' + bagli + ' linked to their records, ' + yeni + ' becoming new records' + (hata ? ', ' + hata + ' failed' : '') + '. Last look ' + sn + ' s ago.';
+        : l.length + ' case folders: ' + bagli + ' linked to their records, ' + yeni + ' becoming new records' + (baska ? ', ' + baska + ' linked to records not in this table' : '') + (hata ? ', ' + hata + ' failed' : '') + '. Last look ' + sn + ' s ago.';
       yaz(o.querySelector('.a'), ust);
       const liste = o.querySelector('.l');
       const birak = satir.filter(([, d]) => d[2]).map(([x]) => x.anahtar);
       liste.dataset.birak = birak.join(',');
       const z = o.querySelector('.z');
       z.hidden = !birak.length || k.okunuyor;
+      const bu = o.querySelector('.bu');   // KOK-BURADA
+      if (bu) { bu.hidden = !baska || k.okunuyor; yaz(bu, 'Make records here (' + baska + ')'); }
       const imza = (dtGezOn() ? 'g|' : '') + satir.map(([x, d]) => x.anahtar + d[0]).join('|');   // GEZGINDE-AC: the Open buttons come when the extension says it can
       if (liste.dataset.imza === imza) return;
       liste.dataset.imza = imza;
