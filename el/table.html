@@ -8602,8 +8602,24 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   async function dtKokIsaretOku(h) {
     try { const f = await (await h.getFileHandle('.gaia')).getFile(); const o = JSON.parse(await f.text()); return o && typeof o === 'object' ? o : {}; } catch (e) { return null; }
   }
+  // KOK-SAHIP (08.12): every mark says whose it is (u: the Gaia user of this page), so another account reading the same folder
+  // (a new account, another company) does not take it for its own
   async function dtKokIsaretYaz(h, o) {
-    try { const fh = await h.getFileHandle('.gaia', { create: true }); const w = await fh.createWritable(); await w.write(JSON.stringify(o)); await w.close(); return true; } catch (e) { return false; }
+    try { const fh = await h.getFileHandle('.gaia', { create: true }); const w = await fh.createWritable(); await w.write(JSON.stringify(Object.assign({}, o, { u: (o && o.u) || _dtKkUid || '' }))); await w.close(); return true; } catch (e) { return false; }
+  }
+  // KOK-SAHIP (08.12 Saltuk: "aynı klasörü ikinci kez sync et dediğimde, yeni hesap açtığımda içindeki .gaia dosyaları sebebiyle ikinci
+  // kez yükletme başlatılmıyor"): a mark written by this account (u = this user). A mark of another account, or an old one without u,
+  // never holds a folder back by itself: its "being made" / "left alone" states are ignored (the server lock still keeps two computers
+  // of one company from making the same folder), and the record it names counts only when this table has it or the server says so.
+  function dtKokIsaretBenim(o) { return Boolean(o && o.u && _dtKkUid && String(o.u) === String(_dtKkUid)); }
+  const _dtKokSunucuKayit = new Map();   // anahtar → { id, at }: the server's record for a folder path (kok_bak), for a minute
+  async function dtKokSunucuKayit(an) {
+    const c = _dtKokSunucuKayit.get(an), now = Date.now();
+    if (c && now - c.at < 60000) return c.id;
+    let id = null;
+    try { const r = await dtKkSunucu('kok_bak', { anahtarlar: [an] }); if (r && r.kok && typeof r.kok === 'object') id = String(r.kok[an] || ''); } catch (e) { id = null; }
+    if (id !== null) { if (_dtKokSunucuKayit.size > 5000) _dtKokSunucuKayit.clear(); _dtKokSunucuKayit.set(an, { id, at: now }); }
+    return id;
   }
   async function dtKokIsaretSil(h) { try { await h.removeEntry('.gaia'); } catch (e) {} }
   // the files of a case folder, and their size:time (a copy still running changes them)
@@ -8796,9 +8812,12 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   }
   // varAn: the keys of the case folders read now. 01.12 test (Ömer: the copy's preview row did not say it was a copy): the folder the
   // '.gaia' file was written for is in this read too, so this one is its copy, even before the original's link is known here.
-  async function dtKokOnceki(x, isaretId, idx, isaretAn, varAn) {
-    let kaynak = '';
+  async function dtKokOnceki(x, isaretId, idx, isaretAn, varAn, isaretBenim) {
+    let kaynak = '', yabanci = false;
     if (dtKokTaklit() && idMiKk(isaretId) && !dtKokKendiMi(isaretId)) { kaynak = String(isaretId); isaretId = ''; }   // TAKLIT: a NOD record is a source, never joined
+    // KOK-SAHIP: a record named by another account's mark (or an old mark) joins only when it is in this table or the server made it
+    // for this very folder; else it belongs elsewhere (a test account before, another company) and the folder is a new case here
+    if (idMiKk(isaretId) && !isaretBenim && !(state.rawRows || []).some(r => r && !r.__gxPend && rowIdOf(r) === String(isaretId)) && !(x.anahtar && (await dtKokSunucuKayit(x.anahtar)) === String(isaretId))) { yabanci = true; isaretId = ''; }
     const ids = [];
     if (idMiKk(isaretId)) ids.push(String(isaretId));
     const bagli = await dtKokBagliKayit(x, idx);
@@ -8821,7 +8840,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (d !== 'gone') return { id, silindi, kopya, kaynak };
       silindi = true;
     }
-    return { id: '', silindi, kopya, kaynak };
+    return { id: '', silindi, kopya, kaynak, yabanci };
   }
   // the folder a token (the case folder's key, carried by the folder queue) stands for: one this tab handed over
   function dtKokTokenH(token) {
@@ -8971,10 +8990,13 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       // now (wait); this computer may have linked it to a record too. That record is linked (no second record) unless it was deleted:
       // then the folder is a new case again
       const o = x.isaret ? (x.isaretO !== undefined ? x.isaretO : await dtKokIsaretOku(x.h)) : null;
-      const isaretId = o && idMiKk(o.kayit) ? String(o.kayit) : '';
-      if (!isaretId && o && o.durum === 'belirsiz' && !(k.zorla && k.zorla.has(x.anahtar))) { bil.add(x.anahtar); degisti = true; dtKokNeden(k, x.anahtar, 'yapim'); continue; }
-      if (!isaretId && o && o.durum === 'yapiliyor' && now - (Number(o.at) || 0) < DT_KOK_YAPIM_MS && (o.sekme !== dtKokSekme() || !k.aday.has(x.anahtar))) { dtKokIz('being made elsewhere', x.yol); continue; }
-      const once = await dtKokOnceki(x, isaretId, bagIdx || (bagIdx = dtKokBagIndeks()), o && o.an, varAn);
+      let isaretId = o && idMiKk(o.kayit) ? String(o.kayit) : '';
+      const benim = dtKokIsaretBenim(o);   // KOK-SAHIP: only this account's own marks hold a folder back
+      if (!isaretId && benim && o.durum === 'belirsiz' && !(k.zorla && k.zorla.has(x.anahtar))) { bil.add(x.anahtar); degisti = true; dtKokNeden(k, x.anahtar, 'yapim'); continue; }
+      if (!isaretId && benim && o.durum === 'yapiliyor' && now - (Number(o.at) || 0) < DT_KOK_YAPIM_MS && (o.sekme !== dtKokSekme() || !k.aday.has(x.anahtar))) { dtKokIz('being made elsewhere', x.yol); continue; }
+      if (!isaretId && o && !benim && (o.durum === 'belirsiz' || o.durum === 'yapiliyor')) dtKokIz('a mark of another account (or an old one): not held back', x.yol);
+      const once = await dtKokOnceki(x, isaretId, bagIdx || (bagIdx = dtKokBagIndeks()), o && o.an, varAn, benim);
+      if (once.yabanci) { isaretId = ''; dtKokIz('its .gaia names a record of another account: a new case here', x.yol); }
       if (!guncel()) return;
       if (once.id) {
         bil.add(x.anahtar); degisti = true; k.aday.delete(x.anahtar);
@@ -9839,7 +9861,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     let bak = 0;
     const isler = l.map(x => async () => {
       const o = x.isaret ? await dtKokIsaretOku(x.h) : null;
-      const once = await dtKokOnceki(x, o && o.kayit, idx, o && o.an, varAn);
+      const once = await dtKokOnceki(x, o && o.kayit, idx, o && o.an, varAn, dtKokIsaretBenim(o));
       if (once.id) x.kayit = once.id; else if (once.silindi) x.silindi = true;
       if (!once.id && once.kaynak) x.kaynak = once.kaynak;   // TAKLIT
       if (!once.id && once.kopya) x.kopya = true;
