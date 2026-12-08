@@ -7429,6 +7429,29 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (olmadi) { try { console.warn('[KLASOR] ' + olmadi + ' rename(s) refused: ' + neden, ilk ? { ilk: ilk.ad, mesaj: String((ilk.e && ilk.e.message) || ''), klasor: c.root && c.root.name } : ''); } catch (e) {} }
     return { yerinde, olmadi, neden };
   }
+  // ONAR (Ömer's rev 119 test, his proposal): earlier runs gave data files (.json / .txt / .zip) office order names ("DİĞER (n)", one
+  // even lost its extension); B12 stops that, and the record's move log still names those files: at its next sync they get their own
+  // names back (never over another file). → how many
+  async function dtKkOnar(c, tasindi) {
+    let n = 0;
+    for (const m of tasindi.slice()) {
+      if (!m || !m.from || !m.to) continue;
+      const eski = String(m.from).split('/').pop(), simdi = String(m.to).split('/').pop();
+      if (!(dtKkDokunma(eski) || dtKkUzanti(eski) !== dtKkUzanti(simdi))) continue;
+      const h = await dtKkDosya(c.root, m.to);
+      if (!h) continue;
+      const p = String(m.from).split('/'); p.pop();
+      try {
+        const d = await dtKkDizin(c.root, p);
+        c.dolu.delete(String(m.to).toLowerCase());
+        const bos = dtKkBosAd(c.dolu, p, eski);
+        await h.move(d, bos);
+        c.dolu.add(p.concat(bos).join('/').toLowerCase());
+        tasindi.splice(tasindi.indexOf(m), 1); n++;
+      } catch (e) { c.dolu.add(String(m.to).toLowerCase()); }
+    }
+    return n;
+  }
   // phase C: a missing file, written under its name (never over another file)
   async function dtKkYeniYaz(c, x) {
     const r = x.buf ? null : await dtKkGetir(x.f.url);
@@ -7449,6 +7472,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const once = s.kk && s.kk.geri && Array.isArray(s.kk.geri.tasindi) ? s.kk.geri.tasindi.slice() : [];
     const geri = { at: Date.now(), tasindi: once };
     s.vardi = p.sonuc.filter(x => x.tur === 'var').length;
+    if (!(s.kk && s.kk.koru) && once.length && p.c && p.c.root && p.c.dolu) { try { s.onarildi = await dtKkOnar(p.c, once); } catch (e) {} }   // ONAR
     if (s.kk && s.kk.koru) { /* KLASOR-BAGLA: a linked folder keeps the person's names (found files are only counted) */ }
     else if (p.tasi.length && p.tasiOlur) {
       p.c.gunluk = async () => { if (s.kk) { s.kk.geri = geri; await dtKkKaydet(id, s.kk); } };
@@ -7477,6 +7501,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (s.kip === 'bagla') return (kisa ? 'Linked: ' : 'Linked ' + s.klasor + ': ') + dtKkSay(Number(s.yeni) || 0, 'missing file') + ' added, ' + (Number(s.vardi) || 0) + ' already there' + atla;   // KLASOR-BAGLA
     if (!s.vardi) return 'Saved ' + dtKkSay(Number(s.saved) || 0, 'file') + ' into ' + (kisa ? (s.klasor || 'the folder') : 'the folder ' + s.klasor) + atla;
     return dtKkSay(s.yeni, 'new file') + ' added, ' + s.vardi + ' already there' + (s.tasindi ? ' (' + s.tasindi + ' renamed to office order)' : '')
+      + (s.onarildi ? ', ' + dtKkSay(s.onarildi, 'data file') + (s.onarildi === 1 ? ' got its' : ' got their') + ' own name back' : '')   // ONAR
       + (s.adsiz ? ', ' + s.adsiz + ' kept their names (this browser cannot rename)' : '')
       + (s.olmadi ? ', ' + dtKkSay(s.olmadi, 'file') + ' could not be renamed (' + dtKkTasiNeden(s.olmadiNeden) + ')' : '') + ' in ' + s.klasor + atla;
   }
@@ -7571,7 +7596,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       } catch (e) { hata++; }
     }
     if (yeni && _dtKk.get(id) === bag) await dtKkKaydet(id, bag);
-    return { izin: true, yeni, vardi, hata, ad: bag.ad };
+    return { izin: true, yeni, vardi, hata, ad: bag.ad, alt: yeni && varsayilan ? String(varsayilan) : '' };
   }
   function dtKkEkSonra(j) {
     if (!j || !j.rid || !dtKkAl(j.rid) || window.__gxKlasorKuru === true) return;
@@ -7583,7 +7608,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         if (dtIslerOn()) dtIslerSet(kart, { title: 'Your folder', sub, state: 'done', line: 'Put the ' + dtKkSay(j.files.length, 'file') + ' into ' + ad + ' on this computer too?', altLabel: 'Add to folder', onAlt: () => { dtKkEkYaz(j.rid, j.files, true).then(bitti, () => {}); }, href: '', msg: '' });
         return;
       }
-      const line = dtKkSay(r.yeni, 'new file') + ' added to ' + ad + ', ' + r.vardi + ' already there' + (r.hata ? ', ' + r.hata + ' could not be written' : '');
+      // ONAR-YER (Ömer's rev 119 test: the person looked for the dropped file in the main folder): the sub folder it went into is named
+      const line = dtKkSay(r.yeni, 'new file') + ' added to ' + (r.alt ? ad + ' / ' + r.alt : ad) + ', ' + r.vardi + ' already there' + (r.hata ? ', ' + r.hata + ' could not be written' : '');
       if (dtIslerOn()) dtIslerSet(kart, { title: 'Your folder', sub, state: r.hata && !r.yeni ? 'error' : 'done', line, msg: r.hata && !r.yeni ? line : '', altLabel: '', onAlt: null, href: '' });
       else showWakeToast(line + '.', 'success');
     };
@@ -8523,10 +8549,27 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   function dtKokYukleSekmesi() { try { return /[?&]gxbulk=/.test(location.search || '') || Boolean(sessionStorage.getItem('gx_bulk_tab')); } catch (e) { return false; } }
   function dtKokOn() { try { return dtKkIzleOn() && !window.__gxNoKokKlasor && !dtKokYukleSekmesi(); } catch (e) { return false; } }
   // this tab's own mark for the server lock: the same person in two tabs / on two computers are two takers
+  // K3 (Ömer's rev 119 test: AK260005 waited 25+ min for "another open Gaia tab" that did not exist): Chrome copies a tab's
+  // sessionStorage into a tab it opens (the uploader, a Belgeler tab) and into a duplicated tab, so they carried this tab's id and
+  // answered "alive" for it after it was closed. Now the id is kept only across a reload of the same tab, the uploader never answers,
+  // and two open tabs that still share an id are told apart on the channel (the younger takes a new id).
+  const _dtKokYuklendi = Date.now();
+  let _dtKokSekmeId = '';
+  function dtKokSekmeYeni() {
+    const s = (dtKokPc() + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).slice(0, 24);   // B3: this browser's id first
+    _dtKokSekmeId = s;
+    try { sessionStorage.setItem('gx_kok_sekme', s); } catch (e) {}
+    return s;
+  }
   function dtKokSekme() {
-    const yeni = () => (dtKokPc() + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)).slice(0, 24);   // B3: this browser's id first
-    try { let s = sessionStorage.getItem('gx_kok_sekme'); if (!s || !/^[a-z0-9]{8,32}$/.test(s)) { s = yeni(); sessionStorage.setItem('gx_kok_sekme', s); } return s; }
-    catch (e) { return window.__gxKokSekme || (window.__gxKokSekme = yeni()); }
+    if (_dtKokSekmeId) return _dtKokSekmeId;
+    let s = '', yeniden = false;
+    try { s = sessionStorage.getItem('gx_kok_sekme') || ''; } catch (e) { s = ''; }
+    try { const n = performance.getEntriesByType('navigation')[0]; yeniden = Boolean(n && n.type === 'reload'); } catch (e) { yeniden = false; }
+    let acilan = false;
+    try { acilan = Boolean(window.opener) || dtKokYukleSekmesi(); } catch (e) { acilan = false; }
+    if (s && /^[a-z0-9]{8,32}$/.test(s) && (yeniden || !acilan)) { _dtKokSekmeId = s; return s; }
+    return dtKokSekmeYeni();
   }
   // === KOK-CANLI (08.12, Ömer'in dönüş testi B3/B4: eski bir sekmenin "kaydı açılıyor" işareti ve sunucu kilidi klasörü süresiz tuttu;
   // AK260005 35+ dk "Yeni: şimdi kayıt oluyor"da kaldı) ===
@@ -8550,10 +8593,15 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       ch.onmessage = (ev) => {
         const m = ev && ev.data;
         if (!m || typeof m !== 'object') return;
-        if (m.t === 'kim') { try { ch.postMessage({ t: 'canli', s: dtKokSekme() }); } catch (e) {} }
-        else if (m.t === 'canli' && /^[a-z0-9]{8,32}$/.test(String(m.s || ''))) _dtKokCanli.set(String(m.s), Date.now());
+        if (m.t === 'kim') { if (!dtKokYukleSekmesi()) { try { ch.postMessage({ t: 'canli', s: dtKokSekme(), y: _dtKokYuklendi }); } catch (e) {} } }   // K3: the uploader never holds a folder
+        else if (m.t === 'canli' && /^[a-z0-9]{8,32}$/.test(String(m.s || ''))) {
+          // K3: another open tab answers with this tab's id (a copied sessionStorage): the younger of the two takes a new id
+          if (String(m.s) === dtKokSekme() && !dtKokYukleSekmesi()) { if (Number(m.y) > 0 && Number(m.y) <= _dtKokYuklendi) { dtKokIz('another open tab had this tab\'s id: this tab took a new one'); dtKokSekmeYeni(); } return; }
+          _dtKokCanli.set(String(m.s), Date.now());
+        }
       };
       _dtKokCanliCh = ch;
+      if (!dtKokYukleSekmesi()) { try { ch.postMessage({ t: 'kim' }); } catch (e) {} }   // K3: a shared id is found as the tab opens
     } catch (e) { _dtKokCanliCh = null; }
     return _dtKokCanliCh;
   }
@@ -8662,6 +8710,43 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   function dtKokGucluAd(ad) {
     const t = String(ad || '').toLocaleUpperCase('tr');
     return /(^|[^A-ZÇĞİÖŞÜ])[A-ZÇĞİÖŞÜ]{2,4}-?\d{6,}/.test(t) || dtKokPlakaVar(t);
+  }
+  // K1 (Ömer's rev 119 test: "ALL260009 - Kopya" and "… - Kopya - Kopya" each became a record of their own; with Claim Hazırla that is
+  // three claims for one case): a new case folder carrying the file number of another case folder of this root (one already known or
+  // being made, or a new one with the plainer name) is a copy. It makes no record by itself; the status window and a card say so, and
+  // Sync the folders left alone makes it a record anyway. A plate is no file number (one car, several claims). A name that differs only
+  // by a copy ending (" - Kopya", " - Copy", " (2)") is a copy too.
+  function dtKokKopyaSil(ad) {
+    let s = String(ad || '').trim(), o;
+    do { o = s; s = s.replace(/\s*[-–]\s*(kopya(s[ıi])?|copy)(\s*\(\d+\))?$/i, '').replace(/\s+\(\d+\)$/, '').trim(); } while (s && s !== o);
+    return s || String(ad || '').trim();
+  }
+  function dtKokDosyaNo(ad) {
+    const out = new Set();
+    (dtKokTarihSil(String(ad || '').toLocaleUpperCase('tr')).match(/[A-ZÇĞİÖŞÜ]{2,4}-?\d{6,}/g) || []).forEach(x => out.add(x.replace(/[^0-9A-ZÇĞİÖŞÜ]/g, '')));
+    return out;
+  }
+  function dtKokKopyaAsil(k, x, l, bil) {
+    const kucuk = v => String(v || '').trim().toLocaleLowerCase('tr');
+    const no = dtKokDosyaNo(x.ad), temiz = kucuk(dtKokKopyaSil(x.ad)), kopyaAdli = temiz !== kucuk(x.ad);
+    if (!no.size && !kopyaAdli) return '';
+    const sira = y => [kucuk(dtKokKopyaSil(y.ad)) !== kucuk(y.ad) ? 1 : 0, String(y.ad || '').length, kucuk(y.ad)];
+    const once = y => { const a = sira(y), b = sira(x); for (let i = 0; i < 3; i++) { if (a[i] < b[i]) return true; if (a[i] > b[i]) return false; } return false; };
+    for (const y of l) {
+      if (!y || y === x || !y.anahtar || y.anahtar === x.anahtar) continue;
+      const ayni = (no.size && Array.from(dtKokDosyaNo(y.ad)).some(c => no.has(c))) || (kopyaAdli && kucuk(dtKokKopyaSil(y.ad)) === temiz);
+      if (!ayni || dtKokNedenAl(k, y.anahtar).indexOf('kopya:') === 0) continue;   // a copy held back is no original
+      if (y.bilinen || bil.has(y.anahtar) || (k.yapim instanceof Map && k.yapim.has(y.anahtar)) || once(y)) return String(y.ad || '');
+    }
+    return '';
+  }
+  function dtKokKopyaKart(k, ad, asil) {
+    k.kopyaN = (k.kopyaN || 0) + 1;
+    const line = (k.kopyaN === 1 ? 'The folder ' + ad + ' in ' + dtKkKartAd(k) + ' looks like a copy of ' + asil + ' (the same file number): no record was made for it.' : k.kopyaN + ' folders in ' + dtKkKartAd(k) + ' look like copies of other case folders (the last: ' + ad + ', a copy of ' + asil + '): no records were made for them.') + ' To make a separate record anyway, press Sync the folders left alone in the status window.';
+    if (!dtIslerOn()) { showWakeToast(line, 'success'); return; }
+    const kart = 'kok-kopya:' + k.key;
+    dtKkKartAc(kart);
+    dtIslerSet(kart, { title: 'Copy left alone', sub: '', state: 'done', line, href: '', msg: '', altLabel: '', onAlt: null });
   }
   async function dtKokTara(k, opts) {
     const o = opts || {};
@@ -9170,6 +9255,10 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       // 07.12 test (Ömer, madde 5): no plate or file number in its name ('1', '1 (4)'): never a record by itself; the person ticks it
       // (Sync the folders left alone) or renames it
       if (x.adsiz && !isaretId && !k.aday.has(x.anahtar) && !(k.zorla && k.zorla.has(x.anahtar)) && !(k.hemen && k.hemen.has(x.anahtar))) { bil.add(x.anahtar); degisti = true; dtKokNeden(k, x.anahtar, 'adsiz'); dtKokIz('no plate or file number in its name: left alone', x.yol); continue; }
+      if (!isaretId && !(k.zorla && k.zorla.has(x.anahtar)) && !(k.hemen && k.hemen.has(x.anahtar))) {   // K1
+        const asil = dtKokKopyaAsil(k, x, l, bil);
+        if (asil) { bil.add(x.anahtar); degisti = true; k.aday.delete(x.anahtar); dtKokNeden(k, x.anahtar, 'kopya:' + asil.slice(0, 120)); dtKokKopyaKart(k, x.ad, asil); dtKokIz('the same file number as ' + asil + ': a copy, no record made', x.yol); continue; }
+      }
       if (once.kopya) { await dtKokIsaretSil(x.h); dtKokIz('a copy of another case folder (its .gaia names a record that keeps its own folder): a new case', x.yol); }
       if (once.silindi) {
         if (isaretId) await dtKokIsaretSil(x.h);
@@ -9945,6 +10034,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (nd === 'yapim') return ['No record came back for it in 45 min. Check the table first; if it is not there, Sync the folders left alone makes it again', '#b91c1c', true];
     if (nd === 'ilk') return ['There before the watching started: left alone', '#64748b', true];
     if (nd.indexOf('bitmedi:') === 0) { const p = nd.split(':'), not = p.slice(2).join(':'); return [(p[1] === 'skip' ? 'Skipped by the upload tab' : 'Not created by the upload tab') + (not ? ': ' + not.replace(/\.\s*$/, '') : '') + '. Sync the folders left alone tries again', '#b91c1c', true]; }
+    if (nd.indexOf('kopya:') === 0) return ['A copy of ' + nd.slice(6) + ' (the same file number): no record made. Sync the folders left alone makes it a separate record', '#64748b', true];   // K1
     if (nd === 'adsiz') return ['No plate or file number in its name: left alone. Rename the folder, or press Sync the folders left alone', '#64748b', true];
     if (nd === 'bos') return ['Skipped: no file with anything in it (empty files only). Put documents in, then press Sync the folders left alone', '#64748b', true];   // B6
     if (x.bos) return ['Empty: nothing to add yet. It becomes a record when documents are put in', '#64748b'];   // B6
@@ -10503,7 +10593,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   const _dtIsler = new Map();   // id → job (+ tk0 / kk0: first progress seen, for the time left; at: when it was added)
   let _dtIslerKaynak = null, _dtIslerKaynakT = 0, _dtIslerKapali = false;
   // GX-ISLER-KATLA (13.11): when nothing is running any more the panel folds itself to the small "Activity · 1 ready" pill
-  // after a few seconds (it sat over the record form's Document folder); opened by hand it stays open until the next job ends.
+  // after a few seconds (it sat over the record form's Document folder); opened by hand it stays open until the person folds it (K2).
   let _dtIslerElle = false, _dtIslerKatlaT = null;
   // GX-ISLER-ELLE-KAPALI (27.11, Saltuk: "etkinlik kısmını küçültsem de tekrar açılıyor, rahatsız edici"): folded by the person's own
   // press, the panel stays folded (also after a reload): background work (folder sync, root folder records) only updates the pill;
@@ -10706,7 +10796,10 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (eski && eski.tk0 !== undefined && job.n === eski.n && job.state === eski.state) { j.tk0 = eski.tk0; j.kk0 = eski.kk0; }
     _dtIsler.set(String(id), j);
     if (!eski && dtIslerAcabilir()) { _dtIslerKapali = false; }
-    if (eski && eski.state !== j.state && (j.state === 'done' || j.state === 'error') && dtIslerAcabilir()) { _dtIslerKapali = false; _dtIslerElle = false; }   // the end is seen, then it folds
+    // the end is seen, then it folds. K2 (Ömer's rev 119 test: "etkinlik paneli açılır açılmaz kapanıyor, kartlar okunamıyor"): the folder
+    // watch ends a card every look, and that used to undo the person's own opening, so the panel folded 8 s later. Opened by hand it now
+    // stays open until the person folds it.
+    if (eski && eski.state !== j.state && (j.state === 'done' || j.state === 'error') && dtIslerAcabilir()) { _dtIslerKapali = false; }
     dtIslerCiz();
     if (!eski) dtIslerUcur(String(id));
     if (eski && eski.state !== j.state && (j.state === 'done' || j.state === 'error')) {   // the screen reader hears the end
