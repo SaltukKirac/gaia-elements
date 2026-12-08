@@ -8267,8 +8267,87 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (!dtKkBaglaOn()) return '';
     const esc = typeof escapeHtml === 'function' ? escapeHtml : (t) => String(t).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
     const bag = dtKkAl(id);
-    if (!bag) return '<button class="dt-gez-act" type="button" data-gez-act="kk-bagla" title="Pick the folder of this file on your computer. Linking downloads and uploads nothing; then each side gets only what it is missing, and new files you put in the folder go to the file by themselves">Link folder</button>';
-    return dtGezginHtml(id) + '<button class="dt-gez-act" type="button" data-gez-act="kk-coz" title="' + esc('Gaia forgets the folder ' + (dtSiraliAd(bag.ad) || '') + ' for this file. Nothing in the folder changes') + '">Unlink folder</button>';
+    if (!bag) {
+      // KOK-TANI: its folder is in the synced folder: Gaia names it and links it with one press (no folder dialog)
+      const t = dtKokTani(id);
+      if (t) {
+        const yol = dtKokYol(t.k, t.x), ad = String(t.x.ad || '');
+        return '<button class="dt-gez-act" type="button" data-gez-act="kk-kok" title="' + esc('This file\'s folder is in the synced folder: ' + yol + '. Press to link it (nothing is downloaded or uploaded twice; new files you put in it go to the file by themselves)') + '">' + esc('Link its folder: ' + (ad.length > 32 ? ad.slice(0, 31) + '…' : ad)) + '</button>'
+          + '<button class="dt-gez-act" type="button" data-gez-act="kk-yol" title="' + esc('Copy the path ' + yol) + '">Copy path</button>'
+          + '<button class="dt-gez-act" type="button" data-gez-act="kk-bagla" title="Pick another folder for this file on your computer">Link another folder</button>';
+      }
+      return '<button class="dt-gez-act" type="button" data-gez-act="kk-bagla" title="Pick the folder of this file on your computer. Linking downloads and uploads nothing; then each side gets only what it is missing, and new files you put in the folder go to the file by themselves">Link folder</button>';
+    }
+    return dtGezginHtml(id) + '<button class="dt-gez-act" type="button" data-gez-act="kk-yol" title="' + esc('Copy the path ' + dtKkYolMetni(id)) + '">Copy path</button>'
+      + '<button class="dt-gez-act" type="button" data-gez-act="kk-coz" title="' + esc('Gaia forgets the folder ' + (dtSiraliAd(bag.ad) || '') + ' for this file. Nothing in the folder changes') + '">Unlink folder</button>';
+  }
+  // === KOK-TANI (08.12.2026, Saltuk: "üst klasör bağlı olmasına rağmen dosya kısmında klasör bağla yazıyor; aslında klasörü tanımamız
+  // gerekiyordu, basınca yolu kopyala olabilir") ===
+  //  The synced folder (KOK-KLASOR) links a record to its case folder only when the folder was not left alone. A record whose case
+  //  folder was there before the watching started, was unticked, or was skipped for another reason showed only "Link folder" in the
+  //  document browser, as if Gaia did not know its folder. Now the browser names that folder and where it is in the synced folder,
+  //  links it with one press (the root's handle: no folder dialog, its first sync runs), and "Copy path" copies the place. The browser
+  //  never knows the drive or the share, so the path starts with the synced folder's own name. A linked folder has "Copy path" too.
+  //  Off: window.__gxNoKokTani = true.
+  function dtKokYol(k, x) {
+    if (!k || !x) return '';
+    if (x.kok || x.yol === '.') return String(k.ad || (k.h && k.h.name) || x.ad || '');
+    return [String(k.ad || (k.h && k.h.name) || '')].concat(x.ust ? String(x.ust).split('/') : [], [String(x.ad || '')]).filter(Boolean).join('\\');
+  }
+  // → { k, x, h } the case folder of a watched root (its last look) whose name fits this record and only it; null when none, or when it
+  // is another record's folder, or it is becoming a record now
+  function dtKokTani(id) {
+    try {
+      if (window.__gxNoKokTani || !id || !dtKokOn()) return null;
+      const ix = dtKokIndeks(), idOf = dtKokIdOf();
+      for (const k of _dtKkKok.values()) {
+        if (!k || k.birakildi || k.izinYok || !Array.isArray(k.sonL) || !k.sonL.length) continue;
+        if (!k._tani || k._tani.no !== k.bakNo || k._tani.ix !== ix || k._tani.l !== k.sonL) k._tani = { no: k.bakNo, ix, l: k.sonL, m: dtKokEslesme(k.sonL) };
+        const x = k._tani.m.get(String(id));
+        if (!x) continue;
+        const sahip = idOf.get(dtKkKucuk(x.ad));
+        if (sahip && sahip !== String(id)) continue;
+        if (k.yapim instanceof Map && k.yapim.has(x.anahtar)) continue;
+        return { k, x, h: (k.hOf instanceof Map && k.hOf.get(x.anahtar)) || null };
+      }
+    } catch (e) {}
+    return null;
+  }
+  // the place of a record's linked folder: in a synced folder its path from there, otherwise its name
+  function dtKkYolMetni(id) {
+    const bag = _dtKk.get(id);
+    if (!bag) { const t = dtKokTani(id); return t ? dtKokYol(t.k, t.x) : ''; }
+    const ad = String(bag.ad || (bag.h && bag.h.name) || '');
+    for (const k of _dtKkKok.values()) {
+      if (!k || !Array.isArray(k.sonL)) continue;
+      const l = k.sonL.filter(x => dtKkKucuk(x.ad) === dtKkKucuk(ad));
+      if (l.length === 1) return dtKokYol(k, l[0]);
+    }
+    return ad;
+  }
+  function dtKkYolKopyala(id) {
+    const yol = dtKkYolMetni(id);
+    if (!yol) return;
+    const ok = () => showWakeToast('Path copied: ' + yol, 'success');
+    try { navigator.clipboard.writeText(yol).then(ok, () => showWakeToast('Could not copy. The path is: ' + yol, 'success')); } catch (e) { showWakeToast('The path is: ' + yol, 'success'); }
+  }
+  async function dtKokTaniBagla(id) {
+    const t = dtKokTani(id);
+    if (!t) return;
+    if (!t.h) { showWakeToast('Gaia is still reading the synced folder. Try again in a moment.', 'success'); return; }
+    const k = t.k, an = t.x.anahtar, yol = dtKokYol(k, t.x);
+    if (Array.isArray(k.haric)) k.haric = k.haric.filter(a => a !== an);
+    dtKokNeden(k, an, null);
+    if (k.zorla) try { k.zorla.delete(an); } catch (e) {}
+    await dtKkKaydet(id, { h: t.h, ad: t.h.name, kaynak: 'kok', duzen: true, koru: false, bagla: true, n: 0, geri: null, at: Date.now(), bilinen: null });
+    await dtKokTekSahip(id, t.h);
+    try { dtKkIzleUnut(id); } catch (e) {}
+    if ((k.sira || (k.sira = [])).indexOf(id) < 0) k.sira.push(id);
+    try { await dtKokKaydet(k); } catch (e) {}
+    dtKokIz('record linked by hand to its folder in the root', id);
+    showWakeToast('Linked to ' + yol + '. Its files are synced now.', 'success');
+    try { dtSiraliPaint(id); dtGezPaintActs(); dtKokCip(); } catch (e) {}
+    try { dtKokTik(); } catch (e) {}
   }
   // === GEZGINDE-AC (27.11.2026, Saltuk: "yolu kopyala istemiyorum, gerçek Gezgin'de aç") ===
   //  "Open in File Explorer" opens the folder of this record (or a watched folder) in Windows File Explorer. The browser never knows
@@ -9346,6 +9425,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if ((k.sira || (k.sira = [])).indexOf(id) < 0) k.sira.push(id);
     }
     dtKokCip();
+    try { dtGezPaintActs(); } catch (e) {}   // KOK-TANI: the open document browser names the record's folder now
   }
   // 27.11 test (Ömer: PLAKA-3 only "linked", a file copied into it never went to the record): a folder linked by name owes its first sync
   // (bag.bagla) and KLASOR-IZLE does not watch it before that sync; the queue lives in memory, so a reload lost it for good. Every look
@@ -11473,6 +11553,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (act === 'kk-geri') { event.preventDefault(); dtIslerKaynak(el); dtKkGeriAl(g.id); return; }   // KAYIT-KLASOR
     if (act === 'kk-bagla') { event.preventDefault(); dtIslerKaynak(el); try { dtKkBagla(g.raw); } catch (e) {} return; }   // KLASOR-BAGLA: synchronous up to the folder dialog
     if (act === 'kk-coz') { event.preventDefault(); dtKkCoz(g.id); return; }
+    if (act === 'kk-kok') { event.preventDefault(); dtIslerKaynak(el); try { dtKokTaniBagla(g.id); } catch (e) {} return; }   // KOK-TANI
+    if (act === 'kk-yol') { event.preventDefault(); dtKkYolKopyala(g.id); return; }
     if (act === 'kk-gezgin') { event.preventDefault(); try { dtGezginAc(g.id); } catch (e) {} return; }   // GEZGINDE-AC
     if (act === 'kk-burada') { event.preventDefault(); dtIslerKaynak(el); try { dtSiraliStart(g.raw, 'klasor', 'burada'); } catch (e) {} return; }   // synchronous up to the folder dialog
     if (act === 'ask-no') { event.preventDefault(); g.ask = null; dtGezRender('pick'); return; }
