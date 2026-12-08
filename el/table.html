@@ -7000,13 +7000,55 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     _dtKk.forEach((v, id) => { if (say++ < 100) dtKkSunucuyaSoyle(id); });   // folders kept before the server knew: said once per load
     _dtKk.forEach((v, id) => { try { dtSiraliPaint(id); } catch (e) {} });
   }
+  // KK-IZIN-KOK (08.12 Saltuk: "yeniden isimlendirme sırasında sürekli onay istiyor; tüm onayları topluca baştan al ya da geniş yetki
+  // al"): Chrome's write permission on a folder covers every folder inside it. A record folder inside a watched root (KOK) or the
+  // remembered save place asks for that ROOT, once (one prompt for all its records, and records asked at the same time share it);
+  // only a folder outside them is asked for itself. "Allow on every visit" in Chrome's prompt keeps it after a restart.
+  async function dtKkIzinKoku(h) {
+    if (!h || h.kind !== 'directory') return null;
+    const kokler = Array.from(_dtKkKok.values()).filter(k => k && k.h && !k.birakildi && k.h.kind === 'directory').map(k => k.h);
+    if (_dtSiraliYer && _dtSiraliYer.kind === 'directory') kokler.push(_dtSiraliYer);
+    for (const r of kokler) {
+      try { if (typeof r.resolve !== 'function') continue; const p = await r.resolve(h); if (Array.isArray(p)) return r; } catch (e) {}
+    }
+    return null;
+  }
+  const _dtKkKokIzinSoz = new Map();   // root handle → the running request (one prompt for many records)
+  function dtKkKokIzinIste(kok) {
+    let soz = _dtKkKokIzinSoz.get(kok);
+    if (soz) return soz;
+    soz = (async () => {
+      try {
+        let q = typeof kok.queryPermission === 'function' ? await kok.queryPermission({ mode: 'readwrite' }) : 'granted';
+        if (q !== 'granted' && typeof kok.requestPermission === 'function') q = await kok.requestPermission({ mode: 'readwrite' });
+        if (q === 'granted') {
+          _dtKkKok.forEach(k => { if (k && k.h === kok && k.izinYok) { k.izinYok = false; k.son = 0; } });
+          _dtKkIzle.forEach(iz => { if (iz.izinYok) iz.son = 0; });   // the record folders inside it are read again now
+        }
+        return q === 'granted';
+      } catch (e) { return false; }
+    })();
+    _dtKkKokIzinSoz.set(kok, soz);
+    soz.then(() => setTimeout(() => { if (_dtKkKokIzinSoz.get(kok) === soz) _dtKkKokIzinSoz.delete(kok); }, 5000));
+    return soz;
+  }
   // write access to a folder: asked (small browser prompt) only when iste is true, i.e. inside the person's press
   async function dtKkIzin(h, iste) {
     try {
       if (!h) return false;
       if (typeof h.queryPermission !== 'function') return true;   // an engine without the check: the write itself tells
       let p = await h.queryPermission({ mode: 'readwrite' });
-      if (p !== 'granted' && iste && typeof h.requestPermission === 'function') p = await h.requestPermission({ mode: 'readwrite' });
+      if (p === 'granted') return true;
+      if (!iste || typeof h.requestPermission !== 'function') return false;
+      if (!window.__gxNoKokIzin) {
+        const kok = await dtKkIzinKoku(h);
+        if (kok && kok !== h) {
+          if (!(await dtKkKokIzinIste(kok))) return false;   // refused for the root: not asked again for each folder
+          p = await h.queryPermission({ mode: 'readwrite' });
+          if (p === 'granted') return true;
+        }
+      }
+      p = await h.requestPermission({ mode: 'readwrite' });
       return p === 'granted';
     } catch (e) { return false; }
   }
@@ -7202,6 +7244,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       window.__dtKkGeldi = dtKkKayitGeldi;
       window.__dtKokGeldi = dtKokGeldi;   // KOK-KLASOR: another tab started / stopped watching a root
       window.__dtKokBitmedi = dtKokBitmedi;   // 07.12: the upload tab says which folders did not become records, and why
+      window.__dtKokGeri = dtKokGeri;   // 08.12 BULK-YUK: the uploader tab did not take the folders
       if (window.__dtKkKanal || typeof BroadcastChannel !== 'function') return;
       window.__dtKkKanal = new BroadcastChannel('gx-kayit-klasor');
       window.__dtKkKanal.onmessage = (ev) => { const m = ev && ev.data; if (m && m.t === 'kayit' && window.__dtKkGeldi) window.__dtKkGeldi(m); if (m && m.t === 'kok' && window.__dtKokGeldi) window.__dtKokGeldi(m); if (m && m.t === 'kok-bitmedi' && window.__dtKokBitmedi) window.__dtKokBitmedi(m); };
@@ -7235,10 +7278,28 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     try { const d = await crypto.subtle.digest('SHA-256', buf); return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; }
   }
   // where listed file i goes: the list's klasor field (company layout, may be absent) + its office order name
-  function dtKkHedef(f, i) {
+  // KK-EVRAKLAR (08.12 Saltuk: "klasörleme düzeninde default olarak evrakları Evraklar klasöründe toplayarak yapalım"): a file the
+  // company layout gives no folder goes into varsayilan (the record folder's "Evraklar" sub folder, see dtKkVarsayilanKlasor)
+  function dtKkHedef(f, i, varsayilan) {
     const ad = dtSiraliAd(f && f.name) || ('Evrak ' + (i + 1));
-    const parca = String((f && f.klasor) || '').split(/[\/\\]+/).map(dtSiraliAd).filter(Boolean).slice(0, 3);
+    let parca = String((f && f.klasor) || '').split(/[\/\\]+/).map(dtSiraliAd).filter(Boolean).slice(0, 3);
+    if (!parca.length && varsayilan) parca = [varsayilan];
     return { parca, ad, yol: parca.concat(ad).join('/') };
+  }
+  // the default sub folder of a record folder: an evrak / evraklar folder already there (its own spelling), else "Evraklar".
+  // None when the record folder is itself a documents folder, or with window.__gxNoEvraklarKlasor (files stay at the top, as before).
+  function dtKkVarsayilanKlasor(root, yerel) {
+    try {
+      if (window.__gxNoEvraklarKlasor) return '';
+      const ad = String((root && root.name) || '');
+      if (ad && dtKokAltBelgeAdi(ad)) return '';
+      const nz = (x) => String(x || '').toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+      for (const y of (yerel || [])) {
+        const ilk = y && Array.isArray(y.parca) && y.parca.length ? String(y.parca[0]) : '';
+        if (ilk && (nz(ilk) === 'evraklar' || nz(ilk) === 'evrak')) return ilk;
+      }
+      return 'Evraklar';
+    } catch (e) { return ''; }
   }
   // the name, or "name (2).ext" when another file already holds it (Windows: case does not count)
   function dtKkBosAd(dolu, parca, ad) {
@@ -7297,7 +7358,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     try { yerel = await dtKkTara(root); }
     catch (e) { return { hata: (e && e.name === 'NotFoundError') ? 'yok' : (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) ? 'izin' : 'okuma' }; }
     const c = { id, root, yerel, alinan: new Set(), dolu: new Set(yerel.map(y => y.yol.toLowerCase())), tag: Date.now().toString(36), gunluk: async () => {}, yazilan: [], yazilanSig: [] };
-    const sonuc = files.map((f, i) => ({ i, f, hedef: dtKkHedef(f, i), tur: '', y: null, buf: null }));
+    const varsayilan = dtKkVarsayilanKlasor(root, yerel);
+    const sonuc = files.map((f, i) => ({ i, f, hedef: dtKkHedef(f, i, varsayilan), tur: '', y: null, buf: null }));
     let next = 0;
     await Promise.all(Array.from({ length: Math.min(DT_SIRALI_PAR, sonuc.length) }, async () => {
       while (next < sonuc.length) {
@@ -7478,6 +7540,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     let yerel;
     try { yerel = await dtKkTara(bag.h); } catch (e) { if (e && e.name === 'NotFoundError' && _dtKk.get(id) === bag) dtKkUnut(id); return null; }
     const dolu = new Set(yerel.map(y => y.yol.toLowerCase()));
+    const varsayilan = dtKkVarsayilanKlasor(bag.h, yerel);
     let yeni = 0, vardi = 0, hata = 0;
     for (const f of l) {
       const ad = dtSiraliAd(f.name) || 'Evrak';
@@ -7490,11 +7553,12 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       }
       if (bulundu) { vardi++; continue; }
       try {
-        const a = dtKkBosAd(dolu, [], ad);
-        dolu.add(a.toLowerCase());
-        dtKkBilinenEkle(id, a);   // KLASOR-IZLE: written by Gaia, never uploaded back (saved first: a reload in the middle does not make it new)
+        const parca = varsayilan ? [varsayilan] : [];   // KK-EVRAKLAR: into the record folder's Evraklar sub folder too
+        const a = dtKkBosAd(dolu, parca, ad), yol = parca.concat(a).join('/');
+        dolu.add(yol.toLowerCase());
+        dtKkBilinenEkle(id, yol);   // KLASOR-IZLE: written by Gaia, never uploaded back (saved first: a reload in the middle does not make it new)
         await dtKkBilinenYaz(id);
-        const h = await bag.h.getFileHandle(a, { create: true });
+        const h = await (await dtKkDizin(bag.h, parca)).getFileHandle(a, { create: true });
         const w = await h.createWritable();
         await w.write(f); await w.close();
         try { dtKkBilinenEkle(id, '', dtKkDosyaImza(await h.getFile())); } catch (e) {}
@@ -8098,11 +8162,16 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       anaLabel: 'Allow', onAna: () => dtKkIzinIste(l), altLabel: 'Not now', onAlt: () => { try { sessionStorage.setItem('gx_kk_izin_gizli', '1'); } catch (e) {} try { dtIslerSil('kk-izin'); } catch (e) {} }, href: '', msg: '' });
   }
   async function dtKkIzinIste(l) {
+    // KK-IZIN-KOK: the roots holding these folders are asked first; one prompt covers every folder inside a root
+    const kokSet = new Set();
+    if (!window.__gxNoKokIzin) for (const id of l) { const bag = _dtKk.get(id); if (bag && bag.h) { const r = await dtKkIzinKoku(bag.h); if (r && r !== bag.h) kokSet.add(r); } }
+    for (const r of kokSet) { if (!(await dtKkKokIzinIste(r))) break; }
     for (const id of l) {
       const bag = _dtKk.get(id);
       if (!bag || !bag.h || typeof bag.h.requestPermission !== 'function') continue;
       let ok = false;
-      try { ok = (await bag.h.requestPermission({ mode: 'readwrite' })) === 'granted'; } catch (e) { break; }   // the press is used up by the first prompt
+      try { ok = typeof bag.h.queryPermission === 'function' && (await bag.h.queryPermission({ mode: 'readwrite' })) === 'granted'; } catch (e) { ok = false; }
+      if (!ok) { try { ok = (await bag.h.requestPermission({ mode: 'readwrite' })) === 'granted'; } catch (e) { break; } }   // the press is used up by the first prompt
       if (!ok) break;
       dtKkIzleDurum(id).izinYok = false;
     }
@@ -9033,30 +9102,31 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const groups = bizim.map(([anahtar, a]) => ({ name: a.ad, token: anahtar, files: a.dosyalar || [] }));
     let r = false;
     try { r = api.offerAuto({ groups }, k.eylem || undefined); } catch (e) { r = false; }
-    dtKokIz('folder queue', r === true ? bizim.length + ' folder(s) in a new tab' : r === 'engel' ? 'new tab blocked by Chrome' : 'queue busy, again at the next look');
+    dtKokIz('folder queue', r === true ? bizim.length + ' folder(s) sent to the uploader tab' : r === 'engel' ? 'the uploader tab is not open and Chrome blocked opening it' : 'queue busy, again at the next look');
     if (r === 'engel') { k.sekmeEngel = true; dtKokSekmeKart(k); return false; }   // Chrome blocked the tab: a press opens it
     if (r !== true) return false;                                                  // the queue is busy: the next look tries again
     k.sekmeBekle = null; k.sekmeEngel = false;
     try { dtIslerSil('kok-sekme:' + k.key); } catch (e) {}
     const now = Date.now();
-    bizim.forEach(([anahtar, a]) => { a.deneme = (a.deneme || 0) + 1; k.aday.delete(anahtar); k.yapim.set(anahtar, { h: a.h, ad: a.ad, at: now, yenile: now }); });
+    bizim.forEach(([anahtar, a]) => { a.deneme = (a.deneme || 0) + 1; k.aday.delete(anahtar); k.yapim.set(anahtar, { h: a.h, ad: a.ad, yol: a.yol, deneme: a.deneme, at: now, yenile: now }); });
     dtKokKaydet(k);   // a reload keeps them (no second record)
     dtKokBekleKart(k);
     return true;
   }
   function dtKokSekmeKart(k) {
-    if (!dtIslerOn()) { showWakeToast('Allow pop-ups for this site: Gaia opens a new tab to make records from new folders.', 'success'); return; }
+    if (!dtIslerOn()) { showWakeToast('Allow pop-ups for this site: Gaia opens an uploader tab to make records from new folders.', 'success'); return; }
     const n = (k.sekmeBekle || []).length;
     dtKkKartAc('kok-sekme:' + k.key);
-    dtIslerSet('kok-sekme:' + k.key, { title: 'New folders in ' + dtKkKartAd(k), sub: '', state: 'done', line: dtKkSay(n, 'new folder') + ' ready to become records. Chrome blocked the new tab; press to open it (allow pop-ups for this site to skip this).',
-      anaLabel: 'Open in a new tab', onAna: () => { const api = typeof dtBulkApi === 'function' ? dtBulkApi() : null; if (!dtKokGonder(k, api)) showWakeToast('Chrome blocked the new tab. Allow pop-ups for this site in the address bar, then press again.', 'error'); }, altLabel: '', onAlt: null, href: '', msg: '' });
+    // BULK-YUK: the uploader tab stays open after this press; later folders go to it without asking again
+    dtIslerSet('kok-sekme:' + k.key, { title: 'New folders in ' + dtKkKartAd(k), sub: '', state: 'done', line: dtKkSay(n, 'new folder') + ' ready to become records. The uploader tab is not open; press to open it. Keep it open and new folders are added there by themselves.',
+      anaLabel: 'Open the uploader tab', onAna: () => { const api = typeof dtBulkApi === 'function' ? dtBulkApi() : null; if (!dtKokGonder(k, api)) showWakeToast('Chrome blocked the uploader tab. Allow pop-ups for this site in the address bar, then press again.', 'error'); }, altLabel: '', onAlt: null, href: '', msg: '' });
   }
   // a card while new folders settle or their records are made (the person sees that something is on its way)
   function dtKokBekleKart(k) {
     if (!dtIslerOn()) return;
     const bek = k.aday ? k.aday.size : 0, yap = k.yapim ? k.yapim.size : 0, kart = 'kok-bekle:' + k.key;
     if (!bek && !yap) { try { dtIslerSil(kart); } catch (e) {} return; }
-    const line = yap ? 'Making ' + dtKkSay(yap, 'record') + ' in a new tab' + (bek ? ', ' + dtKkSay(bek, 'more folder') + ' waiting' : '') : dtKkSay(bek, 'new folder') + ' found, waiting until copying ends';
+    const line = yap ? 'Making ' + dtKkSay(yap, 'record') + ' in the uploader tab' + (bek ? ', ' + dtKkSay(bek, 'more folder') + ' waiting' : '') : dtKkSay(bek, 'new folder') + ' found, waiting until copying ends';
     dtIslerSet(kart, { title: 'New folders in ' + dtKkKartAd(k), sub: '', state: 'done', line, href: '', msg: '', onRetry: null });
   }
   // every 4 s (dtKkTik): the root whose look is due (one at a time; sooner while a new folder settles)
@@ -9085,8 +9155,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (!dtIslerOn()) return;
     const l = Array.from(_dtKkKok.values()).filter(k => k.izinYok);
     if (!l.length) { try { dtIslerSil('kok-izin'); } catch (e) {} return; }
-    dtIslerSet('kok-izin', { title: 'Watched folders', sub: '', state: 'done', line: 'Gaia makes records for new folders in ' + dtKkKartAd(l[0]) + ' after you allow it.', anaLabel: 'Allow', onAna: async () => {
-      for (const k of l) { try { if ((await k.h.requestPermission({ mode: 'readwrite' })) !== 'granted') break; k.izinYok = false; k.son = 0; } catch (e) { break; } }
+    dtIslerSet('kok-izin', { title: 'Watched folders', sub: '', state: 'done', line: 'Gaia makes records for new folders in ' + dtKkKartAd(l[0]) + ' after you allow it. One permission covers every folder inside it; choose "Allow on every visit" to keep it.', anaLabel: 'Allow', onAna: async () => {
+      for (const k of l) { if (!(await dtKkKokIzinIste(k.h))) break; }
       dtKokIzinKart();
       dtKokIz('permission given: looking now');
       try { dtKokTik(); } catch (e) {}
@@ -9913,6 +9983,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (basla.disabled) return;
       const sec = secim(), v = kapsam();
       const eylem = esec.value === '__son' ? null : (acts.find(a => a.id === esec.value) || { id: '', name: '' });
+      // BULK-YUK (08.12 Saltuk: "yükleyici sekme istiyordum"): the uploader tab opens now, inside this press (a tab opened after the
+      // folders are read would be blocked by Chrome); it stays open and makes the records of new folders in the background
+      try { const api = dtBulkApi(); if (api && typeof api.yukleyiciAc === 'function') api.yukleyiciAc(); } catch (e) {}
       o.remove();
       await dtKokBaslat(h, l, sec, kayitOf, eylem, v);
     });
@@ -9968,6 +10041,33 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       }
       if (n) { try { dtKokPanelCiz(); } catch (e) {} dtKokCip(); }
     } catch (e) {}
+  }
+  // BULK-YUK (08.12): the uploader tab did not take the folders (it did not open, was closed or said no): they are given back and
+  // the next look hands them over again without the settle wait (a press opens the uploader then). DT_KOK_DENEME bounds the tries.
+  function dtKokGeri(tokens) {
+    try {
+      const l = Array.isArray(tokens) ? tokens.map(String).filter(Boolean) : [];
+      let n = 0;
+      for (const k of Array.from(_dtKkKok.values())) {
+        let degisti = false;
+        l.forEach(an => {
+          if (!(k.yapim instanceof Map) || !k.yapim.has(an)) return;
+          const y = k.yapim.get(an);
+          k.yapim.delete(an);
+          if (!k.aday) k.aday = new Map();
+          k.aday.set(an, { h: y.h, ad: y.ad, yol: y.yol || '', imza: '', at: 0, deneme: Number(y.deneme) || 1, sorAt: 0 });
+          if (!(k.hemen instanceof Set)) k.hemen = new Set();
+          k.hemen.add(an);
+          try { dtKkSunucu('kok_birak', { anahtar: an, sekme: dtKokSekme() }); } catch (e) {}
+          try { if (y && y.h) dtKokIsaretSil(y.h); } catch (e) {}
+          try { dtIslerSil('kok-yapim:' + an); } catch (e) {}
+          degisti = true; n += 1;
+        });
+        if (degisti) { k.son = 0; dtKokKaydet(k); dtKokBekleKart(k); }
+      }
+      if (n) { dtKokIz('the uploader tab did not take ' + n + ' folder(s): given back, tried again at the next look'); try { dtKokPanelCiz(); } catch (e) {} dtKokCip(); }
+      return n;
+    } catch (e) { return 0; }
   }
   function dtKokHepsiniBirak() {
     Array.from(_dtKkKok.values()).forEach(k0 => {

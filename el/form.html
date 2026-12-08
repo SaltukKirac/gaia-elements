@@ -5056,6 +5056,13 @@
       const BDF_BULK_TAB_PARAM = "gxbulk";
       const BDF_BULK_TAB_READY_MS = 90000;     // yeni sekme bu sürede tabloyu açıp "hazırım" demezse vazgeçilir
       const BDF_BULK_TAB_QUIET_MS = 45000;     // çalışırken bu kadar haber gelmezse "sekme yanıt vermiyor" denir
+      // BULK-YUK (08.12 Saltuk: "yükleyici sekme istiyordum, aynı sekmeden yapamayız, sürekli arka planda klasörlerden yükleme yapacak
+      // bir yapı gerekecek"): yükleme sekmesi iş bitince kapanmaz, "Gaia yükleyici" olarak açık kalır. Her 2 sn'de bu kanalda kendini
+      // duyurur (kimlik, kullanıcı, tablo, meşgul mü); kişinin sekmeleri yeni sekme açmadan klasörleri ona gönderir, böylece basıştan
+      // sonra açılan sekmeyi tarayıcının engellemesi bir daha devreye girmez. Meşgulken gelen iş sırada bekler. Yükleyici açılamazsa
+      // kişinin sayfasında yükleme yapılmaz: bir basış istenir. window.__gxYukKapat = true: eski davranış (iş bitince sekme kapanır).
+      const BDF_BULK_YUK_KANAL = "gx-bulk-yuk";
+      const BDF_BULK_YUK_TAZE_MS = 6000;       // bu süredir duyurmayan yükleyici kapanmış sayılır
 
       // Formun o anki aksiyonları (kaydetme adımı yalnız bunları kullanır).
       function bdf_bulkCurrentActs() {
@@ -5798,6 +5805,9 @@
 #gx-bulk-veil{position:fixed;inset:0;z-index:2147482990;background:#f8fafc;display:flex;flex-direction:column;align-items:center;padding:40px 16px 0;box-sizing:border-box;font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:#0f172a;text-align:center}
 #gx-bulk-veil .gxv-h{font-size:22px;font-weight:600;margin:0 0 6px}
 #gx-bulk-veil .gxv-p{color:#475569;max-width:520px;margin:0}
+#gx-bulk-veil .gxv-b{margin-top:16px;min-height:40px;padding:0 16px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;font:inherit;cursor:pointer}
+#gx-bulk-veil .gxv-b:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+#gx-bulk-veil .gxv-b[hidden]{display:none}
 #gx-bulk-card.is-tab{left:50%;right:auto;top:130px;bottom:auto;transform:translateX(-50%);width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 150px);box-shadow:0 1px 2px rgba(15,23,42,.05)}
 #gx-bulk-card.is-bg{width:auto;max-width:calc(100vw - 32px);border-radius:999px;padding:4px 4px 0 16px}
 #gx-bulk-card .gxb-pill{display:flex;align-items:center;gap:12px}
@@ -5968,7 +5978,7 @@
             <li class="${i === G.i && G.view !== "done" ? "is-cur" : ""}"><span class="gxb-n" title="${bdf_bulkEsc(j.name)}">${bdf_bulkEsc(j.name)}</span>
               <span class="gxb-s ${j.st === "done" ? "is-ok" : (j.st === "fail" || j.st === "skip" ? "is-err" : "")}">${bdf_bulkEsc(bdf_bulkJobLabel(j))}</span></li>`).join("")}</ul>
           ${G.action ? `<div class="gxb-note"${/claim/i.test(String(G.action.name || "")) ? ' style="color:#b91c1c;font-weight:600"' : ""}>Each record runs ${bdf_bulkEsc(G.action.name)}.</div>` : ""}
-          ${G.view === "done" ? "" : (G.tabId ? '<div class="gxb-note">This tab only adds your folders and closes itself when done. Go back to your other tab and keep working.</div>' : '<div class="gxb-note">A folder that fails is skipped and listed; you can try it again at the end. In the background the form moves aside so you can use the table. You can switch tabs, but do not close this one.</div>')}
+          ${G.view === "done" ? "" : (G.tabId ? (window.__gxYukKapat === true ? '<div class="gxb-note">This tab only adds your folders and closes itself when done. Go back to your other tab and keep working.</div>' : '<div class="gxb-note">Keep this tab open. It adds your folders in the background; go back to your other tab and keep working.</div>') : '<div class="gxb-note">A folder that fails is skipped and listed; you can try it again at the end. In the background the form moves aside so you can use the table. You can switch tabs, but do not close this one.</div>')}
           ${G.tabNote && G.view !== "done" ? `<div class="gxb-note">${bdf_bulkEsc(G.tabNote)}</div>` : ""}
           <div class="gxb-f">${G.view === "done"
             ? `${retryN ? `<button type="button" data-a="retry">Try ${retryN} again</button>` : ""}<button type="button" class="is-primary" data-a="close">Close</button>`
@@ -6055,20 +6065,36 @@
         let v = document.getElementById("gx-bulk-veil");
         if (!G.tabId || window.__gxBulkSameTab === true) { if (v) v.remove(); return; }
         if (!document.body) return;
+        // BULK-YUK: the uploader waits idle before any job, so the card (which brings the styles) may not exist yet
+        if (!document.getElementById("gx-bulk-style")) { try { const c0 = bdf_bulkEnsureCard(); if (!G.view) c0.hidden = true; } catch (_) { } }
         if (!v) {
           v = document.createElement("div");
           v.id = "gx-bulk-veil";
-          v.innerHTML = '<p class="gxv-h"></p><p class="gxv-p"></p>';
+          v.innerHTML = '<p class="gxv-h"></p><p class="gxv-p"></p><button type="button" class="gxv-b" hidden>Close the uploader</button>';
           document.body.appendChild(v);
+          const kb = v.querySelector(".gxv-b");
+          if (kb) kb.addEventListener("click", () => { G.tabCloseAt = Date.now(); try { bdf_bulkTabWorkerTick(); } catch (_) { } });
         }
         const done = G.view === "done";
-        const h = done ? "Your folders are added" : "Adding your folders";
-        const p = done ? "This tab closes itself in a moment."
-          : G.tabGot ? "This tab only adds your folders to Gaia and closes itself when done. Go back to your other tab and keep working."
-          : "Getting the upload ready. This tab only adds your folders to Gaia and closes itself when done.";
+        let h, p;
+        if (window.__gxYukKapat === true) {
+          h = done ? "Your folders are added" : "Adding your folders";
+          p = done ? "This tab closes itself in a moment."
+            : G.tabGot ? "This tab only adds your folders to Gaia and closes itself when done. Go back to your other tab and keep working."
+            : "Getting the upload ready. This tab only adds your folders to Gaia and closes itself when done.";
+        } else {
+          // BULK-YUK: sekme açık kalır, sıradaki klasörler burada eklenir
+          const busy = G.tabGot && !done;
+          h = busy ? "Adding your folders" : (done ? "Your folders are added" : "Gaia uploader");
+          p = busy ? "Keep this tab open. It adds your folders to Gaia in the background. Go back to your other tab and keep working."
+            : bdf_bulkTableKey() ? "Keep this tab open: new folders are added here in the background. You can work in your other tab."
+            : (Date.now() - Number(G.tabStartAt || Date.now()) > 15000 ? "Open the table in this tab so the upload can start, then keep this tab open." : "Getting the upload ready. Keep this tab open.");
+        }
         const hEl = v.querySelector(".gxv-h"), pEl = v.querySelector(".gxv-p");
         if (hEl) bdf_metinYaz(hEl, h);
         if (pEl) bdf_metinYaz(pEl, p);
+        const bEl = v.querySelector(".gxv-b");
+        if (bEl) bEl.hidden = Boolean(G.tabGot || G.running || window.__gxYukKapat === true);
         const card = document.getElementById("gx-bulk-card");
         if (card) card.classList.add("is-tab");
       }
@@ -6091,8 +6117,8 @@
         const id = `bulk:${R.id}`;
         const title = "Adding folders";
         const sub = `${total} folder${total === 1 ? "" : "s"}`;
-        if (R.state === "opening") {
-          api.set(id, { title, sub, state: "queued", k: 0, n: total, line: "Opening a tab for the upload", href: "", msg: "", onRetry: null });
+        if (R.state === "opening" || R.state === "queued") {
+          api.set(id, { title, sub, state: "queued", k: 0, n: total, line: R.state === "queued" ? "Waiting: the uploader tab is adding other folders first" : "Sending to the uploader tab", href: "", msg: "", onRetry: null });
         } else if (R.state === "run" || R.state === "quiet") {
           const cur = jobs[Number(snap.i || 0)];
           const line = R.state === "quiet" ? "The upload tab is not answering. Check that tab."
@@ -6140,43 +6166,68 @@
         };
       }
 
-      // Yükleme sekmesi: tablo ve form hazır olunca "hazırım" der, klasörleri alır, sırayı yürütür, ilerlemeyi bildirir, bitince kapanır.
+      // Yükleme sekmesi: tablo ve form hazır olunca "hazırım" der, klasörleri alır, sırayı yürütür, ilerlemeyi bildirir.
+      // BULK-YUK (08.12): iş bitince kapanmaz, "Gaia yükleyici" olarak açık kalır; her 2 sn'de kendini duyurur, sıradaki işi bekler.
       function bdf_bulkTabWorkerTick() {
         const G = BDF_BULK;
         const id = G.tabId;
         if (!id || typeof BroadcastChannel !== "function") return;
+        if (!G.tabStartAt) G.tabStartAt = Date.now();
         if (!G.tabChan) {
           G.tabChan = new BroadcastChannel(`gx-bulk-${id}`);
           G.tabChan.onmessage = (ev) => {
             const m = ev && ev.data;
             if (!m || typeof m !== "object") return;
-            if (m.t === "go" && !G.tabGot && !G.running) {
+            if (m.t === "go") {
+              // meşgul: gönderen sırada bekler, bu iş bitince yeniden "hazırım" denir
+              if (G.tabGot || G.running) { G.tabChan.postMessage({ t: "refused", why: "busy", req: m.req || "" }); return; }
               const mine = bdf_bulkTableKey();
               if (m.user && bdf_bulkUserKey() && m.user !== bdf_bulkUserKey()) {
-                G.tabChan.postMessage({ t: "refused", why: "user" });
+                G.tabChan.postMessage({ t: "refused", why: "user", req: m.req || "" });
                 return;
               }
               if (m.tkey && mine && m.tkey !== mine) {
-                G.tabChan.postMessage({ t: "refused", why: "table" });
+                G.tabChan.postMessage({ t: "refused", why: "table", req: m.req || "" });
                 return;
               }
               G.tabGot = true;
+              G.tabReq = String(m.req || "");
+              G.tabDoneSent = false;
+              G.tabResetAt = 0;
               const groups = (m.groups || []).filter((g) => g && g.name && Array.isArray(g.files));
               console.log("[BULK] upload tab got folders", { folders: groups.length, action: m.action ? m.action.name : "" });
               G.offer = { action: m.action || null, groups };
               bdf_bulkStart(groups);
               // Bu sekmenin formu aksiyonları henüz vermediyse seçim yine geçerli: kaydetme adımı aksiyonu bekler (BULK-ACTS).
               if (!G.action && m.action && m.action.name) G.action = { id: String(m.action.id || ""), name: String(m.action.name) };
-              G.tabChan.postMessage({ t: "accepted" });
-            } else if (m.t === "stop" && G.running) {
+              G.tabChan.postMessage({ t: "accepted", req: G.tabReq });
+            } else if (m.t === "stop" && G.running && (!m.req || !G.tabReq || m.req === G.tabReq)) {
               bdf_bulkStop("Stopped from your other tab.");
             } else if (m.t === "close") {
               G.tabCloseAt = Date.now();
+            } else if (m.t === "focus") {
+              try { window.focus(); } catch (_) { }
             }
           };
         }
         const now = Date.now();
         try { bdf_bulkSyncVeil(); } catch (_) { }
+        // BULK-YUK: kişinin sekmeleri yeni sekme açmadan bu sekmeyi bulsun (kimlik, kullanıcı, tablo, meşgul mü)
+        if (window.__gxYukKapat !== true && now - Number(G.yukDuyuruAt || 0) > 2000) {
+          G.yukDuyuruAt = now;
+          try {
+            if (!G.yukChan) G.yukChan = new BroadcastChannel(BDF_BULK_YUK_KANAL);
+            G.yukChan.postMessage({ t: "here", id, user: bdf_bulkUserKey(), tkey: bdf_bulkTableKey(), busy: Boolean(G.tabGot || G.running) });
+          } catch (_) { }
+        }
+        if (G.tabCloseAt && now >= G.tabCloseAt && !G.running) {
+          G.tabCloseAt = 0;
+          try { sessionStorage.removeItem("gx_bulk_tab"); } catch (_) { }
+          try { window.removeEventListener("beforeunload", bdf_bulkBeforeUnload); } catch (_) { }
+          try { window.onbeforeunload = null; } catch (_) { }
+          try { window.close(); } catch (_) { }
+          return;
+        }
         if (!G.tabGot) {
           // Hazır: form betiği yüklendi ve tablo bu sekmede açık (tablo kimliği var).
           if (now - Number(G.tabReadyAt || 0) > 1000 && bdf_bulkTableKey()) {
@@ -6191,88 +6242,139 @@
           if (G.view === "done") {
             if (!G.tabDoneSent) {
               G.tabDoneSent = true;
-              G.tabChan.postMessage({ t: "done", snap });
-              try { sessionStorage.removeItem("gx_bulk_tab"); } catch (_) { }
-              G.tabCloseAt = now + 2500;
+              G.tabChan.postMessage({ t: "done", snap, req: G.tabReq || "" });
+              if (window.__gxYukKapat === true) { try { sessionStorage.removeItem("gx_bulk_tab"); } catch (_) { } G.tabCloseAt = now + 2500; }
+              else G.tabResetAt = now + 3000;
             }
           } else {
-            G.tabChan.postMessage({ t: "prog", snap });
+            G.tabChan.postMessage({ t: "prog", snap, req: G.tabReq || "" });
           }
         }
-        if (G.tabCloseAt && now >= G.tabCloseAt && !G.running) {
-          G.tabCloseAt = 0;
-          try { window.removeEventListener("beforeunload", bdf_bulkBeforeUnload); } catch (_) { }
-          try { window.onbeforeunload = null; } catch (_) { }
-          try { window.close(); } catch (_) { }
+        // BULK-YUK: iş bitti, sekme açık kalır ve sıradaki işi bekler
+        if (G.tabResetAt && now >= G.tabResetAt && !G.running) {
+          G.tabResetAt = 0;
+          G.tabGot = false;
+          G.tabDoneSent = false;
+          G.tabReq = "";
+          G.tabReadyAt = 0;
+          if (G.view === "done") { G.view = ""; try { bdf_bulkRender(); } catch (_) { } }
+          console.log("[BULK] uploader tab is free, waiting for the next folders");
         }
       }
 
-      // Kişinin sekmesi: yükleme sekmesini açar, klasörleri gönderir, ilerlemeyi kartta gösterir.
-      // sekmeZorunlu (KOK-KLASOR, 27.11 Saltuk: "yeni kayıtları kesinlikle yeni sekmede açmalı"): sekme açılamazsa bu sekmede
-      // çalışmaz, false döner (tablo kişiye "yeni sekmede aç" kartı gösterir). Açıldıysa true.
-      function bdf_bulkStartInTab(groups, sekmeZorunlu) {
+      // BULK-YUK: kişinin sekmesi yükleyici duyurularını dinler.
+      function bdf_bulkYukDinle() {
         const G = BDF_BULK;
-        if (!groups || !groups.length) return false;
-        // window.__gxBulkSameTab = true: eski yol (bu sekmede); kapatma anahtarı ve yerel düzenek için.
-        if (typeof BroadcastChannel !== "function" || G.tabId || window.__gxBulkSameTab === true) { if (sekmeZorunlu) return false; bdf_bulkStart(groups); return true; }
-        // 06.12: an upload tab of this page did not open the table in time: this page adds folders here (the root sync too)
-        if (G.sekmeOlmuyor && !G.running) {
-          G.offer = { action: (G.offer && G.offer.action) || null, groups };
-          bdf_bulkStart(groups);
-          G.bg = true;
-          G.tabNote = "The upload tab did not open this table, so the folders are added here.";
-          bdf_bulkRender();
-          return true;
-        }
-        const offerNow = G.offer;
-        const acts = bdf_bulkActionList();
-        const w0 = offerNow && offerNow.action;
-        const act = w0 ? (acts.find((o) => o.id === w0.id) || acts.find((o) => o.name === w0.name) || null) : null;
+        if (G.yukDinle || G.tabId || typeof BroadcastChannel !== "function") return;
+        G.yukDinle = true;
+        try {
+          const ch = new BroadcastChannel(BDF_BULK_YUK_KANAL);
+          ch.onmessage = (ev) => {
+            const m = ev && ev.data;
+            if (!m || m.t !== "here" || !/^[a-z0-9]{6,40}$/i.test(String(m.id || ""))) return;
+            if (!G.yuklar) G.yuklar = {};
+            G.yuklar[m.id] = { id: String(m.id), user: String(m.user || ""), tkey: String(m.tkey || ""), busy: Boolean(m.busy), at: Date.now() };
+          };
+          G.yukDinleChan = ch;
+        } catch (_) { }
+      }
+
+      // Açık bir yükleyici var mı (aynı kullanıcı, aynı tablo)? Boşta olan önce; yoksa az önce açılmış, henüz duyurmamış sekme.
+      function bdf_bulkYukBul() {
+        const G = BDF_BULK;
+        const now = Date.now();
+        const user = bdf_bulkUserKey(), tkey = bdf_bulkTableKey();
+        const canli = Object.values(G.yuklar || {}).filter((y) => now - y.at < BDF_BULK_YUK_TAZE_MS && y.tkey && y.tkey === tkey && (!user || !y.user || y.user === user));
+        canli.sort((a, b) => (Number(a.busy) - Number(b.busy)) || (b.at - a.at));
+        if (canli.length) return { id: canli[0].id, w: (G.yukW && G.yukW[canli[0].id]) || null };
+        const p = G.yukYeni;
+        let acik = false;
+        try { acik = Boolean(p && p.w && !p.w.closed); } catch (_) { acik = false; }
+        if (acik && now - p.at < BDF_BULK_TAB_READY_MS) return { id: p.id, w: p.w };
+        return null;
+      }
+
+      // Yeni yükleyici sekme (yalnız bir basışın içinden açılabilir; yoksa tarayıcı engeller ve null döner).
+      function bdf_bulkYukAc() {
+        const G = BDF_BULK;
         const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
         let url = "";
         try { const u = new URL(location.href); u.searchParams.set(BDF_BULK_TAB_PARAM, id); u.searchParams.delete("start"); url = u.toString(); } catch (_) { url = ""; }
         let w = null;
         try { w = url ? window.open(url, "_blank") : null; } catch (_) { w = null; }
-        // 06.12 (Ömer, canlı: "seçtik, yükle dedik, yeni sekme açılmadı"): Chrome blocks a tab opened seconds after the press (the files of
-        // the folders are read first), and the root sync then only waited for another press. Now a blocked tab runs the queue here, as for Folders.
-        if (!w && sekmeZorunlu) {
-          console.warn("[BULK] KOK-KLASOR: Chrome did not open the upload tab; the folders are added in this tab", { folders: groups.length });
-          if (G.running) return false;
-          G.offer = { action: act ? { id: act.id, name: act.name } : null, groups };
-          bdf_bulkStart(groups);
-          G.bg = true;
-          G.tabNote = "Your browser did not open a new tab, so the folders are added here.";
-          bdf_bulkRender();
-          return true;
-        }
-        if (!w) {
-          console.warn("[BULK] the upload tab did not open (blocked?), running here");
-          bdf_bulkStart(groups);
-          G.bg = true;
-          G.tabNote = "Your browser did not open a new tab, so the folders are added here.";
-          bdf_bulkRender();
-          return true;
-        }
-        const chan = new BroadcastChannel(`gx-bulk-${id}`);
-        const R = G.remote = {
-          id, w, chan, state: "opening", at: Date.now(), last: Date.now(), sent: false,
+        if (!w) return null;
+        if (!G.yukW) G.yukW = {};
+        G.yukW[id] = w;
+        G.yukYeni = { id, w, at: Date.now() };
+        console.log("[BULK] uploader tab opened", { id });
+        return { id, w };
+      }
+
+      // KOK-KLASOR: yükleyici işi almadıysa (açılmadı, reddetti) kök klasörler tabloya geri verilir; tablo sonraki bakışta yeniden dener.
+      function bdf_bulkKokGeri(R) {
+        try {
+          if (!R || !R.auto) return;
+          const tokens = (R.groups || []).map((g) => String(g.token || "")).filter(Boolean);
+          if (tokens.length && typeof window.__dtKokGeri === "function") window.__dtKokGeri(tokens);
+        } catch (_) { }
+      }
+
+      function bdf_bulkYukGoster(R) {
+        try { if (R && R.w && !R.w.closed) { R.w.focus(); return; } } catch (_) { }
+        try { if (R && R.chan) R.chan.postMessage({ t: "focus" }); } catch (_) { }
+      }
+
+      // Kişinin sekmesi: klasörleri yükleyici sekmeye gönderir (açık olanı kullanır, yoksa açar), ilerlemeyi gösterir.
+      // sekmeZorunlu (KOK-KLASOR): otomatik senkron; yükleyici açılamazsa false döner (tablo kişiye "yükleyici sekmeyi aç" kartı gösterir).
+      // BULK-YUK (08.12 Saltuk: "aynı sekmeden yapamayız"): kişinin sayfasında hiç yükleme yapılmaz (window.__gxBulkSameTab = true hariç).
+      function bdf_bulkStartInTab(groups, sekmeZorunlu) {
+        const G = BDF_BULK;
+        if (!groups || !groups.length) return false;
+        // window.__gxBulkSameTab = true: eski yol (bu sekmede); kapatma anahtarı ve yerel düzenek için.
+        if (typeof BroadcastChannel !== "function" || G.tabId || window.__gxBulkSameTab === true) { if (sekmeZorunlu) return false; bdf_bulkStart(groups); return true; }
+        bdf_bulkYukDinle();
+        const offerNow = G.offer;
+        const acts = bdf_bulkActionList();
+        const w0 = offerNow && offerNow.action;
+        const act = w0 ? (acts.find((o) => o.id === w0.id) || acts.find((o) => o.name === w0.name) || null) : null;
+        const base = {
           groups: groups.map((g) => ({ name: g.name, files: g.files, truncated: g.truncated, token: g.token || "" })),
-          action: act ? { id: act.id, name: act.name } : null, tkey: bdf_bulkTableKey(), user: bdf_bulkUserKey(), snap: null
+          action: act ? { id: act.id, name: act.name } : null, tkey: bdf_bulkTableKey(), user: bdf_bulkUserKey(), snap: null, auto: Boolean(sekmeZorunlu)
         };
+        const bulunan = bdf_bulkYukBul();
+        const yuk = bulunan || bdf_bulkYukAc();
+        if (!yuk) {
+          // Chrome basıştan saniyeler sonra açılan sekmeyi engeller (klasörler önce okunur). Bu sekmede yüklenmez: otomatik senkronda tablo
+          // "Yükleyici sekmeyi aç" kartını gösterir, elle başlatmada kart bir basış ister. Açılan yükleyici sonra hep açık kalır.
+          console.warn("[BULK] the uploader tab did not open (blocked)", { folders: groups.length, auto: Boolean(sekmeZorunlu) });
+          if (sekmeZorunlu) return false;
+          G.remote = Object.assign({ id: "", req: "", w: null, chan: null, state: "noready", why: "blocked", at: Date.now(), last: Date.now(), sent: false }, base);
+          G.offer = null;
+          G.view = "remote";
+          bdf_bulkRender();
+          return true;
+        }
+        const id = yuk.id;
+        const chan = new BroadcastChannel(`gx-bulk-${id}`);
+        const R = G.remote = Object.assign({
+          id, req: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, w: yuk.w, chan, state: "opening", at: Date.now(), last: Date.now(), sent: false
+        }, base);
         chan.onmessage = (ev) => {
           const m = ev && ev.data;
           if (!m || typeof m !== "object" || G.remote !== R) return;
           R.last = Date.now();
+          if (m.req && m.req !== R.req) return;   // aynı yükleyicide başka sekmenin işi
           if (m.t === "ready" && !R.sent) {
             R.sent = true;
-            chan.postMessage({ t: "go", groups: R.groups, action: R.action, tkey: R.tkey, user: R.user });
+            chan.postMessage({ t: "go", req: R.req, groups: R.groups, action: R.action, tkey: R.tkey, user: R.user });
           } else if (m.t === "accepted") {
             R.state = "run";
             bdf_bulkRender();
           } else if (m.t === "refused") {
+            if (m.why === "busy") { R.sent = false; R.state = "queued"; R.at = Date.now(); bdf_bulkRender(); return; }
             R.state = "refused";
             R.why = m.why || "";
-            try { R.w.close(); } catch (_) { }
+            bdf_bulkKokGeri(R);
             bdf_bulkRender();
           } else if (m.t === "prog") {
             R.state = "run";
@@ -6287,38 +6389,35 @@
         };
         G.offer = null;
         G.view = "remote";
-        console.log("[BULK] upload tab opened", { id, folders: R.groups.length, action: R.action ? R.action.name : "" });
+        console.log("[BULK] folders sent to the uploader tab", { id, reused: Boolean(bulunan), folders: R.groups.length, action: R.action ? R.action.name : "" });
         bdf_bulkRender();
         return true;
       }
 
-      // Kişinin sekmesinde: yükleme sekmesi açıldı ama hazır olmadı / sustu mu?
+      // Kişinin sekmesinde: yükleyici hazır olmadı / kapandı / sustu mu?
       function bdf_bulkRemoteTick() {
         const G = BDF_BULK;
         const R = G.remote;
-        if (!R || G.view !== "remote") return;
+        if (!R || G.view !== "remote" || !R.id) return;
         const now = Date.now();
+        const y = (G.yuklar || {})[R.id];
+        const canli = Boolean(y && now - y.at < BDF_BULK_YUK_TAZE_MS);
         let closed = false;
         try { closed = Boolean(R.w && R.w.closed); } catch (_) { closed = false; }
-        if (R.state === "opening" && (now - R.at > BDF_BULK_TAB_READY_MS || closed)) {
-          R.state = "noready";
-          try { if (!closed) R.w.close(); } catch (_) { }
-          // 06.12 (Ömer, canlı: "senkron sonrası yeni sekmede yüklemeye başlamadı, toplu klasör yükleme çalışmıyor"): the new tab did not
-          // open this table in time. The "could not start" card lives in the form, which is closed while a root syncs, so nobody saw it,
-          // the sync opened a new tab again at every look and the bulk queue said "already being added". Now the folders are added in
-          // this tab at once, and the rest of this page skips the tab (G.sekmeOlmuyor). A tab the person closed keeps the card.
-          if (!closed && !G.running && R.groups && R.groups.length) {
-            G.sekmeOlmuyor = true;
-            console.warn("[BULK] the upload tab did not open this table in 90 s; the folders are added in this tab", { folders: R.groups.length });
-            const groups = R.groups.slice();
-            G.offer = { action: R.action, groups };
-            G.remote = null;
-            G.view = "";
-            bdf_bulkStart(groups);
-            G.bg = true;
-            G.tabNote = "The upload tab did not open this table, so the folders are added here.";
+        if (!R.w && y && !canli) closed = true;   // açık bulunan yükleyici duyurmayı kesti: kapandı
+        if (R.state === "opening" || R.state === "queued") {
+          // canlı ve bu tabloyu açmış yükleyici meşgulken beklenir (sırası gelince "hazırım" der); yoksa 90 sn
+          const bekler = canli && y.tkey && y.tkey === R.tkey;
+          if (closed || (!bekler && now - R.at > BDF_BULK_TAB_READY_MS)) {
+            R.state = "noready";
+            R.why = closed ? "closed" : "";
+            try { R.chan.close(); } catch (_) { }
+            console.warn("[BULK] the uploader tab did not take the folders", { closed, folders: R.groups.length, auto: R.auto });
+            bdf_bulkKokGeri(R);
+            // otomatik senkron: kart kimsenin görmediği formda kalmasın; tablo sonraki bakışta yeniden dener
+            if (R.auto) { G.remote = null; G.view = ""; }
+            bdf_bulkRender();
           }
-          bdf_bulkRender();
         } else if (R.state === "run" && (closed || now - R.last > BDF_BULK_TAB_QUIET_MS)) {
           R.state = closed ? "closed" : "quiet";
           bdf_bulkRender();
@@ -6354,17 +6453,17 @@
           return;
         }
         const snap = R.snap || { jobs: [], pct: 0 };
-        const runFallback = () => {
+        // yeniden dene bir basışın içinden çalışır: açık yükleyici yoksa yenisi açılabilir
+        const again = () => {
           const groups = R.groups.slice();
           G.offer = { action: R.action, groups };
           G.remote = null;
-          bdf_bulkStart(groups);
-          G.bg = true;
-          bdf_bulkRender();
+          bdf_bulkStartInTab(groups);
         };
-        if (R.state === "opening" || R.state === "run" || R.state === "quiet") {
+        if (R.state === "opening" || R.state === "queued" || R.state === "run" || R.state === "quiet") {
           card.classList.add("is-bg");
-          const line = R.state === "opening" ? "Opening a tab for the upload..."
+          const line = R.state === "opening" ? "Sending to the uploader tab..."
+            : R.state === "queued" ? "Waiting: the uploader tab is adding other folders first."
             : R.state === "quiet" ? "The upload tab is not answering. Check that tab."
             : (snap.paused ? `Paused in the upload tab. ${snap.pm || ""}`.trim() : `In another tab: ${snap.pill || "Starting"}`);
           card.innerHTML = `
@@ -6374,10 +6473,11 @@
               <button type="button" data-a="tabstop">Stop</button>
             </div>
             <div class="gxb-bar" aria-hidden="true"><i style="width:${Number(snap.pct || 0)}%"></i></div>`;
-          card.querySelector('[data-a="tab"]').addEventListener("click", () => { try { R.w.focus(); } catch (_) { } });
+          card.querySelector('[data-a="tab"]').addEventListener("click", () => bdf_bulkYukGoster(R));
           card.querySelector('[data-a="tabstop"]').addEventListener("click", () => {
-            try { R.chan.postMessage({ t: "stop" }); } catch (_) { }
-            if (R.state === "opening") { try { R.w.close(); } catch (_) { } G.remote = null; G.view = ""; bdf_bulkRender(); }
+            try { R.chan.postMessage({ t: "stop", req: R.req }); } catch (_) { }
+            // yükleyici açık kalır (sıradaki işler için); yalnız bu iş bırakılır
+            if (R.state === "opening" || R.state === "queued") { try { R.chan.close(); } catch (_) { } bdf_bulkKokGeri(R); G.remote = null; G.view = ""; bdf_bulkRender(); }
           });
           return;
         }
@@ -6390,16 +6490,19 @@
         if (R.state === "done") {
           head = created === jobs.length ? `${created} record${created === 1 ? "" : "s"} created` : `${created} of ${jobs.length} records created`;
           status = snap.stopUser ? "The upload tab was signed in as another user, so the rest was not added. Sign back in, then add them again."
-            : (created === jobs.length ? "They will show in the table in a moment. The upload tab closed itself." : "Folders that were not created are listed with the reason.");
+            : (created === jobs.length ? "They will show in the table in a moment. The uploader tab stays open for your next folders." : "Folders that were not created are listed with the reason.");
           const retryN = snap.stopUser ? 0 : jobs.filter((j) => j.st === "fail" && !j.unsure).length;
           if (retryN) foot = `<button type="button" data-a="retry">Try ${retryN} again</button>${foot}`;
         } else if (R.state === "closed") {
           head = created ? `${created} of ${jobs.length} records created` : "The upload tab was closed";
           status = "The upload tab was closed before it finished. Check the table, then add the rest again.";
         } else if (R.state === "noready" || R.state === "refused") {
-          head = "The upload tab could not start";
-          status = R.state === "refused" ? (R.why === "user" ? "The new tab is signed in as another user. Nothing was added there." : "The new tab opened a different table.") : "The new tab did not open this table in time.";
-          foot = `<button type="button" data-a="cancelr">Cancel</button><button type="button" class="is-primary" data-a="here">Add them in this tab</button>`;
+          head = R.why === "blocked" ? "Open the uploader tab" : "The upload tab could not start";
+          status = R.state === "refused" ? (R.why === "user" ? "The new tab is signed in as another user. Nothing was added there." : "The new tab opened a different table.")
+            : R.why === "blocked" ? "Your browser did not open the uploader tab. Press the button: the tab stays open and adds your folders in the background."
+            : R.why === "closed" ? "The uploader tab was closed. Open it again to add the folders."
+            : "The new tab did not open this table in time. Open this table in that tab, or open the uploader tab again.";
+          foot = `<button type="button" data-a="cancelr">Cancel</button><button type="button" class="is-primary" data-a="again">Open the uploader tab</button>`;
         }
         card.innerHTML = `
           <div class="gxb-h">${bdf_bulkEsc(head)}</div>
@@ -6411,7 +6514,7 @@
         const b = (a) => card.querySelector(`[data-a="${a}"]`);
         if (b("close")) b("close").addEventListener("click", () => { G.remote = null; G.view = ""; bdf_bulkRender(); });
         if (b("cancelr")) b("cancelr").addEventListener("click", () => { G.remote = null; G.view = ""; bdf_bulkRender(); });
-        if (b("here")) b("here").addEventListener("click", runFallback);
+        if (b("again")) b("again").addEventListener("click", again);
         if (b("retry")) b("retry").addEventListener("click", () => {
           const failed = new Set(jobs.filter((j) => j.st === "fail" && !j.unsure).map((j) => j.name));
           const again = R.groups.filter((g) => failed.has(g.name));
@@ -7175,6 +7278,7 @@
       BDF_BULK.tick = bdf_bulkTick;
       BDF_BULK.canRun = bdf_bulkCanRun;
       if (!BDF_BULK.tabId) BDF_BULK.tabId = bdf_bulkTabId();
+      try { bdf_bulkYukDinle(); } catch (_) { }
       // BULK-TAB: yükleme sekmesi kapanırken "kaydedilmemiş değişiklik" sorulmaz. Chrome'da window üstündeki dinleyiciler eklenme
       // sırasıyla çalışır (yakalama aşaması öne geçmez, 13.11 ölçüldü): durdurucu formun kendi dinleyicisinden önce, betik başında
       // eklenir; sonradan eklenen beforeunload dinleyicileri ve onbeforeunload özelliği bu sekmede yok sayılır.
@@ -7202,10 +7306,20 @@
       // KOK-SECIM: tablonun tanıma ekranı aksiyon listesini buradan alır; seçilen aksiyon offerAuto'ya gelir.
       BDF_BULK.actions = () => { try { return bdf_bulkActionList().filter((o) => o && o.id && o.name).map((o) => ({ id: String(o.id), name: String(o.name) })); } catch (_) { return []; } };
       BDF_BULK.lastAction = () => { try { return String(localStorage.getItem(BDF_BULK_ACTION_KEY) || ""); } catch (_) { return ""; } };
+      // BULK-YUK: tablo bir basışın içinden (kök senkronu Başlat) yükleyici sekmeyi önceden açar; klasörler okunduktan sonra gelen iş
+      // ona gider (o an açılacak sekmeyi tarayıcı engellerdi). Açık bir yükleyici varsa yenisi açılmaz.
+      BDF_BULK.yukleyiciAc = () => {
+        try {
+          if (BDF_BULK.tabId || window.__gxBulkSameTab === true || typeof BroadcastChannel !== "function") return false;
+          bdf_bulkYukDinle();
+          return Boolean(bdf_bulkYukBul() || bdf_bulkYukAc());
+        } catch (_) { return false; }
+      };
+      BDF_BULK.yukleyiciVar = () => { try { return Boolean(bdf_bulkYukBul()); } catch (_) { return false; } };
       BDF_BULK.offerAuto = (fileList, eylem) => {
         const G = BDF_BULK;
         if (!bdf_bulkCanRun() || G.running || G.view === "confirm") return false;
-        if (G.view === "remote" && G.remote && (G.remote.state === "opening" || G.remote.state === "run" || G.remote.state === "quiet")) return false;
+        if (G.view === "remote" && G.remote && (G.remote.state === "opening" || G.remote.state === "queued" || G.remote.state === "run" || G.remote.state === "quiet")) return false;
         // tablo her dosya klasörünü kendi grubu olarak verir ({groups:[{name, token, files}]}): klasörün alt klasörleri (Foto, Evrak)
         // ayrı kayıt olmaz, aynı adlı iki klasör karışmaz; token kaydedilince tabloya geri gider (doğru klasör bağlanır)
         const res = (fileList && Array.isArray(fileList.groups))
@@ -7219,7 +7333,7 @@
         const act = ad ? (bdf_bulkActionList().find((o) => o && (o.name === ad || (eylem && eylem.id && String(o.id) === String(eylem.id)))) || null) : null;
         G.offer = { groups: res.groups, loose: 0, more: 0, whole: null, allHere: null, openedAt: Date.now(), action: act ? { id: act.id, name: act.name } : null, auto: true };
         console.log("[BULK] KOK-KLASOR new folder from the linked root", { folders: res.groups.length, action: act ? act.name : "" });
-        if (!bdf_bulkStartInTab(res.groups, true)) { G.offer = null; return "engel"; }   // always a new tab; blocked: the table asks for a press
+        if (!bdf_bulkStartInTab(res.groups, true)) { G.offer = null; return "engel"; }   // always the uploader tab; blocked: the table asks for a press
         return true;
       };
       if (!BDF_BULK.timer) BDF_BULK.timer = setInterval(() => { try { if (BDF_BULK.tick) BDF_BULK.tick(); } catch (e) { console.warn("[BULK] tick", e); } }, 500);
