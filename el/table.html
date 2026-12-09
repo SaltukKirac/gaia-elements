@@ -9599,6 +9599,138 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       showWakeToast('Gaia watches ' + dtKkKartAd({ ad: h.name }) + ': new folders put in it become records.', 'success');
     }, altLabel: 'Not now', onAlt: () => { try { dtIslerSil('kok-teklif'); } catch (e) {} }, href: '', msg: '' });
   }
+  // --- AJAN-INDIR (09.12.2026, Saltuk: "aynı akış ama klasör sync ettiğimde paket kurulum şeysini indireyim ve herşey yine çalışsın"):
+  // Folders > "Sync with the Gaia program" (Windows desktop only) downloads the Gaia folder program already tied to this table and
+  // process for the person signed in: the server makes a single use invitation (60 min) and the file's own name carries it, so no code
+  // is typed. The program still asks on the computer before it connects. The card then waits (every 4 s, page visible, 60 min at most)
+  // until the program says it is connected, and offers to remove that computer if it is not theirs. The typed code pairing (AJAN-ESLE)
+  // stays as it was. Off: window.__gxNoAjanIndir = true (also off with the Activity panel: the whole flow lives in its card).
+  const DT_AJAN_DAVET = /^[A-Za-z0-9_-]{20,64}$/;
+  function dtAjanIndirOn() {
+    try {
+      if (window.__gxNoAjanIndir || !dtIslerOn()) return false;
+      const n = navigator || {}, ud = n.userAgentData, ua = String(n.userAgent || '');
+      if ((ud && ud.mobile) || /Mobi|Android|iPhone|iPad/i.test(ua)) return false;
+      return Boolean((ud && ud.platform === 'Windows') || /Windows NT/.test(ua));
+    } catch (e) { return false; }
+  }
+  let _dtAjInd = null, _dtAjIndGen = 0, _dtAjIndFr = null;   // the download now: { gen, davet, indir, tabloAd, surecAd, t0 }; its hidden frame
+  // ac: a step the person waits to see (the press, the connected computer) opens the Activity panel even when they folded it by hand
+  function dtAjanIndirKart(job, ac) {
+    _dtIslerKaynakT = Date.now();
+    const j = Object.assign({ sub: '', href: '', msg: '', not: '', kodGir: '', line: '', anaLabel: '', onAna: null, altLabel: '', onAlt: null, onRetry: null, bekle: false }, job);
+    dtIslerSet('ajan-indir', j);
+    if (!ac) return;
+    try {
+      _dtIslerKapali = false; dtIslerCiz();
+      const sr = document.querySelector('#gx-isler .gx-is-sr');
+      if (sr) sr.textContent = j.title + ': ' + (j.line || j.msg || '');
+    } catch (e) {}
+  }
+  // the download goes through a hidden frame of its own: the file is saved as before, and a page the server answers instead
+  // (link used or expired, program not available, too many downloads) stays in that frame; the table page is never left
+  function dtAjanIndirCek(u) {
+    try {
+      if (_dtAjIndFr) { try { _dtAjIndFr.remove(); } catch (e) {} _dtAjIndFr = null; }
+      const f = document.createElement('iframe');
+      f.setAttribute('aria-hidden', 'true'); f.setAttribute('tabindex', '-1'); f.setAttribute('title', 'Gaia program download');
+      f.style.cssText = 'position:absolute;width:0;height:0;border:0;visibility:hidden';
+      f.src = u;
+      document.body.appendChild(f);
+      _dtAjIndFr = f;
+      setTimeout(() => { if (_dtAjIndFr === f) { try { f.remove(); } catch (e) {} _dtAjIndFr = null; } }, 10 * 60000);   // a slow 40 MB download has long begun by then
+      return true;
+    } catch (e) { return false; }
+  }
+  function dtAjanIndirKartVar() { try { return _dtIsler.has('ajan-indir'); } catch (e) { return false; } }
+  function dtAjanIndirKapat() { _dtAjInd = null; _dtAjIndGen++; try { dtIslerSil('ajan-indir'); } catch (e) {} }
+  function dtAjanIndirHata(r) {
+    const kod = String((r && r.kod) || '');
+    if (kod === 'islem' || kod === 'yok') return 'Gaia is being updated. Try again in a few minutes.';   // a server without ajan_davet yet
+    if (kod === 'oran') return 'Too many downloads in the last hour. Try again later.';   // the table's own words (they have a Turkish entry)
+    if (r && (r.message || r.error)) return String(r.message || r.error);
+    return 'Gaia could not prepare the download. Try again.';
+  }
+  function dtAjanIndirYanlis(gen, msg, tekrar) {
+    if (gen !== _dtAjIndGen) return;
+    _dtAjInd = null;
+    dtAjanIndirKart({ title: 'Gaia program not downloaded', state: 'error', msg: msg, onRetry: tekrar ? () => dtAjanIndirBasla() : null });
+  }
+  // Folders > Sync with the Gaia program
+  async function dtAjanIndirBasla() {
+    const gen = ++_dtAjIndGen;
+    _dtAjInd = null;
+    dtAjanIndirKart({ title: 'Gaia program', state: 'working', line: 'Preparing the download...' }, true);
+    const ek = dtAjanEkran();   // the same table / process the typed code pairing uses
+    if (!ek || (ek.kind !== 'process' && ek.kind !== 'list')) { dtAjanIndirYanlis(gen, 'Open a process of this table first, then choose Folders again.', false); return; }
+    let r = null;
+    try { r = await aynaBridge('kayit_klasor', { islem: 'ajan_davet', sor: true, tablo: ek.tablo }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
+    if (gen !== _dtAjIndGen) return;
+    if (!r || !r.ok) { dtAjanIndirYanlis(gen, dtAjanIndirHata(r), true); return; }
+    if (!(r.data && r.data.claim)) { dtAjanIndirYap(gen, ek, 'kaydet'); return; }
+    dtAjanIndirKart({ title: 'What should each new record do?', state: 'done', bekle: true, line: 'Claim Hazırla starts a real claim for each new record. Save only adds the record with its files.',
+      anaLabel: 'Claim Hazırla', onAna: () => dtAjanIndirYap(gen, ek, 'claim'), altLabel: 'Save only', onAlt: () => dtAjanIndirYap(gen, ek, 'kaydet') });
+  }
+  async function dtAjanIndirYap(gen, ek, sonra) {
+    if (gen !== _dtAjIndGen) return;
+    dtAjanIndirKart({ title: 'Gaia program', state: 'working', line: 'Preparing the download...' });
+    let r = null;
+    try { r = await aynaBridge('kayit_klasor', { islem: 'ajan_davet', tablo: ek.tablo, surec: ek.surec, liste: ek.liste, ekran: ek.ekran, sonra: sonra }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
+    if (gen !== _dtAjIndGen) return;
+    if (!r || !r.ok) { dtAjanIndirYanlis(gen, dtAjanIndirHata(r), true); return; }
+    const d = r.data || {}, davet = String(d.davet || ''), indir = String(d.indir || '');
+    // only the server's own download address of this very invitation
+    if (!DT_AJAN_DAVET.test(davet) || !/^https:\/\/[a-z0-9.-]+(:\d+)?\/ajan\/indir\/[A-Za-z0-9_-]{20,64}$/i.test(indir) || indir.slice(-davet.length - 1) !== '/' + davet) {
+      dtAjanIndirYanlis(gen, 'Gaia could not prepare the download. Try again.', true); return;
+    }
+    _dtAjInd = { gen: gen, davet: davet, indir: indir, tabloAd: String(d.tablo_ad || ek.tabloAd || ''), surecAd: String(d.surec_ad || ek.ad || ''), t0: Date.now() };
+    dtAjanIndirCek(indir);   // the server answers "attachment": the browser saves the file and the table stays
+    dtAjanIndirBekle(gen);
+    setTimeout(() => dtAjanIndirBak(gen), 4000);
+  }
+  function dtAjanIndirBekle(gen) {
+    const s = _dtAjInd;
+    if (!s || s.gen !== gen) return;
+    const yer = (s.tabloAd || 'this table') + (s.surecAd ? ' (' + s.surecAd + ')' : '');
+    dtAjanIndirKart({ title: 'Gaia program is downloading', state: 'done', bekle: true,
+      line: 'Open GaiaKlasor when the download ends. Windows may say it does not know the program yet: choose More info, then Run anyway. Records will go to ' + yer + '.',
+      anaLabel: 'Download again', onAna: () => { if (_dtAjInd !== s) return; dtAjanIndirCek(s.indir); dtAjanIndirBekle(gen); },
+      altLabel: 'Close', onAlt: () => { if (_dtAjInd === s) dtAjanIndirKapat(); } });
+  }
+  // the program connected? asked every 4 s while the card is open and the page is seen. After 60 min the server is still asked once
+  // (the page may have been hidden while the program connected): only its answer ends the wait.
+  async function dtAjanIndirBak(gen) {
+    const s = _dtAjInd;
+    if (!s || s.gen !== gen) return;
+    if (!dtAjanIndirKartVar()) { _dtAjInd = null; return; }   // the person closed the card
+    const sonraki = () => { if (_dtAjInd === s) setTimeout(() => dtAjanIndirBak(gen), 4000); };
+    const bitti = () => { _dtAjInd = null; dtAjanIndirKart({ title: 'Gaia program not connected', state: 'error', msg: 'This download link expired. Choose Folders > Sync with the Gaia program again.' }); };
+    const gec = Date.now() - s.t0 > 60 * 60000;
+    let gorunur = true;
+    try { gorunur = document.visibilityState !== 'hidden'; } catch (e) {}
+    if (!gorunur) { sonraki(); return; }
+    let r = null;
+    try { r = await aynaBridge('kayit_klasor', { islem: 'ajan_davet_durum', davet: s.davet }, null, { timeoutMs: 20000 }); } catch (e) { r = null; }
+    if (_dtAjInd !== s) return;
+    const d = (r && r.ok && r.data) || {};
+    if (d.durum === 'yok') { bitti(); return; }
+    // waiting (or the network failed once: asked again); past 60 min only the server's own "still waiting" (the program is taking it
+    // right now) asks again: the server ends an invitation at 60 min itself
+    if (d.durum !== 'baglandi') { if (gec && d.durum !== 'bekliyor') bitti(); else sonraki(); return; }
+    _dtAjInd = null;
+    const cihaz = String(d.cihaz || ''), ad = String(d.cihaz_ad || '') || 'Your computer';
+    dtAjanIndirKart({ title: 'Gaia program connected', state: 'done', line: ad + ' is connected. Pick your folder in the Gaia program.',
+      altLabel: cihaz ? 'Not my computer? Remove it' : '', onAlt: cihaz ? () => dtAjanIndirSil(cihaz, ad) : null }, true);
+  }
+  async function dtAjanIndirSil(cihaz, ad) {
+    const gen = _dtAjIndGen;   // a new download started meanwhile keeps its own card
+    let r = null;
+    try { r = await aynaBridge('kayit_klasor', { islem: 'ajan_sil', cihaz: cihaz }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
+    if (gen !== _dtAjIndGen) { if (r && r.ok) showWakeToast(ad + ' was removed. Its Gaia program can no longer add records.', 'success'); else showWakeToast('Gaia could not remove the computer. Try again.', 'error'); return; }
+    if (r && r.ok) { try { dtIslerSil('ajan-indir'); } catch (e) {} showWakeToast(ad + ' was removed. Its Gaia program can no longer add records.', 'success'); return; }
+    showWakeToast('Gaia could not remove the computer. Try again.', 'error');
+    dtAjanIndirKart({ title: 'Gaia program connected', state: 'done', line: ad + ' is connected. Pick your folder in the Gaia program.', altLabel: 'Not my computer? Remove it', onAlt: () => dtAjanIndirSil(cihaz, ad) });
+  }
   // --- AJAN-ESLE (09.12.2026, Saltuk: "klasör izleme için sekme kullanmak iyi bir çözüm değil ... tamamen tarayıcısız"): the Gaia folder
   // program on an office computer is paired ONCE here. The program opens /app?gxajan=<code>; this table shows one card with the computer's
   // name and a box for the 8 letters the program shows (typed, never shown here: a link someone else sent leads nowhere); Connect binds that
@@ -10418,6 +10550,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       x.addEventListener('click', () => { dtKokSecimKapat(); fn(); });   // the press opens the folder dialog (its first await)
       m.appendChild(x);
     };
+    if (dtAjanIndirOn()) satir('Sync with the Gaia program', 'Recommended: works with the browser closed. One download, no code to type.', () => { dtAjanIndirBasla(); });   // AJAN-INDIR
     satir('Sync with a folder', 'Link the office folder: each case folder joins its record, both sides stay complete', () => { dtKokSenkronSec(); });
     satir('Add folders as records', 'Each folder you choose becomes a new record', () => { if (dtKkSecVar()) dtKkSec(api); else { try { els.foldersInput.value = ''; } catch (e) {} els.foldersInput.click(); } });
     document.body.appendChild(m);
@@ -10786,6 +10919,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // (devir hareketi; reduced motion: the highlight only). Generic: window.__gxIsler.set(id, job) / .remove(id) / .list() lets other
   // long jobs (bulk folder upload) show here too: job = { title, sub, state: 'queued'|'working'|'done'|'error', k, n, line,
   // msg, href, hrefLabel, onRetry }. Off: window.__gxNoIsler = true (the row pills and toasts carry it as before).
+  // AJAN-INDIR (09.12): bekle: true = a 'done' card with its buttons that still waits for something outside the page (the Gaia program
+  // to connect): it counts as running (the panel does not fold itself, "Clear all" keeps it).
   const _dtIsler = new Map();   // id → job (+ tk0 / kk0: first progress seen, for the time left; at: when it was added)
   let _dtIslerKaynak = null, _dtIslerKaynakT = 0, _dtIslerKapali = false;
   // GX-ISLER-KATLA (13.11): when nothing is running any more the panel folds itself to the small "Activity · 1 ready" pill
@@ -10798,6 +10933,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   if (_dtIslerElleKapali) _dtIslerKapali = true;
   function dtIslerAcabilir() { return !_dtIslerElleKapali || Date.now() - _dtIslerKaynakT < 4000; }   // _dtIslerKaynakT: the press that started a job
   const DT_ISLER_KATLA_MS = 8000;
+  // running, or waiting for the outside (AJAN-INDIR)
+  function dtIslerSuruyor(j) { return Boolean(j) && (j.state === 'working' || j.state === 'queued' || Boolean(j.bekle)); }
   function dtIslerKatlaPlan(calisan) {
     try {
       if (calisan || _dtIslerKapali || _dtIslerElle) { if (_dtIslerKatlaT) { clearTimeout(_dtIslerKatlaT); _dtIslerKatlaT = null; } return; }
@@ -10806,7 +10943,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         _dtIslerKatlaT = null;
         const r = document.getElementById('gx-isler');
         if (!r || r.hidden || _dtIslerKapali || _dtIslerElle) return;
-        if (Array.from(_dtIsler.values()).some(j => j.state === 'working' || j.state === 'queued')) return;
+        if (Array.from(_dtIsler.values()).some(dtIslerSuruyor)) return;
         if (r.matches(':hover') || r.contains(document.activeElement)) { _dtIslerKatlaT = setTimeout(katla, 3000); return; }   // the person is using it
         _dtIslerKapali = true; dtIslerCiz();
       }, DT_ISLER_KATLA_MS);
@@ -10872,7 +11009,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     let n = 0;
     try {
       for (const [id, j] of Array.from(_dtIsler.entries())) {
-        if (j.state !== 'done' && j.state !== 'error') continue;
+        if ((j.state !== 'done' && j.state !== 'error') || dtIslerSuruyor(j)) continue;
         _dtIslerGizli.set(id, j.state); _dtIsler.delete(id); n++;
       }
       if (n) dtIslerCiz();
@@ -10882,7 +11019,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // the head's count (GX-ISLER-TEMIZLE: failed cards were counted as "ready", 20.11 test showed "10 ready" over ten errors)
   function dtIslerBaslik(l) {
     let calisan = 0, hazir = 0, hata = 0;
-    (l || []).forEach((j) => { if (!j) return; if (j.state === 'working' || j.state === 'queued') calisan++; else if (j.state === 'error') hata++; else hazir++; });
+    (l || []).forEach((j) => { if (!j) return; if (dtIslerSuruyor(j)) calisan++; else if (j.state === 'error') hata++; else hazir++; });
     if (calisan) return calisan + ' running';
     return [hazir ? hazir + ' ready' : '', hata ? hata + ' failed' : ''].filter(Boolean).join(' · ');
   }
@@ -10919,7 +11056,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (!_dtIsler.size) { if (r) r.hidden = true; return; }
       r = dtIslerRoot(); r.hidden = false;
       const l = Array.from(_dtIsler.entries()).sort((a, b) => (b[1].at || 0) - (a[1].at || 0));
-      const calisan = l.filter(([, j]) => j.state === 'working' || j.state === 'queued').length;
+      const calisan = l.filter(([, j]) => dtIslerSuruyor(j)).length;
       const biten = l.length - calisan;
       dtIslerKatlaPlan(calisan);
       r.classList.toggle('is-folded', _dtIslerKapali);
