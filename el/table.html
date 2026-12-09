@@ -1785,6 +1785,11 @@
   text-decoration: none; cursor: pointer;
 }
 #gx-isler .gx-is-btn.is-primary { background: var(--is-acc); color: #fff; }
+#gx-isler .gx-is-kod {
+  display: block; width: 100%; box-sizing: border-box; min-height: 36px; margin: 8px 0 0; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 6px;
+  background: #fff; color: #0f172a; font: 600 15px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .12em; text-transform: uppercase;
+}
+#gx-isler .gx-is-kod:focus-visible { outline: 2px solid var(--is-ring); outline-offset: 1px; border-color: var(--is-acc); }
 #gx-isler .gx-is-btn:hover { background: var(--is-acc-deep); border-color: var(--is-acc-deep); color: #fff; }
 #gx-isler .gx-is-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .gx-is-fly {
@@ -9594,6 +9599,102 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       showWakeToast('Gaia watches ' + dtKkKartAd({ ad: h.name }) + ': new folders put in it become records.', 'success');
     }, altLabel: 'Not now', onAlt: () => { try { dtIslerSil('kok-teklif'); } catch (e) {} }, href: '', msg: '' });
   }
+  // --- AJAN-ESLE (09.12.2026, Saltuk: "klasör izleme için sekme kullanmak iyi bir çözüm değil ... tamamen tarayıcısız"): the Gaia folder
+  // program on an office computer is paired ONCE here. The program opens /app?gxajan=<code>; this table shows one card with the computer's
+  // name and a box for the 8 letters the program shows (typed, never shown here: a link someone else sent leads nowhere); Connect binds that
+  // computer to this table and process (the person's own company and walls, checked by the server). After that no browser tab is needed:
+  // the program makes the records itself. The link is single use, 10 min; 5 wrong codes end it.
+  const DT_AJAN_KOD = /^[A-Za-z0-9_-]{32}$/;
+  (function dtAjanYakala() {   // read once at load, kept for the tab (Bubble may move /app to /app/<person>), removed from the address
+    try {
+      const u = new URL(location.href), k = u.searchParams.get('gxajan');
+      if (k && DT_AJAN_KOD.test(k)) {
+        sessionStorage.setItem('gx_ajan_kod', JSON.stringify({ k: k, at: Date.now() }));
+        u.searchParams.delete('gxajan');
+        if (history.replaceState) history.replaceState(history.state, '', u.pathname + (u.search || '') + u.hash);
+      }
+    } catch (e) {}
+  })();
+  function dtAjanKod() {
+    try { const o = JSON.parse(sessionStorage.getItem('gx_ajan_kod') || 'null'); if (o && DT_AJAN_KOD.test(o.k) && Date.now() - o.at < 11 * 60000) return o.k; sessionStorage.removeItem('gx_ajan_kod'); } catch (e) {}
+    return '';
+  }
+  function dtAjanBitir() { try { sessionStorage.removeItem('gx_ajan_kod'); } catch (e) {} }
+  let _dtAjanDurum = '', _dtAjanIlk = 0;   // '' | 'kart' | 'soruluyor' | 'bitti'
+  function dtAjanKart(job) { _dtIslerKaynakT = Date.now(); dtIslerSet('ajan-esle', Object.assign({ sub: '', href: '', msg: '', not: '', kodGir: '', anaLabel: '', onAna: null, altLabel: '', onAlt: null }, job)); }
+  function dtAjanHata(r, yedek) {
+    const kod = String((r && r.kod) || '');
+    if (kod === 'ajan-kod') return 'This link has expired. Open it again from the Gaia program.';
+    if (kod === 'islem' || kod === 'yok') return 'Gaia is being updated. Try again in a few minutes.';
+    return String((r && (r.message || r.error)) || yedek || 'Gaia could not connect the program. Try again.');
+  }
+  async function dtAjanBagla(kod, ekran, sonra, yazilan, d) {
+    _dtAjanDurum = 'soruluyor';
+    dtAjanKart({ title: 'Connecting the Gaia program', state: 'working', line: 'Checking the table and the process.' });
+    let r = null;
+    try { r = await aynaBridge('kayit_klasor', { islem: 'ajan_bagla', kod: kod, eslesme_kod: String(yazilan || ''), tablo: ekran.tablo, surec: ekran.surec, liste: ekran.liste, ekran: ekran.ekran, sonra: sonra }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
+    if (r && r.kod === 'ajan-yanlis') { dtAjanSor(kod, ekran, d || {}, 'This code does not match. Type the code the Gaia program shows.'); return; }
+    if (r && r.ok) {
+      _dtAjanDurum = 'bitti'; dtAjanBitir();
+      const d = r.data || {};
+      const ne = d.sonra === 'claim' ? 'Each new record starts Claim Hazırla.' : 'Each new record is saved with its files.';
+      dtAjanKart({ title: 'Gaia program connected', state: 'done', line: 'New folders on ' + (d.cihaz_ad || 'the computer') + ' become records in ' + (d.tablo_ad || 'this table') + (d.surec_ad ? ' · ' + d.surec_ad : '') + '. ' + ne + ' You can close this tab.', altLabel: 'Close', onAlt: () => { try { dtIslerSil('ajan-esle'); } catch (e) {} } });
+      return;
+    }
+    _dtAjanDurum = r && r.kod === 'ajan-kod' ? 'bitti' : 'kart';
+    if (_dtAjanDurum === 'bitti') dtAjanBitir();
+    dtAjanKart({ title: 'Gaia program not connected', state: 'error', msg: dtAjanHata(r) });
+  }
+  // the table and process the records go to: what the server checked for this screen, read when the person presses
+  function dtAjanEkran() {
+    try {
+      if (!aynaAlive() || !AYNA.stats || !AYNA.stats.table || !AYNA.stats.table.id) return null;
+      const s = AYNA.srvScreen && AYNA.srvScreen.key === AYNA.screenKey ? AYNA.srvScreen.screen : null;
+      if (!s) return null;
+      return { tablo: String(AYNA.stats.table.id), tabloAd: String(AYNA.stats.table.name || ''), surec: String(s.stage || ''), liste: String(s.list || ''), ekran: DT_BUBBLE_ID.test(String(s.id || '')) ? String(s.id) : '', ad: String(s.name || ''), kind: String(s.kind || '') };
+    } catch (e) { return null; }
+  }
+  async function dtAjanTik() {
+    if (_dtAjanDurum === 'soruluyor' || _dtAjanDurum === 'bitti') return;
+    const kod = dtAjanKod();
+    if (!kod || !dtIslerOn() || dtKokYukleSekmesi() || dtEkleTabId()) return;
+    if (!_dtAjanIlk) _dtAjanIlk = Date.now();
+    const ek = dtAjanEkran();
+    if (!ek || (ek.kind !== 'process' && ek.kind !== 'list')) {
+      if (Date.now() - _dtAjanIlk > 20000 && _dtAjanDurum !== 'yer') {
+        _dtAjanDurum = 'yer';
+        dtAjanKart({ title: 'Connect the Gaia program?', state: 'done', line: 'Open the process of the table the new records should go to. The connect card then shows here.' });
+      }
+      return;
+    }
+    if (_dtAjanDurum === 'kart' && _dtAjanEkranKey === ek.tablo + '|' + ek.surec + '|' + ek.liste) return;
+    _dtAjanDurum = 'soruluyor';
+    let r = null;
+    try { r = await aynaBridge('kayit_klasor', { islem: 'ajan_bak', kod: kod, tablo: ek.tablo }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
+    if (!r || !r.ok) {
+      if (r && r.kod === 'ajan-kod') { _dtAjanDurum = 'bitti'; dtAjanBitir(); dtAjanKart({ title: 'Gaia program not connected', state: 'error', msg: dtAjanHata(r) }); return; }
+      _dtAjanDurum = ''; return;   // asked again at the next tick
+    }
+    _dtAjanEkranKey = ek.tablo + '|' + ek.surec + '|' + ek.liste;
+    dtAjanSor(kod, ek, r.data || {}, '');
+  }
+  // the connect card: the person types the code their own program shows (a link from someone else has no program on this screen)
+  function dtAjanSor(kod, ek, d, not) {
+    _dtAjanDurum = 'kart';
+    const yer = (ek.tabloAd || 'this table') + (ek.ad ? ' · ' + ek.ad : '');
+    dtAjanKart({ title: 'Connect the Gaia program?', state: 'done',
+      line: 'The Gaia program on ' + (d.cihaz_ad || 'a computer') + ' asks to make records in ' + yer + ' from new folders. Type the code it shows on your computer.',
+      not: not || '', kodGir: 'Code the Gaia program shows',
+      anaLabel: 'Connect', onAna: (yazilan) => {
+        if (!/^[A-Za-z0-9]{4}[\s-]?[A-Za-z0-9]{4}$/.test(String(yazilan || '').trim())) { dtAjanSor(kod, ek, d, 'Type the 8 letters the Gaia program shows.'); return; }
+        if (!d.claim) { dtAjanBagla(kod, ek, 'kaydet', yazilan, d); return; }
+        dtAjanKart({ title: 'What should each new record do?', state: 'done', line: 'Claim Hazırla starts a real claim for each new record. Save only adds the record with its files.', not: '', kodGir: '',
+          anaLabel: 'Claim Hazırla', onAna: () => dtAjanBagla(kod, ek, 'claim', yazilan, d), altLabel: 'Save only', onAlt: () => dtAjanBagla(kod, ek, 'kaydet', yazilan, d) });
+      },
+      altLabel: 'Not now', onAlt: () => { _dtAjanDurum = 'bitti'; dtAjanBitir(); try { dtIslerSil('ajan-esle'); } catch (e) {} } });
+  }
+  let _dtAjanEkranKey = '';
+  try { if (!window.__dtAjanSaat) window.__dtAjanSaat = setInterval(() => { try { if (dtAjanKod()) dtAjanTik(); } catch (e) {} }, 1000); } catch (e) {}
   // --- KOK-ESLE (27.11, Saltuk: "isimlendirilmemiş, eksik evrakları olan ağdaki bir ana klasörü tabloma bağlıyorum, klasörümün adını
   // orada görüyorum, her öğe otomatik olarak kendi klasörü ile bağlanmış oluyor ve 2 yollu sync başlıyor"): every case folder of the
   // watched root, the ones there before too, is matched to its record in this table by its name (the record's Hasar Dosya No, else
@@ -10748,6 +10849,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       try { if (_dtIslerElleKapali) localStorage.setItem('gx_isler_kapali', '1'); else localStorage.removeItem('gx_isler_kapali'); } catch (e) {}
       dtIslerCiz();
     });
+    r.addEventListener('keydown', (ev) => {   // AJAN-ESLE: Enter in a card's code box presses its main button
+      try { if (ev.key === 'Enter' && ev.target && ev.target.classList && ev.target.classList.contains('gx-is-kod')) { ev.preventDefault(); const c = ev.target.closest('.gx-is-card'), b = c && c.querySelector('[data-is-act="ana"]'); if (b) b.click(); } } catch (e) {}
+    });
     r.addEventListener('click', (ev) => {
       const b = ev.target && ev.target.closest ? ev.target.closest('[data-is-act]') : null;
       if (!b) return;
@@ -10757,7 +10861,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       const act = b.getAttribute('data-is-act');
       if (act === 'hide') { _dtIslerGizli.set(id, j.state); _dtIsler.delete(id); dtIslerCiz(); }
       else if (act === 'alt' && typeof j.onAlt === 'function') { try { j.onAlt(); } catch (e) {} j.altLabel = ''; j.onAlt = null; dtIslerCiz(); }
-      else if (act === 'ana' && typeof j.onAna === 'function') { dtIslerKaynak(b); const f = j.onAna; j.anaLabel = ''; j.onAna = null; try { f(); } catch (e) {} dtIslerCiz(); }
+      else if (act === 'ana' && typeof j.onAna === 'function') { dtIslerKaynak(b); const f = j.onAna, kg = card.querySelector('.gx-is-kod'), deger = kg ? String(kg.value || '') : ''; j.anaLabel = ''; j.onAna = null; try { f(deger); } catch (e) {} dtIslerCiz(); }
       else if (act === 'retry' && typeof j.onRetry === 'function') { dtIslerKaynak(b); try { j.onRetry(); } catch (e) {} }
     });
     document.body.appendChild(r);
@@ -10805,6 +10909,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       + (j.sub ? `<span class="gx-is-sub">${escapeHtml(j.sub)}</span>` : '') + x + '</div>'
       + `<div class="gx-is-line">${escapeHtml(line)}${kalan ? ' <span class="gx-is-left">· ' + escapeHtml(kalan) + '</span>' : ''}</div>`
       + (st === 'done' && j.not ? `<div class="gx-is-line gx-is-not">${escapeHtml(j.not)}</div>` : '') + bar
+      + (st === 'done' && j.kodGir ? `<input class="gx-is-kod" type="text" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" aria-label="${escapeHtml(j.kodGir)}">` : '')
       + (act ? `<div class="gx-is-acts">${act}</div>` : '') + '</div>';
   }
   function dtIslerCiz() {
