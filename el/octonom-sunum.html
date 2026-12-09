@@ -70,6 +70,8 @@
 #oxs .oxs-btn-s{background:var(--gx-surface);color:var(--gx-ink);border:1.5px solid var(--gx-line)}
 #oxs .oxs-btn-s:hover{border-color:#c7d2fe;color:var(--gx-primary-deep)}
 #oxs .oxs-head .oxs-btn{min-height:40px;padding:0 16px;font-size:14px}
+#oxs .oxs-head .oxs-btn{gap:0}
+#oxs .oxs-long{margin-left:.28em}
 
 /* Bölümler */
 #oxs section{padding:88px 0;border-bottom:1px solid var(--gx-line-soft)}
@@ -210,6 +212,94 @@
   #oxs .oxs-head .oxs-btn .oxs-long{display:none}
   #oxs .oxs-steps13{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+/* S1 SİMÜLASYON: kaydırmayla oynayan geçiş bölümü (sinematik kart + portal doldurma simülasyonu).
+   Uzun bölüm + içte sticky sahne; ilerleme #oxs'un kaydırmasından okunur (JS: OXS-SIM). Hareket azaltılmışsa durağan + düğme. */
+#oxs .sim{position:relative;height:420vh;background:var(--gx-ink);color:#fff;border-bottom:0;padding:0;overflow:clip}
+#oxs .sim-sticky{position:sticky;top:0;height:100vh;height:100svh;width:100%;overflow:hidden}
+#oxs .sim-bg{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 38%,rgba(99,102,241,.38) 0,rgba(99,102,241,0) 58%),
+  radial-gradient(ellipse at center,rgba(15,23,42,0) 55%,rgba(2,6,23,.7) 100%),#0f172a;opacity:0;transition:opacity 1.2s ease}
+#oxs .sim.sim-in .sim-bg{opacity:1}
+#oxs .sim-code{position:absolute;left:24px;top:84px;z-index:4;margin:0}
+#oxs .sim-title{position:absolute;left:0;right:0;z-index:2;text-align:center;pointer-events:none;opacity:0;transition:opacity 1s ease .4s}
+#oxs .sim.sim-in .sim-title{opacity:1}
+#oxs .sim-title span{display:inline-block;font-weight:800;text-transform:uppercase;font-size:clamp(3.4rem,11vw,10rem);line-height:.85;
+  letter-spacing:-.04em;white-space:nowrap;will-change:transform,opacity}
+#oxs .sim-title.sim-t2 span{background:linear-gradient(135deg,#a5b4fc,#c4b5fd);-webkit-background-clip:text;background-clip:text;color:transparent}
+#oxs .sim-card{position:absolute;left:50%;top:50%;z-index:3;border-radius:16px;overflow:hidden;background:#fff;color:var(--gx-ink);
+  box-shadow:0 20px 80px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.1);will-change:transform;opacity:0;transition:opacity 1s ease .3s}
+#oxs .sim.sim-in .sim-card{opacity:1}
+#oxs .sim-stage{position:absolute;left:0;top:0;transform-origin:0 0;font:13px/1.35 var(--gx-font);display:flex;flex-direction:column;background:#fff}
+
+/* Tarayıcı çubuğu + eklenti çubuğu */
+#oxs .sim-chrome{flex:0 0 34px;display:flex;align-items:center;gap:10px;padding:0 14px;background:#e9edf2;border-bottom:1px solid #d7dde5}
+#oxs .sim-dots{display:flex;gap:6px}
+#oxs .sim-dots i{width:10px;height:10px;border-radius:50%;background:#cbd5e1}
+#oxs .sim-url{flex:1;min-width:0;height:22px;border-radius:6px;background:#fff;color:#64748b;font-size:11.5px;display:flex;align-items:center;padding:0 10px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#oxs .sim-ext{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:9px 14px;background:#eef2ff;border-bottom:1px solid #c7d2fe}
+#oxs .sim-ext-mark{flex:0 0 24px;height:24px;border-radius:7px;background:var(--gx-grad);color:#fff;display:grid;place-items:center;font-weight:700;font-size:12px}
+#oxs .sim-ext-txt{flex:1;min-width:0}
+#oxs .sim-ext-txt b{display:block;font-size:12.5px;color:var(--gx-primary-deep)}
+#oxs .sim-ext-txt span{display:block;font-size:12px;color:var(--gx-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#oxs .sim-ext-btn{flex:0 0 auto;min-height:30px;padding:0 12px;border-radius:8px;border:0;background:var(--gx-grad);color:#fff;font-size:12px;font-weight:600;cursor:pointer}
+#oxs .sim-ext-btn[aria-disabled="true"]{background:#c7d2fe;cursor:default}
+#oxs .sim.sim-pulse .sim-ext-btn{box-shadow:0 0 0 4px rgba(99,102,241,.25)}
+
+/* Portal gövdesi (nötr gri: portal bizim değil, eklenti bizim) */
+#oxs .sim-body{flex:1;min-height:0;display:flex;background:#f4f6f9}
+#oxs .sim-nav{flex:0 0 148px;background:#fff;border-right:1px solid #e3e8ef;padding:12px 8px;display:flex;flex-direction:column;gap:2px}
+#oxs .sim-nav b{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#94a3b8;padding:4px 8px 8px}
+#oxs .sim-nav span{font-size:12.5px;color:#475569;padding:6px 8px;border-radius:6px}
+#oxs .sim-nav span.on{background:#e8edf4;color:#0f172a;font-weight:600}
+#oxs .sim-form{flex:1;min-width:0;padding:12px 16px;display:flex;flex-direction:column;gap:8px}
+#oxs .sim-sec{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748b;margin-top:2px}
+#oxs .sim-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px}
+#oxs .sim-f{display:flex;flex-direction:column;gap:3px;min-width:0}
+#oxs .sim-f label{font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#oxs .sim-in-box{position:relative;height:30px;border:1px solid #d5dce6;border-radius:6px;background:#fff;padding:0 26px 0 9px;display:flex;align-items:center;
+  font-size:12.5px;color:#0f172a;white-space:nowrap;overflow:hidden;transition:border-color .2s,box-shadow .2s,background-color .3s}
+#oxs .sim-f.sim-sel .sim-in-box::after{content:"";position:absolute;right:10px;top:12px;width:6px;height:6px;border-right:1.5px solid #94a3b8;border-bottom:1.5px solid #94a3b8;transform:rotate(45deg)}
+#oxs .sim-f.sim-wide{grid-column:1/-1}
+#oxs .sim-f.sim-wide .sim-in-box{height:48px;align-items:flex-start;padding-top:7px;white-space:normal}
+#oxs .sim-f.is-act .sim-in-box{border-color:var(--gx-primary);box-shadow:0 0 0 3px rgba(99,102,241,.18);background:#fafaff}
+#oxs .sim-f.is-act .sim-in-box .sim-v::after{content:"";display:inline-block;width:1.5px;height:14px;background:var(--gx-primary);margin-left:1px;vertical-align:-2px}
+#oxs .sim-f.is-done .sim-in-box{background:#fbfdfb}
+#oxs .sim-ok{position:absolute;right:8px;top:7px;width:15px;height:15px;border-radius:50%;background:var(--gx-ok-bg);color:var(--gx-ok);font-size:10px;font-weight:700;
+  display:grid;place-items:center;opacity:0;transition:opacity .2s}
+#oxs .sim-f.sim-sel .sim-ok{right:22px}
+#oxs .sim-f.is-done .sim-ok{opacity:1}
+#oxs .sim-f.sim-hk .sim-in-box{border-style:dashed;border-color:#a5b4fc;background:#fff;color:var(--gx-primary-deep);font-weight:600;font-size:11.5px}
+#oxs .sim.sim-hkon .sim-f.sim-hk .sim-in-box{box-shadow:0 0 0 3px rgba(99,102,241,.16);background:#eef2ff}
+#oxs .sim-foot{margin-top:auto;display:flex;align-items:center;gap:10px;padding-top:8px;border-top:1px solid #e3e8ef}
+#oxs .sim-foot small{flex:1;min-width:0;font-size:11.5px;color:#64748b}
+#oxs .sim-pbtn{min-height:30px;padding:0 14px;border-radius:6px;border:1px solid #cbd5e1;background:#fff;font-size:12.5px;font-weight:600;color:#334155;position:relative}
+#oxs .sim-pbtn.sim-save{background:#334155;border-color:#334155;color:#fff}
+#oxs .sim.sim-end .sim-pbtn.sim-save{box-shadow:0 0 0 4px rgba(99,102,241,.35)}
+#oxs .sim-tip{position:absolute;right:0;bottom:calc(100% + 8px);white-space:nowrap;background:var(--gx-ink);color:#fff;font-size:11.5px;font-weight:600;
+  padding:6px 10px;border-radius:8px;opacity:0;transform:translateY(4px);transition:opacity .25s,transform .25s;pointer-events:none}
+#oxs .sim.sim-end .sim-tip{opacity:1;transform:none}
+
+/* Telefon sahnesi (360 x 640 mantıksal) */
+#oxs .sim-card.sim-m .sim-nav,#oxs .sim-card.sim-m [data-m="0"]{display:none}
+#oxs .sim-card.sim-m .sim-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 8px}
+#oxs .sim-card.sim-m .sim-form{padding:10px 12px;gap:7px}
+#oxs .sim-card.sim-m .sim-ext{padding:8px 10px;gap:8px}
+#oxs .sim-card.sim-m .sim-ext-txt span{white-space:normal;font-size:11px;line-height:1.3}
+#oxs .sim-card.sim-m .sim-ext-btn{padding:0 9px;font-size:11px}
+#oxs .sim-card.sim-m .sim-f.sim-wide .sim-in-box{height:62px;font-size:12px}
+#oxs .sim-card.sim-m .sim-tip{font-size:11px}
+#oxs .sim-card.sim-m .sim-foot small{font-size:10.5px}
+
+/* Ekran okuyucu için */
+#oxs .sim-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* Durağan kip (hareket azaltılmış): bölüm normal akar, kart tam boy, düğme oynatır */
+#oxs .sim.sim-static{height:auto;padding:96px 0}
+#oxs .sim.sim-static .sim-sticky{position:relative;height:auto;overflow:visible;display:flex;flex-direction:column;align-items:center;gap:28px}
+#oxs .sim.sim-static .sim-bg{opacity:1}
+#oxs .sim.sim-static .sim-title,#oxs .sim.sim-static .sim-card{position:relative;left:auto;top:auto;opacity:1;transition:none}
+#oxs .sim.sim-static .sim-code{position:relative;left:auto;top:auto}
+
 @media (prefers-reduced-motion:reduce){#oxs{scroll-behavior:auto}}
 </style>
 
@@ -227,6 +317,7 @@
     <nav class="oxs-nav" aria-label="Sayfa bölümleri">
       <a href="#oxs-b2" data-oxs-go>Sorun</a>
       <a href="#oxs-b6" data-oxs-go>Nasıl çalışır</a>
+      <a href="#oxs-sim" data-oxs-go>Simülasyon</a>
       <a href="#oxs-b8" data-oxs-go>Güven</a>
       <a href="#oxs-b9" data-oxs-go>Başlayın</a>
     </nav>
@@ -245,7 +336,7 @@
       <p class="oxs-lead">Eksper işi atamadan finansa 13 adımda Excel'ler, sigorta portalları ve SBM ekranları arasında dağılır. Octonom dosyalarınızı tek yerde toplar, claim'i evrakınızdan hazırlar ve sigorta portalını sizin için doldurur. Kontrol ve kayıt her zaman sizde.</p>
       <div class="oxs-ctas">
         <a class="oxs-btn oxs-btn-p" href="#oxs-b11" data-oxs-cta>Pilot görüşmesi planlayın</a>
-        <a class="oxs-btn oxs-btn-s" href="#oxs-b6" data-oxs-go>Bir dosyanın yolunu görün</a>
+        <a class="oxs-btn oxs-btn-s" href="#oxs-sim" data-oxs-go>Portalın nasıl dolduğunu görün</a>
       </div>
       <div class="oxs-promise">
         <span><i aria-hidden="true">&#10003;</i>Kaydet her zaman sizde</span>
@@ -366,6 +457,64 @@
       <li class="oxs-you"><h3>Kontrol edip kaydedin</h3><p>Eksik ve hüküm alanlarını eksper tamamlar, ekranı kontrol eder ve Kaydet'e kendisi basar.</p><span class="oxs-who">Siz</span></li>
     </ol>
     <div class="oxs-note"><b>Taslak notu (B6):</b> Claim süresi için rakam verilmedi (brif §12: ölçülmüş süre yok). Eklentinin kurulum yolu (Chrome mağazası) burada vaat edilmedi.</div>
+    <div class="oxs-note"><b>Taslak notu (S1, aşağıdaki simülasyon):</b> Kaydırdıkça büyüyen kart, örnek veriyle bir portal ekranını doldurur: önce dosya no ve plaka kontrolü, sonra belgede yazılı alanlar; kusur, kanaat ve pert alanları "Eksper yazar" diye boş kalır, Kaydet eksperde. Bütün değerler uydurma; portal ve sigorta şirketi adı bilerek yok. Gösterilecek alanları Ömer değiştirebilir.</div>
+  </div>
+</section>
+
+<!-- S1 SİMÜLASYON · Geçiş bölümü: plan gösterimi + geçiş çağrısı ("portalın nasıl dolduğunu görün"). Veriler uydurma. -->
+<section id="oxs-sim" class="sim" aria-labelledby="oxs-sim-h">
+  <div class="sim-sticky">
+    <div class="sim-bg" aria-hidden="true"></div>
+    <span class="oxs-code sim-code">S1 · SİMÜLASYON</span>
+    <h2 id="oxs-sim-h" class="sim-sr">Simülasyon: claim'deki bilgiler bir sigorta portalı ekranına nasıl dolar</h2>
+    <p class="sim-sr">Örnek veriyle hazırlanmış bir hasar dosyası ekranı. Eklenti önce dosya no ve plakayı kontrol eder, sonra belgede yazılı alanları doldurur. Kusur oranı, eksper kanaati ve pert değerlendirmesi boş kalır; bunları eksper yazar. Kaydet düğmesine eksper basar.</p>
+    <div class="sim-title sim-t1" aria-hidden="true"><span>Evraktan</span></div>
+    <div class="sim-card" aria-hidden="true">
+      <div class="sim-stage">
+        <div class="sim-chrome"><span class="sim-dots"><i></i><i></i><i></i></span><span class="sim-url">Sigorta portalı · Hasar dosyası · Örnek veri</span></div>
+        <div class="sim-ext">
+          <span class="sim-ext-mark">G</span>
+          <span class="sim-ext-txt"><b>Gaia Bridge</b><span class="sim-status">Claim hazır · Dosya D-0001</span></span>
+          <button type="button" class="sim-ext-btn" tabindex="-1">Bu sayfayı doldur</button>
+        </div>
+        <div class="sim-body">
+          <div class="sim-nav"><b>Hasar dosyası</b><span class="on">Hasar bilgileri</span><span>Araç</span><span>Sürücü</span><span>Evraklar</span><span>Parça ve işçilik</span><span>Notlar</span></div>
+          <div class="sim-form">
+            <div class="sim-sec">Dosya ve araç</div>
+            <div class="sim-grid">
+              <div class="sim-f" data-v="HD-2026-004812"><label>Hasar dosya no</label><div class="sim-in-box"><span class="sim-v"></span><i class="sim-ok">&#10003;</i></div></div>
+              <div class="sim-f" data-v="02.12.2026" data-m="0"><label>İhbar tarihi</label><div class="sim-in-box"><span class="sim-v"></span><i class="sim-ok">&#10003;</i></div></div>
+              <div class="sim-f" data-v="01.12.2026 14:20"><label>Hasar tarihi</label><div class="sim-in-box"><span class="sim-v"></span><i class="sim-ok">&#10003;</i></div></div>
+              <div class="sim-f sim-sel" data-v="Trafik, maddi"><label>İhbar tipi</label><div class="sim-in-box"><span class="sim-v"></span><i class="sim-ok">&#10003;</i></div></div>
+              <div class="sim-f" data-v="34 DEMO 01"><label>Plaka</label><div class="sim-in-box"><span class="sim-v"></span><i class="sim-ok">&#10003;</i></div></div>
+              <div class="sim-f" data-v="DEMO0SASI0000001"><label>Şasi no</label><div class="sim-in-box"><span class="sim-v"></span><i class="sim-ok">&#10003;</i></div></div>
+              <div class="sim-f" data-v="2021" data-m="0"><label>Model yılı</label><div class="sim-in-box"><span class="sim-v"></span><i class="sim-ok">&#10003;</i></div></div>
+              <div class="sim-f" data-v="48.250" data-m="0"><label>Kilometre</label><div class="sim-in-box"><span class="sim-v"></span><i class="sim-ok">&#10003;</i></div></div>
+            </div>
+            <div class="sim-sec">Sürücü ve olay yeri</div>
+            <div class="sim-grid">
+              <div class="sim-f" data-v="Deniz Örnek"><label>Sürücü adı soyadı</label><div class="sim-in-box"><span class="sim-v"></span><i class="sim-ok">&#10003;</i></div></div>
+              <div class="sim-f sim-sel" data-v="B"><label>Ehliyet sınıfı</label><div class="sim-in-box"><span class="sim-v"></span><i class="sim-ok">&#10003;</i></div></div>
+              <div class="sim-f sim-sel" data-v="İstanbul" data-m="0"><label>Hasar ili</label><div class="sim-in-box"><span class="sim-v"></span><i class="sim-ok">&#10003;</i></div></div>
+              <div class="sim-f sim-sel" data-v="Kadıköy" data-m="0"><label>Hasar ilçesi</label><div class="sim-in-box"><span class="sim-v"></span><i class="sim-ok">&#10003;</i></div></div>
+              <div class="sim-f sim-wide" data-v="Kavşakta duran araca arkadan çarpma. Kaza tespit tutanağı taraflarca düzenlendi, yaralanma yok."><label>Olay özeti</label><div class="sim-in-box"><span class="sim-v"></span><i class="sim-ok">&#10003;</i></div></div>
+            </div>
+            <div class="sim-sec">Eksper değerlendirmesi</div>
+            <div class="sim-grid">
+              <div class="sim-f sim-hk"><label>Kusur oranı</label><div class="sim-in-box">Eksper yazar</div></div>
+              <div class="sim-f sim-hk"><label>Eksper kanaati</label><div class="sim-in-box">Eksper yazar</div></div>
+              <div class="sim-f sim-hk" data-m="0"><label>Pert değerlendirmesi</label><div class="sim-in-box">Eksper yazar</div></div>
+            </div>
+            <div class="sim-foot">
+              <small class="sim-docs">6 belge yükleme kuyruğuna hazır. Yüklemeyi Başlat sizde.</small>
+              <span class="sim-pbtn">Vazgeç</span>
+              <span class="sim-pbtn sim-save">Kaydet<span class="sim-tip">Kaydet'e siz basarsınız</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="sim-title sim-t2" aria-hidden="true"><span>Portala</span></div>
   </div>
 </section>
 
@@ -547,6 +696,181 @@
       var h = a.getAttribute('href') || '';
       if (h.charAt(0) === '#') { ev.preventDefault(); go(h.slice(1)); }
     }
+  });
+})();
+</script>
+<script>
+/* OXS-SIM: S1 simülasyon bölümünün kaydırma koreografisi (GSAP'sız). İlerleme p (0..1) bölümün #oxs içindeki kaydırmasından okunur,
+   yumuşatılır (scrub), kart ölçeği / başlıklar / alan doldurma p'den çizilir. Hareket azaltılmışsa durağan kip + düğmeyle oynatma. */
+(function () {
+  'use strict';
+  var root = document.getElementById('oxs');
+  var sec = root && root.querySelector('#oxs-sim');
+  if (!sec || sec.getAttribute('data-sim-ready')) return;
+  sec.setAttribute('data-sim-ready', '1');
+
+  var card = sec.querySelector('.sim-card'), stage = sec.querySelector('.sim-stage');
+  var t1 = sec.querySelector('.sim-t1'), t2 = sec.querySelector('.sim-t2');
+  var t1s = t1.querySelector('span'), t2s = t2.querySelector('span');
+  var status = sec.querySelector('.sim-status'), btn = sec.querySelector('.sim-ext-btn'), docs = sec.querySelector('.sim-docs');
+  var allF = [].slice.call(sec.querySelectorAll('.sim-f[data-v]'));
+  var head = root.querySelector('.oxs-head');
+
+  var reduced = false;
+  try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+
+  // Zaman çizelgesi (p): 0-.15 kart açılır, başlıklar ayrılır · .15-.30 kart tam boy · .24-.32 kimlik kontrolü
+  // .32-.72 alanlar dolar · .72-.78 hüküm alanları ve Kaydet vurgusu · .78-1 kart geri küçülür, başlıklar "Kaydet / sizde" döner.
+  var P = { open: 0.15, imm: 0.30, idA: 0.24, idB: 0.32, fillA: 0.32, fillB: 0.72, hk: 0.72, back: 0.78 };
+  var L = { w: 960, h: 600 }, base = { w: 0, h: 0 }, mob = false, sStart = 0.6, sImm = 1.2, cy = 0, gap = 18;
+
+  function clamp(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function seg(p, a, b) { return clamp((p - a) / (b - a)); }
+  function eOut(t) { return 1 - Math.pow(1 - t, 3); }
+  function eInOut(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+
+  function fields() { return allF.filter(function (f) { return !mob || f.getAttribute('data-m') !== '0'; }); }
+
+  function layout() {
+    var vw = root.clientWidth, vh = root.clientHeight, hh = head ? head.offsetHeight : 0;
+    mob = vw < 768;
+    card.classList.toggle('sim-m', mob);
+    L = mob ? { w: 360, h: 640 } : { w: 960, h: 600 };
+    var aspect = L.w / L.h;
+    if (reduced) {
+      base.w = Math.min(vw - 32, 960); base.h = base.w / aspect;
+    } else {
+      base.w = Math.min(vw * 0.96, vh * 0.72 * aspect); base.h = base.w / aspect;
+    }
+    card.style.width = base.w + 'px'; card.style.height = base.h + 'px';
+    stage.style.width = L.w + 'px'; stage.style.height = L.h + 'px';
+    stage.style.transform = 'scale(' + (base.w / L.w) + ')';
+    sStart = mob ? 0.82 : 0.6;
+    sImm = Math.min((vw * 0.98) / base.w, (vh - hh - 20) / base.h);
+    if (sImm < 1) sImm = 1;
+    cy = hh + (vh - hh) / 2;
+    // başlıklar, açılıştaki (küçük) kartın üstüne ve altına
+    var th = t1.offsetHeight || 120, half = (base.h * sStart) / 2;
+    gap = mob ? 14 : 22;
+    if (!reduced) {
+      t1.style.top = Math.max(hh + 8, cy - half - gap - th) + 'px';
+      t2.style.top = Math.min(vh - th - 8, cy + half + gap) + 'px';
+    } else {
+      t1.style.top = t2.style.top = '';
+    }
+  }
+
+  var lastN = -1, lastPhase = '';
+  function drawFill(p) {
+    var fs = fields(), n = fs.length;
+    var ft = seg(p, P.fillA, P.fillB) * n, done = 0;
+    for (var i = 0; i < n; i++) {
+      var f = fs[i], v = f.getAttribute('data-v'), k = clamp(ft - i);
+      var out = k <= 0 ? '' : v.slice(0, Math.max(1, Math.round(v.length * k)));
+      var span = f.querySelector('.sim-v');
+      if (span.textContent !== out) span.textContent = out;
+      var act = k > 0 && k < 1, fin = k >= 1;
+      f.classList.toggle('is-act', act);
+      f.classList.toggle('is-done', fin);
+      if (fin) done++;
+    }
+    var phase, txt;
+    if (p < P.idA) { phase = 'ready'; txt = 'Claim hazır · Dosya D-0001'; }
+    else if (p < P.idB) { phase = 'id'; txt = p < (P.idA + P.idB) / 2 ? 'Kimlik kontrolü: dosya no eşleşti' : 'Kimlik kontrolü: dosya no ve plaka eşleşti'; }
+    else if (p < P.hk) { phase = 'fill'; txt = 'Dolduruluyor · ' + done + ' / ' + n + ' alan'; }
+    else { phase = 'end'; txt = n + ' alan dolduruldu · 3 alan sizde · Kaydet sizde'; }
+    if (status.textContent !== txt) status.textContent = txt;
+    if (phase !== lastPhase) {
+      sec.classList.toggle('sim-pulse', phase === 'ready');
+      sec.classList.toggle('sim-hkon', phase === 'end');
+      sec.classList.toggle('sim-end', phase === 'end');
+      btn.textContent = phase === 'ready' ? 'Bu sayfayı doldur' : phase === 'end' ? 'Tamamlandı' : 'Dolduruluyor';
+      btn.setAttribute('aria-disabled', phase === 'ready' ? 'false' : 'true');
+      lastPhase = phase;
+    }
+  }
+
+  function drawMotion(p) {
+    var s;
+    if (p < P.open) s = lerp(sStart, 1, eOut(seg(p, 0, P.open)));
+    else if (p < P.back) s = lerp(1, sImm, eInOut(seg(p, P.open, P.imm)));
+    else s = lerp(sImm, sStart, eInOut(seg(p, P.back, 1)));
+    var x = -base.w / 2, y = cy - base.h / 2;
+    card.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s.toFixed(4) + ')';
+    card.style.transformOrigin = '50% 50%';
+    card.style.top = '0'; card.style.left = '50%';
+
+    var dx = mob ? 70 : 60, ox, op;
+    if (p < P.back) { ox = dx * eInOut(seg(p, 0, P.open)); op = 1 - seg(p, P.open, P.open + 0.12); }
+    else { var r = eInOut(seg(p, P.back, 1)); ox = dx * (1 - r); op = r; }
+    var end = p >= P.back;
+    var w1 = end ? 'Kaydet' : 'Evraktan', w2 = end ? 'sizde' : 'Portala';
+    if (t1s.textContent !== w1) t1s.textContent = w1;
+    if (t2s.textContent !== w2) t2s.textContent = w2;
+    t1s.style.transform = 'translateX(' + (-ox) + 'vw)';
+    t2s.style.transform = 'translateX(' + ox + 'vw)';
+    t1s.style.opacity = t2s.style.opacity = op.toFixed(3);
+  }
+
+  function target() {
+    var r = sec.getBoundingClientRect(), rr = root.getBoundingClientRect();
+    var total = sec.offsetHeight - root.clientHeight;
+    return total > 0 ? clamp((rr.top - r.top) / total) : 0;
+  }
+
+  // Durağan kip: kart tam boy, düğme doldurmayı zamanla oynatır.
+  if (reduced) {
+    sec.classList.add('sim-static', 'sim-in');
+    layout();
+    card.style.transform = 'none';
+    drawFill(0);
+    var playing = false;
+    btn.addEventListener('click', function () {
+      if (playing || btn.getAttribute('aria-disabled') === 'true') return;
+      playing = true;
+      var t0 = performance.now(), D = 5200;
+      (function tick(now) {
+        var k = clamp((now - t0) / D);
+        drawFill(lerp(P.idA, P.back, k));
+        if (k < 1) requestAnimationFrame(tick); else playing = false;
+      })(t0);
+    });
+    window.addEventListener('resize', layout);
+    return;
+  }
+
+  // Kaydırma kipi
+  var cur = 0, raf = 0, visible = false;
+  function frame() {
+    raf = 0;
+    var tg = target();
+    cur += (tg - cur) * 0.18;
+    if (Math.abs(tg - cur) < 0.0005) cur = tg;
+    drawMotion(cur); drawFill(cur);
+    if (visible && cur !== tg) raf = requestAnimationFrame(frame);
+  }
+  function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+
+  layout(); drawMotion(0); drawFill(0);
+  root.addEventListener('scroll', function () { if (visible) kick(); }, { passive: true });
+  window.addEventListener('resize', function () { layout(); kick(); });
+
+  try {
+    new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        visible = e.isIntersecting;
+        if (visible) { sec.classList.add('sim-in'); kick(); }
+      });
+    }, { root: root, threshold: 0 }).observe(sec);
+  } catch (e) { visible = true; sec.classList.add('sim-in'); kick(); }
+
+  // "Bu sayfayı doldur": doldurmanın bittiği noktaya kaydırır
+  btn.addEventListener('click', function () {
+    if (btn.getAttribute('aria-disabled') === 'true') return;
+    var total = sec.offsetHeight - root.clientHeight;
+    var top = sec.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop + total * (P.hk + 0.02);
+    try { root.scrollTo({ top: top, behavior: 'smooth' }); } catch (e) { root.scrollTop = top; }
   });
 })();
 </script>
