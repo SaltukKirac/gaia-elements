@@ -1773,6 +1773,7 @@
 #gx-isler .gx-is-x:hover { background: #f1f5f9; color: var(--is-ink); }
 #gx-isler .gx-is-line { margin-top: 3px; color: var(--is-ink-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 #gx-isler .is-error .gx-is-line { color: var(--is-err); }
+#gx-isler .gx-is-not { font-size: 0.92em; opacity: 0.85; }
 #gx-isler .gx-is-left { color: var(--is-ink-2); }
 #gx-isler .gx-is-bar { position: relative; height: 4px; margin-top: 6px; border-radius: 999px; background: #eef2f7; overflow: hidden; }
 #gx-isler .gx-is-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--is-acc); transition: width 400ms ease; }
@@ -5041,6 +5042,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
        - this browser has just added files to the record (EVRAK-BIRAK), until the package changes: the mirror can be 2 min behind.
      "Ek evrak işlenemedi (2/2)" (the line gave up) shows "Not completed". Off: window.__gxNoEkSayim = true. */
   // what the add card says when the files are in (the claim column counts down)
+  const DT_EK_TAZE_MS = 45 * 60000;   // 09.12-B: unread new documents stop saying Completing after this
   const DT_EK_TAMAM_NOT = 'The claim is being completed now, about 5 min. Watch the Claim column, no need to fill it by hand.';
   const _dtPaketEvrak = new Map();   // id → { p: package, keys: Set of file keys | null }
   const _dtEkleSon = new Map();      // id → { at, p: the package when this browser added files, n }
@@ -5095,7 +5097,10 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       const asama = dtAsamaOf(row);
       if (/^Ek evrak işlenemedi\s*\(2\s*\/\s*2\)/i.test(asama)) return 'ekfail';
       if (/^Ek evrak okunuyor/i.test(asama)) return 'completing';
-      if (dtEkYeni(row)) return 'completing';
+      // 09.12-B (Ömer: Durum 'Claim Hazır' but "Completing 6 / ~8…" kept spinning): documents the package does not list say Completing
+      // only while the line can still be on them. The clock starts when the row last changed (dtWaitStart); past DT_EK_TAZE_MS without
+      // the line reading them ("Ek evrak okunuyor") the line is not taking them (another field, a file it skips): Ready ✓ again
+      if (dtEkYeni(row)) { const at = dtWaitStart(row, 'completing'); if (!at || dtNow() - at < DT_EK_TAZE_MS) return 'completing'; }
       const s = id ? _dtEkleSon.get(id) : null;
       if (s && dtNow() - s.at < 20 * 60000 && (dtPaket.get(id) || '') === s.p) return 'completing';
     } catch (e) {}
@@ -6112,18 +6117,21 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   function dtRenderEkSayim(td, st, row) {
     const b = document.createElement('span');
     b.className = 'dt-claim-wait dt-claim-wait--' + st + (st === 'completing' ? ' dt-claim-wait--preparing' : ' dt-claim-wait--failed');
+    // 09.12-B (Ömer: "Completing" in English): lang-tr does not translate inside the table, the cell speaks Turkish itself
     if (st === 'ekfail') {
-      b.appendChild(document.createTextNode('Not completed'));
-      td.title = 'The new documents could not be added to the claim. The claim is from the earlier documents. Open the record and check the new ones.';
+      b.appendChild(document.createTextNode(dtElseT('Not completed', 'Tamamlanamadı')));
+      td.title = dtElseT('The new documents could not be added to the claim. The claim is from the earlier documents. Open the record and check the new ones.', 'Yeni belgeler claim\'e eklenemedi. Claim önceki belgelerden. Kaydı açıp yeni belgelere bakın.');
       td.appendChild(b);
       return;
     }
     const sp = document.createElement('span'); sp.className = 'dt-claim-spin'; sp.setAttribute('aria-hidden', 'true'); b.appendChild(sp);
     let time = ''; try { time = dtClaimTimeText(row, 'completing'); } catch (e) { time = ''; }
-    b.appendChild(document.createTextNode('Completing' + (time ? ' ' + time : '…')));
-    b.setAttribute('aria-label', 'Completing the claim with new documents' + (time ? ', ' + time : ''));
+    if (time) time = dtElseT(time, time.replace(/ min in$/, ' dk oldu').replace(/ min$/, ' dk'));
+    b.appendChild(document.createTextNode(dtElseT('Completing', 'Tamamlanıyor') + (time ? ' ' + time : '…')));
+    b.setAttribute('aria-label', dtElseT('Completing the claim with new documents', 'Claim yeni belgelerle tamamlanıyor') + (time ? ', ' + time : ''));
     const n = dtEkSayi(row), en = window.__gxNoStage ? '' : dtAsamaEn(dtAsamaOf(row));
-    td.title = 'Completing the claim with ' + n + ' new document' + (n === 1 ? '' : 's') + (en ? ' (' + en + ')' : '') + '. Only the new ones are read; the claim keeps what it has. No need to fill it by hand: it says Ready ✓ again when done.';
+    td.title = dtElseT('Completing the claim with ' + n + ' new document' + (n === 1 ? '' : 's') + (en ? ' (' + en + ')' : '') + '. Only the new ones are read; the claim keeps what it has. No need to fill it by hand: it says Ready ✓ again when done.',
+      'Claim ' + n + ' yeni belgeyle tamamlanıyor' + (en ? ' (' + dtAsamaOf(row) + ')' : '') + '. Yalnız yeniler okunur; claim elindekini korur. Elle doldurmaya gerek yok: bitince yeniden Hazır ✓ yazar.');
     td.appendChild(b);
   }
   // TIDY-CLAIMTIME: the clock moves without a data change; a visible Preparing / Queued cell is redrawn every 30 s (one timer per page)
@@ -6785,7 +6793,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     // a folder the person dropped and Gaia has not organized yet: show what was found, rename only after "Organize"
     if (s.kk && s.kk.kaynak === 'birak' && !s.kk.duzen && !s.onay && p.tasi.length) {
       s.st = 'ask'; s.dir = null; s.yaz = false;
-      s.plan = { var: p.sonuc.filter(x => x.tur === 'var').length, tasi: p.tasi.length, yeni: p.yeni.length, olur: p.tasiOlur };
+      s.plan = { var: p.sonuc.filter(x => x.tur === 'var').length, tasi: p.tasi.length, yeni: p.yeni.length, olur: p.tasiOlur, bos: p.tasiOlur ? (p.bos || []).length : 0 };
       s.exp = Date.now() + 14 * 60000;   // the list's links work for 15 min; after that "Klasör" starts again
       dtSiraliPaint(id);
       if (!dtIslerOn()) showWakeToast('Klasör: ' + s.plan.var + ' of ' + s.n + ' files found in ' + s.klasor + '. Press Organize on the row to put them in office order.', 'success');
@@ -7388,7 +7396,36 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     // B12 (Ömer 08.12: .json / .txt / .zip became "DİĞER (n)", one lost its extension): files that are not documents are never renamed,
     // and a file never gets a name of another type (or none)
     const tasi = sonuc.filter(x => x.tur === 'var' && !yerinde(x) && !dtKkDokunma(x.y.ad) && dtKkUzanti(x.y.ad) === dtKkUzanti(x.hedef.ad));
-    return { c, sonuc, tasi, yeni: sonuc.filter(x => x.tur === 'yeni'), tasiOlur: tasi.length > 0 && tasi.every(x => x.y.h && typeof x.y.h.move === 'function') };
+    const yeni = sonuc.filter(x => x.tur === 'yeni');
+    return { c, sonuc, tasi, yeni, tasiOlur: tasi.length > 0 && tasi.every(x => x.y.h && typeof x.y.h.move === 'function'), bos: dtKkBosaKalan(yerel, tasi, yeni) };
+  }
+  // 09.12-B (Ömer: "düzenleme sıfırdan yeni bir düzen kurmalı; boşalan klasörler silinmeli, bu önceden gösterilip onaylanmalı"): the sub
+  // folders the moves leave with no file at all (outermost ones only; the record's folder itself never). Shown in the Organize plan,
+  // removed after the moves (dtKkBosTemizle, only Windows files like Thumbs.db may be in them), Undo makes them again (dtKkDizin).
+  // → [parca]
+  function dtKkBosaKalan(yerel, tasi, yeni) {
+    const k = (p) => p.join('/').toLowerCase();
+    const giden = new Set(tasi.map(x => x.y));
+    const son = [];
+    (yerel || []).forEach(y => { if (!giden.has(y)) son.push(y.yol.toLowerCase()); });
+    (tasi || []).concat(yeni || []).forEach(x => son.push(x.hedef.yol.toLowerCase()));
+    const dolu = (p) => { const on = k(p) + '/'; return son.some(s => s.slice(0, on.length) === on); };
+    const aday = new Map();
+    (tasi || []).forEach(x => { const p = x.y.parca || []; for (let i = 1; i <= p.length; i++) { const a = p.slice(0, i); if (!aday.has(k(a))) aday.set(k(a), a); } });
+    const bos = Array.from(aday.values()).filter(p => !dolu(p));
+    const bosK = new Set(bos.map(k));
+    return bos.filter(p => !(p.length > 1 && bosK.has(k(p.slice(0, -1))))).sort((a, b) => k(a) < k(b) ? -1 : 1);
+  }
+  // → how many of the given folders were removed (a folder that holds a real file now, or is open in File Explorer, stays)
+  async function dtKkBosTemizle(root, bos) {
+    let n = 0;
+    for (const p of (bos || [])) {
+      if (!p || !p.length) continue;   // never the record's folder itself
+      let ust = root;
+      try { for (const a of p.slice(0, -1)) ust = await ust.getDirectoryHandle(a); await ust.getDirectoryHandle(p[p.length - 1]); } catch (e) { continue; }   // gone already: not counted
+      if (await dtKokBosSil(ust, p[p.length - 1]) === 'ok') n += 1;
+    }
+    return n;
   }
   // phase B: the found files get their office order names. Each first steps aside under a temporary name in its own folder (so a
   // name held by another listed file is free), the log is saved, then each goes to its place. A file that cannot go there goes back.
@@ -7478,6 +7515,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       p.c.gunluk = async () => { if (s.kk) { s.kk.geri = geri; await dtKkKaydet(id, s.kk); } };
       const t = await dtKkTasi(p.c, p.tasi, geri);
       s.tasindi = t.yerinde; s.olmadi = t.olmadi; s.olmadiNeden = t.neden || '';
+      if (t.yerinde && (p.bos || []).length) { try { s.bosSilindi = await dtKkBosTemizle(p.c.root, p.bos); } catch (e) {} }   // 09.12-B
       if (t.olmadi && /NotAllowed|NoModificationAllowed/.test(t.neden || '') && s.kk && s.kk.kaynak === 'kok') { try { _dtKokAdTekrar.set(id, Date.now() + 3 * 60000); } catch (e) {} }   // KOK: tried again (30.11 test)
     } else s.adsiz = p.tasi.length;   // this browser cannot rename: they keep their names
     let next = 0;
@@ -7503,8 +7541,11 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     return dtKkSay(s.yeni, 'new file') + ' added, ' + s.vardi + ' already there' + (s.tasindi ? ' (' + s.tasindi + ' renamed to office order)' : '')
       + (s.onarildi ? ', ' + dtKkSay(s.onarildi, 'data file') + (s.onarildi === 1 ? ' got its' : ' got their') + ' own name back' : '')   // ONAR
       + (s.adsiz ? ', ' + s.adsiz + ' kept their names (this browser cannot rename)' : '')
-      + (s.olmadi ? ', ' + dtKkSay(s.olmadi, 'file') + ' could not be renamed (' + dtKkTasiNeden(s.olmadiNeden) + ')' : '') + ' in ' + s.klasor + atla;
+      + (s.olmadi ? ', ' + dtKkSay(s.olmadi, 'file') + ' could not be renamed (' + dtKkTasiNeden(s.olmadiNeden) + ')' : '')
+      + (s.bosSilindi ? ', ' + dtKkSay(s.bosSilindi, 'emptied folder') + ' removed' : '') + ' in ' + s.klasor + atla;   // 09.12-B
   }
+  // 09.12-B (Ömer: "klasördeki ad ile portaldaki ad farklı, neden iki ad olduğu açık olmalı"): under the Organize card, one line
+  const DT_KK_AD_NOT = 'Folder names follow your office order. Files in Gaia keep their names; the claim and the insurer portal use the document types the claim found.';
   // 30.11 test: "could not be renamed (open in another program?)" was a guess; the reason Chrome gave, in plain words
   function dtKkTasiNeden(n) {
     return n === 'InvalidModificationError' ? 'a file with that name is already there'
@@ -7516,7 +7557,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   function dtKkSorMetni(s) {
     const p = s.plan || { var: 0, tasi: 0, yeni: 0, olur: true };
     return p.var + ' of ' + s.n + ' files found in ' + s.klasor + '. Organize ' + (p.olur ? 'gives ' + dtKkSay(p.tasi, 'file') + ' the office order name' : 'cannot rename in this browser, it only adds the missing ones')
-      + (p.yeni ? ' and adds ' + p.yeni + ' missing' : '') + '. Nothing is deleted; Undo puts the old names back.';
+      + (p.yeni ? ' and adds ' + p.yeni + ' missing' : '') + (p.olur && p.bos ? ', and removes ' + dtKkSay(p.bos, 'emptied folder') : '')   // 09.12-B
+      + (p.olur && p.bos ? '. No file is deleted; Undo puts the old names and folders back.' : '. Nothing is deleted; Undo puts the old names back.');
   }
   // --- Undo: the logged moves backwards; a name taken in the meantime gets " (2)"
   async function dtKkDosya(root, yol) {
@@ -10761,7 +10803,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     return `<div class="gx-is-card is-${st}" role="listitem" data-is-id="${escapeHtml(id)}" aria-busy="${st === 'working' || st === 'queued' ? 'true' : 'false'}">`
       + `<div class="gx-is-top"><span class="gx-is-dot" aria-hidden="true"></span><span class="gx-is-title">${escapeHtml(j.title || 'Job')}</span>`
       + (j.sub ? `<span class="gx-is-sub">${escapeHtml(j.sub)}</span>` : '') + x + '</div>'
-      + `<div class="gx-is-line">${escapeHtml(line)}${kalan ? ' <span class="gx-is-left">· ' + escapeHtml(kalan) + '</span>' : ''}</div>` + bar
+      + `<div class="gx-is-line">${escapeHtml(line)}${kalan ? ' <span class="gx-is-left">· ' + escapeHtml(kalan) + '</span>' : ''}</div>`
+      + (st === 'done' && j.not ? `<div class="gx-is-line gx-is-not">${escapeHtml(j.not)}</div>` : '') + bar
       + (act ? `<div class="gx-is-acts">${act}</div>` : '') + '</div>';
   }
   function dtIslerCiz() {
@@ -10881,7 +10924,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       } else if (s.st === 'istendi') {
         dtIslerSet(key, { title: 'Update asked', sub: s.etiket || '', state: 'done', k: 0, n: 0, line: 'Asked ' + dtKkKimMetni(s.kimler) + '. Their folder gets the new documents when they open Gaia.', href: '', msg: '', onRetry: null, anaLabel: '', onAna: null, altLabel: 'Download here too', onAlt: burada });
       } else if (s.st === 'ask') {
-        dtIslerSet(key, { title, sub, state: 'done', k: s.n, n: s.n, line: dtKkSorMetni(s), href: '', msg: '', onRetry: null, altLabel: 'Organize', onAlt: () => dtSiraliStart(s.raw, b), anaLabel: '', onAna: null });
+        dtIslerSet(key, { title, sub, state: 'done', k: s.n, n: s.n, line: dtKkSorMetni(s), not: DT_KK_AD_NOT, href: '', msg: '', onRetry: null, altLabel: 'Organize', onAlt: () => dtSiraliStart(s.raw, b), anaLabel: '', onAna: null });
       } else if (s.st === 'working') {
         const line = s.queued ? 'Waiting for other files to finish'
           : !s.n ? 'Reading the record files'
@@ -10895,7 +10938,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       } else if (s.st === 'done') {
         // KAYIT-KLASOR: "Undo" while the folder has logged renames; else "Change place" forgets the record's folder (and the place)
         const yerUnut = (_dtSiraliYer || s.kk) ? () => { if (s.kk) dtKkUnut(id); dtSiraliYerUnut(); } : null;
-        dtIslerSet(key, { title, sub, state: 'done', k: s.n, n: s.n, line: dtKkOzetMetni(s, true), href: '', onRetry: retry, msg: '',
+        dtIslerSet(key, { title, sub, state: 'done', k: s.n, n: s.n, line: dtKkOzetMetni(s, true), not: s.tasindi ? DT_KK_AD_NOT : '', href: '', onRetry: retry, msg: '',
           altLabel: s.geri ? 'Undo' : yerUnut ? 'Change place' : '', onAlt: s.geri ? () => dtKkGeriAl(id) : yerUnut });
       } else {
         dtIslerSet(key, { title, sub, state: 'error', line: '', msg: s.msg || 'Something went wrong.', href: '', onRetry: retry });
