@@ -7116,7 +7116,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     try { l = await dtKkDosyalar(h); } catch (e) { l = []; }
     if (!l.length) { showWakeToast('That folder has no files.'); return; }
     dtKkUstEkle(h);
-    api.offerFileList(l);
+    api.offerFileList(l, undefined, { bagli: true });
   }
   async function dtKkDosyalar(h) {
     const out = [];
@@ -10413,12 +10413,31 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     try { son = api && typeof api.lastAction === 'function' ? api.lastAction() : ''; } catch (e) { son = ''; }
     const esec = k.querySelector('.es');
     k.querySelector('.el').textContent = 'Action for each new record';
-    const secenek = acts.length ? [{ id: '', name: '' }].concat(acts) : [{ id: '__son', name: 'The action chosen last on the folder card' }];
-    secenek.forEach(a => { const op = document.createElement('option'); op.value = a.id; op.textContent = a.name || 'Save only'; if (a.name && a.name === son) op.selected = true; esec.appendChild(op); });
+    // AKSIYON-SOR (09.12 Saltuk, demo: "aksiyon sormadı, Claim Hazırla demeden oluşturdu; her öğe oluştururken aksiyon sorması lazım"):
+    // nothing is chosen for the person any more (before: the last action, else Save only, was preselected; with no actions loaded
+    // the hidden "last action" choice could mean Save only). Start stays off until an action or Save only is chosen here.
+    const esecDoldur = () => {
+      const was = esec.value;
+      esec.textContent = '';
+      const ilk = document.createElement('option'); ilk.value = '__sec'; ilk.textContent = acts.length ? 'Choose an action' : 'Getting the actions...'; esec.appendChild(ilk);
+      acts.forEach(a => { const op = document.createElement('option'); op.value = a.id; op.textContent = a.name + (a.name === son ? ' (last time)' : ''); esec.appendChild(op); });
+      const sk = document.createElement('option'); sk.value = ''; sk.textContent = 'Save only, no action'; esec.appendChild(sk);
+      esec.value = Array.from(esec.options).some(o => o.value === was) ? was : '__sec';
+    };
+    esecDoldur();
+    // the form gives its actions 15-25 s after the page opens: they join the list while this window is open (chosen one kept)
+    if (!acts.length) {
+      const t0 = Date.now(), dur = setInterval(() => {
+        if (!document.body.contains(o) || Date.now() - t0 > 60000) { clearInterval(dur); if (!acts.length && document.body.contains(o)) { esec.options[0].textContent = 'Choose (the actions did not load)'; } return; }
+        let yeni = [];
+        try { yeni = api && typeof api.actions === 'function' ? api.actions() : []; } catch (e) { yeni = []; }
+        if (yeni.length) { acts = yeni; clearInterval(dur); esecDoldur(); ewCiz(); guncelle(); }
+      }, 1000);
+    }
     // 07.12 test (Ömer, madde 14): the action came as Claim Hazırla on a live account: a claim action is said in red before Start
     const ew = k.querySelector('.ew');
-    const ewCiz = () => { const a = acts.find(x => x.id === esec.value); const ad = a ? String(a.name || '') : esec.value === '__son' ? String(son || '') : ''; const claim = /claim/i.test(ad); ew.hidden = !claim; ew.textContent = claim ? 'Each new record starts a real claim with this action. Choose Save only to add the folders without one.' : ''; };
-    esec.addEventListener('change', ewCiz);
+    const ewCiz = () => { const a = acts.find(x => x.id === esec.value); const ad = a ? String(a.name || '') : ''; const claim = /claim/i.test(ad); ew.hidden = !claim; ew.textContent = claim ? 'Each new record starts a real claim with this action. Choose Save only to add the folders without one.' : ''; };
+    esec.addEventListener('change', () => { ewCiz(); guncelle(); });
     ewCiz();
     k.querySelector('.k-bagla').textContent = 'Link the folders whose record is in this table; only folders added from now on become new records';
     k.querySelector('.k-hepsi').textContent = 'Also make new records from the folders there now that have no record (' + yeniN + ')';
@@ -10442,19 +10461,22 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       okEl.hidden = !onayGerek;
       k.querySelector('.okt').textContent = 'Yes, make ' + yeniSecili + ' new records from the folders there now (each uploads all its files)';
       if (!onayGerek) okc.checked = false;
-      basla.disabled = onayGerek && !okc.checked;
+      const eylemYok = esec.value === '__sec';   // AKSIYON-SOR
+      basla.disabled = (onayGerek && !okc.checked) || eylemYok;
+      basla.textContent = eylemYok ? 'Choose an action' : 'Start';
+      basla.title = eylemYok ? 'Choose the action each new record runs, or Save only' : '';
       basla.style.opacity = basla.disabled ? '.5' : '';
     };
     k.querySelectorAll('input[name="dt-kok-kapsam"]').forEach(x => x.addEventListener('change', guncelle));
     okc.addEventListener('change', guncelle);
     guncelle();
     k.querySelector('.i').textContent = 'Cancel';
-    basla.textContent = 'Start';
     k.querySelector('.i').addEventListener('click', () => o.remove());
     basla.addEventListener('click', async () => {
       if (basla.disabled) return;
       const sec = secim(), v = kapsam();
-      const eylem = esec.value === '__son' ? null : (acts.find(a => a.id === esec.value) || { id: '', name: '' });
+      if (esec.value === '__sec') return;
+      const eylem = acts.find(a => a.id === esec.value) || { id: '', name: '' };
       // BULK-YUK (08.12 Saltuk: "yükleyici sekme istiyordum"): the uploader tab opens now, inside this press (a tab opened after the
       // folders are read would be blocked by Chrome); it stays open and makes the records of new folders in the background
       try { const api = dtBulkApi(); if (api && typeof api.yukleyiciAc === 'function') api.yukleyiciAc(); } catch (e) {}
@@ -20171,8 +20193,10 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         return;
       }
       try { dtKkBirakAl(e.dataTransfer); } catch (_) {}   // KAYIT-KLASOR: the folder handles, while the drop event runs
+      let bagli = false;
+      try { bagli = dtKkOn(); } catch (_) {}
       showWakeToast('Reading folders...');
-      api.offerEntries(entries);
+      api.offerEntries(entries, undefined, { bagli });   // AKSIYON-SOR: the card asks the action and says each record keeps its folder
     });
   }
 

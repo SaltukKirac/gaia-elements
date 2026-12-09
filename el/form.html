@@ -5821,6 +5821,15 @@
 #gx-bulk-card .gxb-act .gxb-wait{min-height:44px;display:flex;align-items:center;padding:0 12px;border:1px dashed #e2e8f0;border-radius:10px;color:#475569;font-size:14px}
 #gx-bulk-card .gxb-act select{min-height:44px;padding:0 12px;border:1px solid #e2e8f0;border-radius:10px;background:#fff;color:#0f172a;font:inherit;font-size:14px}
 #gx-bulk-card select:focus-visible{outline:2px solid var(--gx-ring,#6366f1);outline-offset:2px}
+#gx-bulk-card fieldset.gxb-acts{border:0;margin:0;min-width:0}
+#gx-bulk-card .gxb-acts legend{padding:0 0 4px;color:#475569;font-size:12px;font-weight:500}
+#gx-bulk-card .gxb-acts .gxb-req{color:#b45309}
+#gx-bulk-card .gxb-ao{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:1px solid #e2e8f0;border-radius:10px;color:#0f172a;font-size:14px;cursor:pointer}
+#gx-bulk-card .gxb-ao.is-on{border-color:#6366f1;background:#eef2ff}
+#gx-bulk-card .gxb-ao input{width:18px;height:18px;margin:0;accent-color:#6366f1;flex:0 0 auto}
+#gx-bulk-card .gxb-ao input:focus-visible{outline:2px solid var(--gx-ring,#6366f1);outline-offset:2px}
+#gx-bulk-card .gxb-ao>span:first-of-type{flex:1;min-width:0}
+#gx-bulk-card .gxb-last{color:#64748b;font-size:12px}
 #gx-bulk-card .gxb-f{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:12px 16px 16px}
 #gx-bulk-card button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #e2e8f0;background:#fff;color:#0f172a;font:inherit;font-weight:600;cursor:pointer}
 #gx-bulk-card button.is-primary{background:#6366f1;border-color:#6366f1;color:#fff}
@@ -5887,15 +5896,17 @@
           const offer = G.offer || { groups: [] };
           const done = new Set(bdf_bulkLedger().map((e) => e.k));
           const acts = bdf_bulkActionList();
-          if (offer.action === undefined) {
-            let last = "";
-            try { last = String(localStorage.getItem(BDF_BULK_ACTION_KEY) || ""); } catch (_) { last = ""; }
-            offer.action = last ? { id: "", name: last } : null;
-          }
+          // AKSIYON-SOR (09.12 Saltuk, ekspere demo: "klasör sürükleyip bıraktım, aksiyon sormadı, Claim Hazırla demeden oluşturdu;
+          // her öğe oluştururken aksiyon sorması lazım"): kart aksiyonu artık hazır seçili getirmez (önceden son seçim ya da "yalnız
+          // kaydet" seçili geliyordu, tek tıkla aksiyonsuz kayıt açılıyordu). Kişi bir aksiyonu ya da "yalnız kaydet"i kendisi seçmeden
+          // Oluştur açılmaz. offer.action: undefined = henüz seçilmedi, null = yalnız kaydet (kişi seçti), {id,name} = aksiyon.
+          let last = "";
+          try { last = String(localStorage.getItem(BDF_BULK_ACTION_KEY) || ""); } catch (_) { last = ""; }
           // Seçim adla da eşleşir: aksiyon listesi kart açıkken yeniden yüklenirse seçim kaybolmaz.
           const want = offer.action;
           const act = want ? (acts.find((o) => o.id === want.id) || acts.find((o) => o.name === want.name) || null) : null;
           if (act) offer.action = { id: act.id, name: act.name };
+          const actChosen = offer.action === null || Boolean(act);
           if (!offer.marked) {
             offer.marked = true;
             offer.groups.forEach((g) => { g.pick = !done.has(bdf_bulkLedgerKey(g)) && g.files.length > 0; g.before = done.has(bdf_bulkLedgerKey(g)); });
@@ -5912,13 +5923,13 @@
           if (offer.groups.some((g) => g.truncated)) notes.push(`A folder has more than ${BDF_FOLDER_MAX_SCAN} files. Only the first ${BDF_FOLDER_MAX_SCAN} are read.`);
           card.innerHTML = `
             <div class="gxb-h">One record per folder</div>
-            <div class="gxb-p">${offer.groups.length} folder${offer.groups.length === 1 ? "" : "s"} found. Each ticked folder becomes a new record with its files. ${act ? `Each record then runs ${bdf_bulkEsc(act.name)}.` : "Records are only saved, no action starts."}</div>
+            <div class="gxb-p">${offer.groups.length} folder${offer.groups.length === 1 ? "" : "s"} found. Each ticked folder becomes a new record with its files${offer.bagli ? " and stays linked to its folder" : ""}. ${act ? `Each record then runs ${bdf_bulkEsc(act.name)}.` : (offer.action === null ? "Records are only saved, no action starts." : "Choose what each record does.")}</div>
             ${actsWait ? `<div class="gxb-act" role="status" aria-live="polite"><span>Action for each record</span><span class="gxb-wait">Getting the actions for this table...</span></div>` : ""}
-            ${actsLate ? `<div class="gxb-act" role="status"><span>The actions did not load. Records will only be saved.</span><button type="button" data-a="loadacts">Try again</button></div>` : ""}
-            ${acts.length ? `<label class="gxb-act"><span>Action for each record</span><select data-a="act">
-              <option value="">None, save only</option>
-              ${acts.map((o) => `<option value="${bdf_bulkEsc(o.id)}" ${act && o.id === act.id ? "selected" : ""}>${bdf_bulkEsc(o.name)}</option>`).join("")}
-            </select></label>` : ""}
+            ${actsLate ? `<div class="gxb-act" role="status"><span>The actions did not load. Try again, or choose to only save the records.</span><button type="button" data-a="loadacts">Try again</button></div>` : ""}
+            ${actsWait ? "" : `<fieldset class="gxb-act gxb-acts"><legend>Action for each record${actChosen ? "" : '<span class="gxb-req"> (choose one)</span>'}</legend>
+              ${acts.map((o) => `<label class="gxb-ao${act && o.id === act.id ? " is-on" : ""}"><input type="radio" name="gxb-act" data-act="${bdf_bulkEsc(o.id)}" ${act && o.id === act.id ? "checked" : ""}><span>${bdf_bulkEsc(o.name)}</span>${o.name === last ? '<span class="gxb-last">last time</span>' : ""}</label>`).join("")}
+              <label class="gxb-ao${offer.action === null ? " is-on" : ""}"><input type="radio" name="gxb-act" data-act="" ${offer.action === null ? "checked" : ""}><span>No action, only save</span></label>
+            </fieldset>`}
             <ul>${offer.groups.map((g, i) => `
               <li><label><input type="checkbox" data-i="${i}" ${g.pick ? "checked" : ""} ${g.files.length ? "" : "disabled"}>
                 <span class="gxb-n" title="${bdf_bulkEsc(g.name)}">${bdf_bulkEsc(g.name)}</span></label>
@@ -5926,9 +5937,9 @@
             ${notes.map((n) => `<div class="gxb-note">${bdf_bulkEsc(n)}</div>`).join("")}
             <div class="gxb-f">
               ${offer.allHere ? '<button type="button" data-a="here">Add all to this record</button>' : ""}
-              ${offer.whole ? `<button type="button" data-a="whole">One record for ${bdf_bulkEsc(offer.whole.name)}</button>` : ""}
+              ${offer.whole ? `<button type="button" data-a="whole" ${actChosen && !actsWait ? "" : "disabled"}>One record for ${bdf_bulkEsc(offer.whole.name)}</button>` : ""}
               <button type="button" data-a="cancel">Cancel</button>
-              <button type="button" class="is-primary" data-a="start" ${picked && !actsWait ? "" : "disabled"} ${actsWait ? 'aria-busy="true"' : ""}>${actsWait ? "Getting actions..." : (picked ? `Create ${picked} record${picked === 1 ? "" : "s"}` : "Tick a folder")}</button>
+              <button type="button" class="is-primary" data-a="start" ${picked && !actsWait && actChosen ? "" : "disabled"} ${actsWait ? 'aria-busy="true"' : ""}>${actsWait ? "Getting actions..." : (!picked ? "Tick a folder" : (!actChosen ? "Choose an action" : `Create ${picked} record${picked === 1 ? "" : "s"}${act ? ` and ${bdf_bulkEsc(act.name)}` : ""}`))}</button>
             </div>`;
           card.querySelectorAll("input[data-i]").forEach((cb) => cb.addEventListener("change", () => {
             const g = offer.groups[Number(cb.dataset.i)];
@@ -5936,13 +5947,14 @@
             bdf_bulkRender();
             try { const again = card.querySelector(`input[data-i="${cb.dataset.i}"]`); if (again) again.focus(); } catch (_) { }
           }));
-          const sel = card.querySelector('select[data-a="act"]');
-          if (sel) sel.addEventListener("change", () => {
-            const o = acts.find((x) => x.id === sel.value);
+          card.querySelectorAll('input[name="gxb-act"]').forEach((r) => r.addEventListener("change", () => {
+            if (!r.checked) return;
+            const o = acts.find((x) => x.id === r.dataset.act);
             offer.action = o ? { id: o.id, name: o.name } : null;
             try { localStorage.setItem(BDF_BULK_ACTION_KEY, o ? o.name : ""); } catch (_) { }
             bdf_bulkRender();
-          });
+            try { const again = card.querySelector(`input[name="gxb-act"][data-act="${CSS.escape(r.dataset.act || "")}"]`); if (again) again.focus(); } catch (_) { }
+          }));
           const la = card.querySelector('[data-a="loadacts"]');
           if (la) la.addEventListener("click", () => {
             // Bekleme baştan; Bubble verisi gelince kart aksiyonları gösterir.
@@ -5950,13 +5962,13 @@
             bdf_bulkRender();
           });
           card.querySelector('[data-a="cancel"]').addEventListener("click", () => { G.offer = null; G.view = ""; bdf_bulkRender(); });
-          card.querySelector('[data-a="start"]').addEventListener("click", () => bdf_bulkStartInTab(offer.groups.filter((g) => g.pick)));
+          card.querySelector('[data-a="start"]').addEventListener("click", () => { if (actChosen) bdf_bulkStartInTab(offer.groups.filter((g) => g.pick)); });
           const here = card.querySelector('[data-a="here"]');
           if (here) here.addEventListener("click", () => { const fn = offer.allHere; G.offer = null; G.view = ""; bdf_bulkRender(); try { fn(); } catch (_) { } });
           const whole = card.querySelector('[data-a="whole"]');
-          if (whole) whole.addEventListener("click", () => bdf_bulkStartInTab([offer.whole]));
+          if (whole) whole.addEventListener("click", () => { if (actChosen) bdf_bulkStartInTab([offer.whole]); });
           if (focusKey) restoreFocus();
-          else { try { card.querySelector('[data-a="start"]:not(:disabled)')?.focus(); } catch (_) { } }
+          else { try { (card.querySelector('[data-a="start"]:not(:disabled)') || card.querySelector('input[name="gxb-act"]'))?.focus(); } catch (_) { } }
           return;
         }
         const total = jobs.length;
@@ -6038,7 +6050,7 @@
         restoreFocus();
       }
 
-      function bdf_bulkOffer(result, allHere) {
+      function bdf_bulkOffer(result, allHere, opts) {
         const G = BDF_BULK;
         if (G.running || (G.view === "remote" && G.remote && (G.remote.state === "opening" || G.remote.state === "run" || G.remote.state === "quiet"))) { bdf_bulkNotice("Folders are already being added. Wait for that to finish.", "err"); return false; }
         if (!result || !result.groups || !result.groups.length) {
@@ -6051,6 +6063,7 @@
           more: result.more || 0,
           whole: result.whole && result.groups.length > 1 ? result.whole : null,
           allHere: typeof allHere === "function" ? allHere : null,
+          bagli: Boolean(opts && opts.bagli),   // AKSIYON-SOR: tablo klasörün kendisini de aldı; her kayıt klasörüne bağlanır (KAYIT-KLASOR)
           openedAt: Date.now()
         };
         G.view = "confirm";
@@ -7466,14 +7479,14 @@
         } catch (_) { }
         try { window.onbeforeunload = null; Object.defineProperty(window, "onbeforeunload", { configurable: true, get() { return null; }, set() { } }); } catch (_) { }
       }
-      BDF_BULK.offerEntries = (entries, allHere) => {
+      BDF_BULK.offerEntries = (entries, allHere, opts) => {
         if (!bdf_bulkCanRun()) return false;
-        bdf_bulkGroupsFromEntries(entries).then((res) => bdf_bulkOffer(res, allHere), () => bdf_bulkNotice("Couldn't read those folders. Please try again.", "err"));
+        bdf_bulkGroupsFromEntries(entries).then((res) => bdf_bulkOffer(res, allHere, opts), () => bdf_bulkNotice("Couldn't read those folders. Please try again.", "err"));
         return true;
       };
-      BDF_BULK.offerFileList = (fileList, allHere) => {
+      BDF_BULK.offerFileList = (fileList, allHere, opts) => {
         if (!bdf_bulkCanRun()) return false;
-        return bdf_bulkOffer(bdf_bulkGroupsFromFolderInput(fileList), allHere);
+        return bdf_bulkOffer(bdf_bulkGroupsFromFolderInput(fileList), allHere, opts);
       };
       // KOK-KLASOR (27.11 Saltuk: "üst klasörü bağla, içeri eklenen yeni klasör otomatik Gaia'da kayıt olsun"): tablo, bağlı kök
       // klasörde yeni bir dosya klasörü bulunca buradan verir. Kart yok; kişinin klasör kartında son seçtiği aksiyon kullanılır (yoksa
