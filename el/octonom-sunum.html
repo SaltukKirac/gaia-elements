@@ -9,18 +9,21 @@
   Bubble'da yalnız stub durur (element-deploy/stubs/octonom-sunum.html); kod GitHub'dan (SaltukKirac/gaia-elements) gelir.
   Loader bu belgeyi template.innerHTML ile gömer: html/head/body sarmalı düşer, bütün CSS #oxs altında kapsanır.
 
-  YAPI (v2, 09.12.2026 Ömer revizesi): sayfanın tamamı tam ekran SLAYT. #oxs sabit katman, üstte statik başlık, ortada slayt
-  rayı, altta gezinme. Geçiş: oklar, tekerlek / iz paneli, kaydırma hareketi, klavye (sol / sağ, Page Up / Down, Home / End).
-  Uzun slayt kendi içinde dikey kayar; sonuna gelince tekerlek bir sonraki slayta geçer. ?slayt=N (1'den) ile açılır.
-  Slayt 1 = S1 SİMÜLASYON (zamanla oynar): klasör sürükle bırak → belgeler adlandırılır ve ayrılır → claim + anomali uyarıları
-  → sigorta portalı formu dolar (vurucu sahne) → "Kaydet sizde". Veriler uydurma; portal ve sigorta şirketi adı yok.
+  YAPI (v3, 09.12.2026 Ömer'in üçüncü revizesi): sayfa tek bir BAŞLIK. Aşağı kaydırdıkça ilerler (yatay slayt yok).
+  #oxs sabit katman ve kendi içinde dikey kayar; üstte yapışık marka çubuğu (doğrudan + geçiş çağrısı), altında yapışık sahne.
+  Sahnede solda (telefonda üstte) minimal sunum, sağda (telefonda altta) simülasyon. Kaydırma ilerlemesi p (0..1) simülasyon
+  zamanına t çevrilir; her p aralığı bir sunum adımıdır (K1..K7 = StoryBrand'in 7 parçası):
+    K1 başlık (kahraman + başarı + iki çağrı) · K2 sorun (dış / iç / felsefi) · K3 rehber (empati + yetki)
+    K4 adım 1 klasörü bırakın · K5 adım 2 adlandırma + claim + anomali · K6 adım 3 portal doldurma (vurucu sahne)
+    K7 kayıp + başarı + anlaşma + çağrı.
+  Simülasyon verileri uydurma; portal ve sigorta şirketi adı yok. Hareket azaltılmışsa her adım durağan son kareyi gösterir.
 
   Metin kaynağı: octonom/2026-10-21_eksper-is-takip/PAZARLAMA_BRIFI.md (dal saltuk/eksper-is-takip) §2, §4, §11, §12, §14;
   klasör / adlandırma / anomali: ortak hafıza kayit-klasor.md, foto-evrak-ocr.md, anomali-tespiti.md; hüküm kuralı kanaat-eksperin.md.
   StoryBrand eşlemesi: octonom/sunum/STORYBRAND_ESLEME.md. Revize akışı: octonom/sunum/REVIZE.md.
   Kural: rakam, müşteri sözü, logo uydurulmaz; "söylenmez" tablosu (brif §12) geçerli; arayüz metninde uzun tire yok.
 
-  TASLAK kipi: CFG.taslak = true iken üstte taslak şeridi, her slaytta revize kodu (S1, B1...) ve açılır "Taslak notu" görünür.
+  TASLAK kipi: CFG.taslak = true iken üstte taslak şeridi (açık sorular açılır) ve her adımda revize kodu (K1..K7) görünür.
   Adreste ?taslak=0 temiz görünümü, ?taslak=1 taslak görünümünü zorlar. Yayına çıkarken CFG.taslak = false.
 -->
 </head>
@@ -32,201 +35,98 @@
   --gx-line:#e2e8f0;--gx-line-soft:#eef2f7;--gx-bg:#f8fafc;--gx-surface:#fff;--gx-field:#f6f7f9;
   --gx-ok:#16a34a;--gx-ok-bg:#f0fdf4;--gx-err:#dc2626;--gx-err-bg:#fef2f2;
   --gx-r-sm:6px;--gx-r-md:10px;--gx-r-lg:16px;--gx-r-pill:999px;
-  --gx-shadow-sm:0 1px 2px rgba(15,23,42,.05);--gx-shadow-md:0 8px 24px -12px rgba(15,23,42,.18);
-  --gx-ring:0 0 0 3px rgba(99,102,241,.12);--oxs-ease:cubic-bezier(.16,1,.3,1);
-  position:fixed;inset:0;z-index:2147480000;overflow:hidden;display:flex;flex-direction:column;
-  background:var(--gx-surface);color:var(--gx-ink);font:16px/1.55 var(--gx-font);text-align:left;-webkit-font-smoothing:antialiased}
+  --gx-ring:0 0 0 3px rgba(99,102,241,.12);--oxs-ease:cubic-bezier(.16,1,.3,1);--oxs-top:64px;--oxs-vh:100vh;
+  position:fixed;inset:0;z-index:2147480000;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
+  background:var(--gx-ink);color:#fff;font:16px/1.55 var(--gx-font);text-align:left;-webkit-font-smoothing:antialiased}
 #oxs *,#oxs *::before,#oxs *::after{box-sizing:border-box}
 #oxs h1,#oxs h2,#oxs h3,#oxs p,#oxs ul,#oxs ol{margin:0;padding:0}
 #oxs ul,#oxs ol{list-style:none}
 #oxs a{color:inherit;text-decoration:none}
 #oxs button{font:inherit;cursor:pointer}
 #oxs :focus-visible{outline:none;box-shadow:var(--gx-ring),0 0 0 1px var(--gx-primary);border-radius:var(--gx-r-sm)}
-#oxs .oxs-wrap{max-width:1120px;margin:0 auto;padding:0 28px;width:100%}
 #oxs .oxs-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
-/* Taslak şeridi, revize kodları, notlar */
-#oxs .oxs-draftbar{display:none;flex:0 0 auto;background:var(--gx-ink);color:#e2e8f0;font-size:12.5px;line-height:1.4;border-bottom:1px solid #1e293b}
-#oxs .oxs-draftbar .oxs-wrap{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding-top:7px;padding-bottom:7px;max-width:none}
-#oxs .oxs-draftbar b{color:#fff;letter-spacing:.06em}
-#oxs .oxs-draftbar a{color:#c7d2fe;text-decoration:underline}
-#oxs .oxs-code,#oxs .oxs-note{display:none}
+/* Yapışık üst: taslak şeridi + marka çubuğu */
+#oxs .oxs-top{position:sticky;top:0;z-index:20}
+#oxs .oxs-draftbar{display:none;background:#020617;color:#cbd5e1;font-size:12.5px;line-height:1.45;border-bottom:1px solid #1e293b}
 #oxs.oxs-taslak .oxs-draftbar{display:block}
-#oxs.oxs-taslak .oxs-code{display:inline-flex;align-items:center;font:600 11px/1 var(--gx-font);letter-spacing:.08em;color:var(--gx-primary-deep);
-  background:#eef2ff;border:1px dashed #a5b4fc;border-radius:var(--gx-r-pill);padding:5px 9px;margin-bottom:12px}
-#oxs.oxs-taslak .oxs-note{display:block;position:absolute;left:16px;bottom:12px;z-index:6;max-width:min(460px,calc(100% - 32px));
-  font-size:12.5px;line-height:1.5;color:var(--gx-ink-2);background:#fff;border:1px dashed #a5b4fc;border-radius:var(--gx-r-md);box-shadow:var(--gx-shadow-md)}
-#oxs.oxs-taslak .sim > .oxs-note{bottom:auto;top:12px;left:auto;right:16px}
-#oxs .oxs-note summary{cursor:pointer;padding:7px 11px;font-weight:600;color:var(--gx-primary-deep);list-style:none}
-#oxs .oxs-note summary::-webkit-details-marker{display:none}
-#oxs .oxs-note summary::before{content:"+ "}
-#oxs .oxs-note[open] summary::before{content:"\2212  "}
-#oxs .oxs-note p{padding:0 11px 10px}
-
-/* Statik başlık */
-#oxs .oxs-head{flex:0 0 auto;position:relative;z-index:8;background:#fff;border-bottom:1px solid var(--gx-line-soft)}
-#oxs .oxs-head .oxs-wrap{display:flex;align-items:center;gap:18px;height:64px;max-width:none}
-#oxs .oxs-brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:-.01em;min-height:44px;background:none;border:0;padding:0;color:inherit}
+#oxs .oxs-draftbar summary{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:7px 24px;cursor:pointer;list-style:none}
+#oxs .oxs-draftbar summary::-webkit-details-marker{display:none}
+#oxs .oxs-draftbar b{color:#fff;letter-spacing:.06em}
+#oxs .oxs-draftbar u{color:#c7d2fe}
+#oxs .oxs-draftbar a{color:#c7d2fe;text-decoration:underline}
+#oxs .oxs-draftbar ol{padding:2px 24px 10px 42px;list-style:decimal;display:grid;gap:3px;max-width:980px}
+#oxs .oxs-code{display:none}
+#oxs.oxs-taslak .oxs-code{display:inline-flex;align-items:center;font:600 11px/1 var(--gx-font);letter-spacing:.08em;color:#c7d2fe;
+  background:rgba(99,102,241,.18);border:1px dashed #6366f1;border-radius:var(--gx-r-pill);padding:5px 9px;margin-bottom:12px}
+#oxs .oxs-head{height:64px;display:flex;align-items:center;gap:12px;padding:0 24px;background:rgba(15,23,42,.92);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid rgba(255,255,255,.08)}
+#oxs .oxs-brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:-.01em;min-height:44px;margin-right:auto;background:none;border:0;padding:0;color:#fff}
 #oxs .oxs-mark{width:30px;height:30px;border-radius:9px;background:var(--gx-grad);display:grid;place-items:center;color:#fff;font-size:15px}
-#oxs .oxs-brand small{font-weight:500;font-size:13px;color:var(--gx-ink-2)}
-#oxs .oxs-nav{display:flex;gap:2px;margin-left:auto}
-#oxs .oxs-nav button{min-height:40px;padding:0 12px;border-radius:var(--gx-r-md);border:0;background:none;font-size:14px;font-weight:500;color:var(--gx-ink-2)}
-#oxs .oxs-nav button:hover{color:var(--gx-ink);background:var(--gx-bg)}
-#oxs .oxs-nav button[aria-current="true"]{color:var(--gx-primary-deep);background:#eef2ff}
+#oxs .oxs-brand small{font-weight:500;font-size:13px;color:#94a3b8}
 
 /* Düğmeler */
 #oxs .oxs-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:var(--gx-r-md);
-  font-weight:600;font-size:15px;border:0;white-space:nowrap;gap:0}
-#oxs .oxs-btn-p{background:var(--gx-grad);color:#fff;box-shadow:0 6px 18px -8px rgba(79,70,229,.6)}
-#oxs .oxs-btn-p:hover{filter:brightness(1.05)}
-#oxs .oxs-btn-s{background:var(--gx-surface);color:var(--gx-ink);border:1.5px solid var(--gx-line)}
-#oxs .oxs-btn-s:hover{border-color:#c7d2fe;color:var(--gx-primary-deep)}
+  font-weight:600;font-size:15px;border:0;white-space:nowrap}
+#oxs .oxs-btn-p{background:var(--gx-grad);color:#fff;box-shadow:0 6px 18px -8px rgba(99,102,241,.8)}
+#oxs .oxs-btn-p:hover{filter:brightness(1.08)}
+#oxs .oxs-btn-s{background:transparent;color:#fff;border:1.5px solid #475569}
+#oxs .oxs-btn-s:hover{border-color:#a5b4fc}
 #oxs .oxs-head .oxs-btn{min-height:40px;padding:0 16px;font-size:14px}
 #oxs .oxs-long{margin-left:.28em}
+#oxs .oxs-toast{position:fixed;right:24px;top:calc(var(--oxs-top) + 12px);z-index:25;max-width:min(420px,calc(100% - 48px));background:#fff;color:var(--gx-ink);
+  font-size:14px;line-height:1.45;padding:12px 16px;border-radius:var(--gx-r-md);box-shadow:0 12px 32px -12px rgba(0,0,0,.5);opacity:0;transform:translateY(-6px);
+  transition:opacity .25s,transform .25s;pointer-events:none}
+#oxs .oxs-toast.is-on{opacity:1;transform:none}
 
-/* Slayt rayı */
-#oxs .oxs-deck{flex:1 1 auto;min-height:0;position:relative;overflow:hidden}
-#oxs .oxs-track{display:flex;height:100%;transition:transform .7s var(--oxs-ease);will-change:transform}
-#oxs .oxs-slide{flex:0 0 100%;width:100%;height:100%;position:relative;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
-  display:flex;flex-direction:column;-webkit-overflow-scrolling:touch}
-#oxs .oxs-slide > .oxs-wrap{margin:auto;padding-top:36px;padding-bottom:56px}
-#oxs .oxs-slide.oxs-alt{background:var(--gx-bg)}
-#oxs .oxs-slide.oxs-dark{background:var(--gx-ink);color:#fff}
-#oxs .oxs-in{opacity:0;transform:translateY(18px);transition:opacity .6s var(--oxs-ease),transform .7s var(--oxs-ease);transition-delay:calc(var(--d,0) * 70ms + 120ms)}
-#oxs .oxs-slide.is-on .oxs-in{opacity:1;transform:none}
+/* Kaydırmalı başlık */
+#oxs .st{position:relative}
+#oxs .st-stage{position:sticky;top:var(--oxs-top);height:calc(var(--oxs-vh) - var(--oxs-top));overflow:hidden}
+#oxs .st-bg{position:absolute;inset:0;background:radial-gradient(ellipse at 72% 45%,rgba(99,102,241,.38) 0,rgba(99,102,241,0) 55%),
+  radial-gradient(ellipse at center,rgba(15,23,42,0) 55%,rgba(2,6,23,.7) 100%),var(--gx-ink)}
+#oxs .st-copy{position:absolute;z-index:4}
+#oxs .st-beat{position:absolute;left:0;right:0;top:50%;opacity:0;visibility:hidden;transform:translateY(calc(-50% + 16px));
+  transition:opacity .45s var(--oxs-ease),transform .6s var(--oxs-ease),visibility 0s .45s}
+#oxs .st-beat.is-on{opacity:1;visibility:visible;transform:translateY(-50%);transition:opacity .5s var(--oxs-ease) .08s,transform .7s var(--oxs-ease) .08s,visibility 0s}
+#oxs .st-eb{display:block;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#a5b4fc;margin-bottom:12px}
+#oxs .st-beat h1{font-size:clamp(34px,3.9vw,52px);line-height:1.06;letter-spacing:-.03em;font-weight:750}
+#oxs .st-beat h1 em{font-style:normal;background:linear-gradient(135deg,#a5b4fc,#c4b5fd);-webkit-background-clip:text;background-clip:text;color:transparent}
+#oxs .st-beat h2{font-size:clamp(26px,2.7vw,36px);line-height:1.14;letter-spacing:-.02em;font-weight:700}
+#oxs .st-beat p{margin-top:14px;font-size:17px;color:#cbd5e1}
+#oxs .st-beat p.st-q{margin-top:16px;padding-left:14px;border-left:3px solid #6366f1;color:#fff;font-weight:600;font-size:16px}
+#oxs .st-n{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:10px;background:var(--gx-grad);color:#fff;font-size:14px;font-weight:700;margin-right:10px;vertical-align:4px}
+#oxs .st-list{margin-top:16px;display:grid;gap:9px}
+#oxs .st-list li{position:relative;padding-left:26px;font-size:15.5px;color:#e2e8f0}
+#oxs .st-list li::before{content:"\2713";position:absolute;left:0;top:0;color:#4ade80;font-weight:700}
+#oxs .st-ctas{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+#oxs .st-vows{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+#oxs .st-vows span{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:#e2e8f0;border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:6px 12px}
+#oxs .st-vows span::before{content:"\2713";color:#4ade80}
+#oxs .st-status{margin-top:12px;font-size:14px;color:#cbd5e1;min-height:22px}
+#oxs .st-hint{position:absolute;z-index:4;left:48px;bottom:22px;display:flex;align-items:center;gap:10px;font-size:13px;color:#94a3b8;transition:opacity .4s}
+#oxs .st-hint i{width:20px;height:30px;border:1.5px solid #64748b;border-radius:10px;position:relative}
+#oxs .st-hint i::after{content:"";position:absolute;left:50%;top:6px;width:3px;height:6px;margin-left:-1.5px;border-radius:2px;background:#a5b4fc;animation:oxs-wheel 1.6s infinite}
+@keyframes oxs-wheel{0%{opacity:0;transform:translateY(0)}30%{opacity:1}100%{opacity:0;transform:translateY(9px)}}
+#oxs .st.is-past0 .st-hint{opacity:0}
+#oxs .st-rail{position:absolute;z-index:5;display:flex;gap:6px;align-items:center}
+#oxs .st-dot{width:28px;height:28px;border:0;background:none;padding:0;display:grid;place-items:center}
+#oxs .st-dot i{display:block;width:8px;height:8px;border-radius:999px;background:rgba(255,255,255,.25);transition:width .35s var(--oxs-ease),background .3s}
+#oxs .st-dot[aria-current="true"] i{width:24px;background:#a5b4fc}
+#oxs .st-bar{position:absolute;left:0;bottom:0;height:2px;width:100%;background:var(--gx-grad);transform-origin:0 50%;transform:scaleX(0);z-index:5}
 
-/* Alt gezinme */
-#oxs .oxs-foot{flex:0 0 auto;position:relative;z-index:8;height:58px;background:#fff;border-top:1px solid var(--gx-line-soft);display:flex;align-items:center;gap:14px;padding:0 20px}
-#oxs .oxs-arrow{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--gx-line);background:#fff;display:grid;place-items:center;color:var(--gx-ink);font-size:18px;flex:0 0 auto}
-#oxs .oxs-arrow:hover:not([disabled]){border-color:#a5b4fc;color:var(--gx-primary-deep)}
-#oxs .oxs-arrow[disabled]{opacity:.35;cursor:default}
-#oxs .oxs-dots{display:flex;gap:6px;align-items:center;flex:1;justify-content:center;min-width:0}
-#oxs .oxs-dot{width:28px;height:28px;border:0;background:none;padding:0;display:grid;place-items:center;flex:0 0 auto}
-#oxs .oxs-dot i{display:block;width:8px;height:8px;border-radius:999px;background:#cbd5e1;transition:width .35s var(--oxs-ease),background .3s}
-#oxs .oxs-dot[aria-current="true"] i{width:24px;background:var(--gx-primary)}
-#oxs .oxs-count{font-size:13px;color:var(--gx-ink-2);font-variant-numeric:tabular-nums;min-width:52px}
-#oxs .oxs-nextlbl{font-size:13px;color:var(--gx-ink-2);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px;text-align:right}
-#oxs .oxs-nextlbl b{color:var(--gx-ink);font-weight:600}
+/* Simülasyon kartı */
+#oxs .sim-card{position:absolute;left:0;top:0;z-index:3;border-radius:16px;overflow:hidden;background:#fff;color:var(--gx-ink);
+  box-shadow:0 24px 80px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.1);transform-origin:50% 50%;will-change:transform;transition:opacity .45s var(--oxs-ease)}
+#oxs .st.is-full .sim-card{opacity:0;pointer-events:none}
+#oxs .sim-stage{position:absolute;left:0;top:0;transform-origin:0 0;font:13px/1.35 var(--gx-font);background:#fff;overflow:hidden}
+#oxs .sim-layer{position:absolute;inset:0;display:flex;flex-direction:column}
+#oxs .sim-card:not(.sim-m) .sv-left{flex-basis:330px}
+#oxs .sim-card:not(.sim-m) .sim-nav{flex-basis:132px}
 
-/* Ortak içerik */
-#oxs .oxs-eyebrow{display:block;font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--gx-primary-deep);margin-bottom:12px}
-#oxs h2{font-size:clamp(26px,3.3vw,38px);line-height:1.16;letter-spacing:-.02em;font-weight:700;max-width:780px}
-#oxs .oxs-lead{margin-top:14px;font-size:18px;color:var(--gx-ink-2);max-width:720px}
-#oxs .oxs-grid{display:grid;gap:14px;margin-top:32px}
-#oxs .oxs-g2{grid-template-columns:repeat(2,minmax(0,1fr))}
-#oxs .oxs-g3{grid-template-columns:repeat(3,minmax(0,1fr))}
-#oxs .oxs-card{background:var(--gx-surface);border:1px solid var(--gx-line-soft);border-radius:var(--gx-r-lg);box-shadow:var(--gx-shadow-sm);padding:22px}
-#oxs .oxs-card h3{font-size:17px;line-height:1.35;font-weight:650;margin-bottom:6px}
-#oxs .oxs-card p{font-size:15px;color:var(--gx-ink-2)}
-#oxs .oxs-ctas{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}
 #oxs .oxs-pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;border-radius:var(--gx-r-pill);padding:4px 10px;white-space:nowrap}
 #oxs .oxs-pill-ok{background:var(--gx-ok-bg);color:var(--gx-ok)}
 #oxs .oxs-pill-in{background:#eef2ff;color:var(--gx-primary-deep)}
 #oxs .oxs-pill-mu{background:var(--gx-field);color:var(--gx-ink-2)}
-
-/* B1 */
-#oxs .oxs-hero h2{font-size:clamp(34px,5vw,56px);line-height:1.06;letter-spacing:-.03em;font-weight:750;max-width:900px}
-#oxs .oxs-hero h2 em{font-style:normal;background:var(--gx-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
-#oxs .oxs-hero .oxs-lead{font-size:19px;max-width:760px}
-#oxs .oxs-promise{display:flex;gap:18px;flex-wrap:wrap;margin-top:26px;font-size:14px;color:var(--gx-ink-2)}
-#oxs .oxs-promise span{display:inline-flex;align-items:center;gap:8px}
-#oxs .oxs-promise i{width:18px;height:18px;border-radius:50%;background:var(--gx-ok-bg);color:var(--gx-ok);display:grid;place-items:center;font-style:normal;font-size:11px;font-weight:700}
-
-/* B2 */
-#oxs .oxs-steps13{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-top:30px;counter-reset:s}
-#oxs .oxs-steps13 li{counter-increment:s;display:flex;gap:12px;align-items:flex-start;background:var(--gx-surface);border:1px solid var(--gx-line-soft);
-  border-radius:var(--gx-r-md);padding:13px;font-size:14px;line-height:1.4}
-#oxs .oxs-steps13 li::before{content:counter(s);flex:0 0 26px;height:26px;border-radius:8px;background:var(--gx-field);color:var(--gx-ink-2);display:grid;place-items:center;font-size:12px;font-weight:700}
-#oxs .oxs-steps13 li.oxs-hand::before{background:#eef2ff;color:var(--gx-primary-deep)}
-#oxs .oxs-legend{margin-top:12px;font-size:13px;color:var(--gx-ink-2);display:flex;gap:8px;align-items:center}
-#oxs .oxs-legend i{width:14px;height:14px;border-radius:4px;background:#eef2ff;border:1px solid #c7d2fe}
-
-/* B3 */
-#oxs .oxs-quote{margin-top:28px;padding:22px 28px;border-left:3px solid var(--gx-primary);background:var(--gx-bg);border-radius:0 var(--gx-r-lg) var(--gx-r-lg) 0;
-  font-size:clamp(18px,2.1vw,22px);line-height:1.45;font-weight:600;letter-spacing:-.01em;max-width:860px}
-
-/* B4 */
-#oxs .oxs-rule b{display:block;font-size:24px;letter-spacing:-.01em;margin-bottom:4px}
-#oxs .oxs-src{margin-top:16px;font-size:13px;color:var(--gx-ink-3)}
-
-/* B6 */
-#oxs .oxs-flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:32px;counter-reset:f}
-#oxs .oxs-flow li{counter-increment:f;padding:20px 16px;background:var(--gx-surface);border:1px solid var(--gx-line-soft);border-radius:var(--gx-r-lg);box-shadow:var(--gx-shadow-sm)}
-#oxs .oxs-flow li::before{content:counter(f);display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:var(--gx-grad);color:#fff;font-weight:700;font-size:14px;margin-bottom:12px}
-#oxs .oxs-flow h3{font-size:15.5px;line-height:1.35;margin-bottom:6px}
-#oxs .oxs-flow p{font-size:14px;color:var(--gx-ink-2)}
-#oxs .oxs-flow li.oxs-you{border-color:#c7d2fe;background:#fafaff}
-#oxs .oxs-who{display:inline-block;margin-top:10px;font-size:12px;font-weight:600;color:var(--gx-ink-2)}
-#oxs .oxs-flow li.oxs-you .oxs-who{color:var(--gx-primary-deep)}
-
-/* B7 */
-#oxs .oxs-comp{display:flex;flex-direction:column;gap:8px;padding:20px}
-#oxs .oxs-comp .oxs-pill{align-self:flex-start}
-#oxs .oxs-comp ul{display:grid;gap:5px}
-#oxs .oxs-comp li{font-size:14px;color:var(--gx-ink-2);padding-left:16px;position:relative}
-#oxs .oxs-comp li::before{content:"";position:absolute;left:2px;top:.62em;width:6px;height:6px;border-radius:50%;background:#c7d2fe}
-
-/* B8 */
-#oxs .oxs-vows{display:grid;gap:12px;margin-top:30px;grid-template-columns:repeat(2,minmax(0,1fr))}
-#oxs .oxs-vows li{display:flex;gap:14px;align-items:flex-start;background:var(--gx-surface);border:1px solid var(--gx-line-soft);border-radius:var(--gx-r-lg);padding:18px 20px;font-size:15px}
-#oxs .oxs-vows li i{flex:0 0 24px;height:24px;border-radius:50%;background:var(--gx-ok-bg);color:var(--gx-ok);display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:700;margin-top:1px}
-#oxs .oxs-vows li b{display:block;font-size:16px;margin-bottom:2px}
-#oxs .oxs-vows li span{color:var(--gx-ink-2)}
-#oxs .oxs-not{margin-top:22px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--gx-ink-2)}
-#oxs .oxs-not b{color:var(--gx-ink);margin-right:4px}
-
-/* B9 */
-#oxs .oxs-plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:32px}
-#oxs .oxs-plan li{padding:24px 22px;border-radius:var(--gx-r-lg);background:var(--gx-surface);border:1px solid var(--gx-line-soft);box-shadow:var(--gx-shadow-sm)}
-#oxs .oxs-plan small{display:block;font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--gx-primary-deep);margin-bottom:10px}
-#oxs .oxs-plan h3{font-size:18px;line-height:1.35;margin-bottom:8px}
-#oxs .oxs-plan p{font-size:15px;color:var(--gx-ink-2)}
-
-/* B10 son slayt */
-#oxs .oxs-vs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:28px}
-#oxs .oxs-dark .oxs-card{background:#111c33;border-color:#1e293b;box-shadow:none}
-#oxs .oxs-dark h2,#oxs .oxs-dark h3{color:#fff}
-#oxs .oxs-dark .oxs-lead,#oxs .oxs-dark .oxs-card li{color:#cbd5e1}
-#oxs .oxs-dark .oxs-eyebrow{color:#a5b4fc}
-#oxs .oxs-vs h3{font-size:16px;margin-bottom:10px}
-#oxs .oxs-vs ul{display:grid;gap:9px}
-#oxs .oxs-vs li{font-size:15px;padding-left:22px;position:relative}
-#oxs .oxs-vs .oxs-lose li::before{content:"";position:absolute;left:4px;top:.7em;width:8px;height:2px;background:#64748b}
-#oxs .oxs-vs .oxs-win{border-color:#4f46e5}
-#oxs .oxs-vs .oxs-win li::before{content:"\2713";position:absolute;left:2px;top:0;color:#4ade80;font-weight:700}
-#oxs .oxs-transform{margin-top:22px;font-size:18px;font-weight:600;max-width:860px;color:#e2e8f0}
-#oxs .oxs-dark .oxs-btn-s{background:transparent;color:#fff;border-color:#475569}
-#oxs .oxs-dark .oxs-btn-s:hover{border-color:#a5b4fc;color:#fff}
-#oxs .oxs-dark .oxs-code{color:#c7d2fe;background:rgba(99,102,241,.18);border-color:#6366f1}
-#oxs .oxs-status{margin-top:14px;font-size:14px;color:#cbd5e1;min-height:22px}
-
-/* ============ S1 SİMÜLASYON (ilk slayt, zamanla oynar) ============ */
-#oxs .oxs-slide.sim{background:var(--gx-ink);color:#fff;overflow:hidden}
-#oxs .sim-bg{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,rgba(99,102,241,.40) 0,rgba(99,102,241,0) 58%),
-  radial-gradient(ellipse at center,rgba(15,23,42,0) 55%,rgba(2,6,23,.75) 100%),#0f172a}
-#oxs .sim-topl{position:absolute;left:24px;top:16px;z-index:5;display:flex;align-items:center;gap:10px;font-size:13px;color:#cbd5e1}
-#oxs .sim-topl .oxs-code{margin:0}
-#oxs .sim-title{position:absolute;left:0;right:0;z-index:2;text-align:center;pointer-events:none}
-#oxs .sim-title span{display:inline-block;font-weight:800;font-size:clamp(3rem,8.6vw,8rem);line-height:.86;letter-spacing:-.04em;white-space:nowrap;padding-top:.12em;will-change:transform,opacity}
-#oxs .sim-t2 span{background:linear-gradient(135deg,#a5b4fc,#c4b5fd);-webkit-background-clip:text;background-clip:text;color:transparent}
-#oxs .sim-card{position:absolute;left:0;top:0;z-index:3;border-radius:16px;overflow:hidden;background:#fff;color:var(--gx-ink);
-  box-shadow:0 24px 80px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.1);will-change:transform}
-#oxs .sim-stage{position:absolute;left:0;top:0;transform-origin:0 0;font:13px/1.35 var(--gx-font);background:#fff;overflow:hidden}
-#oxs .sim-layer{position:absolute;inset:0;display:flex;flex-direction:column}
-#oxs .sim-ctl{position:absolute;left:0;right:0;bottom:14px;z-index:5;display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;padding:0 16px}
-#oxs .sim-steps{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-#oxs .sim-step{min-height:36px;padding:0 13px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(15,23,42,.55);color:#cbd5e1;font-size:13px;font-weight:500;
-  display:inline-flex;align-items:center;gap:8px;transition:background .3s,color .3s,border-color .3s}
-#oxs .sim-step i{font-style:normal;width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.1);display:grid;place-items:center;font-size:11px;font-weight:700}
-#oxs .sim-step[aria-current="true"]{background:#fff;color:var(--gx-ink);border-color:#fff}
-#oxs .sim-step[aria-current="true"] i{background:var(--gx-grad);color:#fff}
-#oxs .sim-step.is-past i{background:rgba(74,222,128,.2);color:#4ade80}
-#oxs .sim-play{width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.22);background:rgba(15,23,42,.55);color:#fff;font-size:13px;display:grid;place-items:center}
-#oxs .sim-endcta{display:none;gap:10px;flex-wrap:wrap;justify-content:center}
-#oxs .sim.is-end .sim-endcta{display:flex}
-#oxs .sim.is-end .sim-steps{display:none}
-#oxs .sim-endcta .oxs-btn-s{background:transparent;color:#fff;border-color:#475569}
-
 /* Gaia kayıt ekranı (sahne 1-3) */
 #oxs .sv-app{flex:0 0 44px;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid #e9eef5;background:#fff;font-size:13px;color:#64748b}
 #oxs .sv-app .mk{width:22px;height:22px;border-radius:7px;background:var(--gx-grad);color:#fff;display:grid;place-items:center;font-weight:700;font-size:11px}
@@ -356,68 +256,126 @@
 #oxs .sim-card.sim-m .sim-f.sim-wide .sim-in-box{height:62px;font-size:12px}
 #oxs .sim-card.sim-m .sim-pfoot small{font-size:10.5px}
 
-/* Mobil */
-@media (max-width:1100px){#oxs .oxs-flow{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (max-width:960px){
-  #oxs .oxs-nav,#oxs .oxs-nextlbl{display:none}
-  #oxs .oxs-head .oxs-btn{margin-left:auto}
-  #oxs .oxs-g3,#oxs .oxs-plan{grid-template-columns:1fr}
-  #oxs .oxs-flow{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* Alt bilgi */
+#oxs .oxs-foot{padding:22px 24px 28px;border-top:1px solid rgba(255,255,255,.08);display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between;font-size:13px;color:#94a3b8;background:#0b1222}
+#oxs .oxs-foot button{background:none;border:0;color:#c7d2fe;padding:0;min-height:32px}
+
+/* Telefon */
+@media (max-width:767px){
+  #oxs .oxs-head{height:56px;padding:0 16px}
+  #oxs .oxs-brand small,#oxs .oxs-head .oxs-btn-s,#oxs .oxs-head .oxs-long{display:none}
+  #oxs .oxs-draftbar summary{padding:6px 16px}
+  #oxs .oxs-draftbar summary span{display:none}
+  #oxs .oxs-draftbar ol{padding:2px 16px 10px 34px}
+  #oxs .st-beat{top:0;transform:translateY(12px)}
+  #oxs .st-beat.is-on{transform:none}
+  #oxs .st-beat h1{font-size:31px}
+  #oxs .st-beat h2{font-size:23px}
+  #oxs .st-beat p{font-size:14.5px;line-height:1.5;margin-top:8px}
+  #oxs .st-beat .oxs-code{margin-bottom:8px}
+  #oxs .st-eb{margin-bottom:6px;font-size:12px}
+  #oxs .st-n{width:26px;height:26px;font-size:13px;margin-right:8px;vertical-align:3px}
+  #oxs .st-beat [data-m="0"]{display:none}
+  #oxs .st-ctas .oxs-btn{width:100%}
+  #oxs .st-hint{left:0;right:0;justify-content:center;bottom:46px}
+  #oxs .oxs-toast{left:16px;right:16px;max-width:none}
 }
-@media (max-width:640px){
-  #oxs .oxs-wrap{padding:0 18px}
-  #oxs .oxs-slide > .oxs-wrap{padding-top:26px;padding-bottom:64px}
-  #oxs .oxs-g2,#oxs .oxs-flow,#oxs .oxs-vows,#oxs .oxs-vs{grid-template-columns:1fr}
-  #oxs .oxs-steps13{grid-template-columns:repeat(2,minmax(0,1fr))}
-  #oxs .oxs-brand small,#oxs .oxs-head .oxs-btn .oxs-long{display:none}
-  #oxs .oxs-head .oxs-wrap{height:56px;gap:12px}
-  #oxs .oxs-ctas .oxs-btn{width:100%}
-  #oxs .oxs-foot{height:56px;padding:0 12px}
-  #oxs .oxs-dot{width:20px}
-  #oxs .oxs-dot[aria-current="true"] i{width:16px}
-  #oxs .oxs-count{display:none}
-  #oxs .sim-step span{display:none}
-  #oxs .sim-topl .sim-sub{display:none}
-  #oxs .sim-endcta .oxs-btn{min-height:40px;padding:0 16px;font-size:14px}
-  #oxs .sim-endcta .oxs-btn-s{display:none}
-  #oxs.oxs-taslak .oxs-slide:not(.sim) > .oxs-note{position:static;flex:0 0 auto;margin:-40px 18px 24px;max-width:none}
+@media (prefers-reduced-motion:reduce){
+  #oxs .st-beat,#oxs .st-beat.is-on,#oxs .sim-card{transition:none}
+  #oxs .st-hint i::after{animation:none}
 }
-@media (prefers-reduced-motion:reduce){#oxs .oxs-track{transition:none}#oxs .oxs-in{transition:none;opacity:1;transform:none}}
 </style>
 
-<div class="oxs-draftbar" role="note">
-  <div class="oxs-wrap">
-    <b>TASLAK</b>
-    <span>Revize için slayt kodunu yazın, ör. "B4: ikinci kartı çıkar". Her slayttaki "Taslak notu" yalnız taslakta görünür.</span>
-    <a href="?taslak=0" data-oxs-clean>Temiz görünüm</a>
-  </div>
+<div class="oxs-top">
+  <details class="oxs-draftbar">
+    <summary><b>TASLAK</b><span>Revize için adım kodunu yazın, ör. "K2: ikinci cümleyi kısalt".</span><u>Açık sorular (4)</u><a href="?taslak=0" data-oxs-clean>Temiz görünüm</a></summary>
+    <ol>
+      <li>K3: "otohasar ailesindeki 17 sigorta şirketi" 23.10 brifinden; güncel portal kapsamını Ömer teyit etsin.</li>
+      <li>K5: klasör, adlandırma ve anomali NOD x GAIA'da canlı; bu müşteri şirketinde de açık mı, yoksa "pilotta" mı denmeli?</li>
+      <li>K6: simülasyondaki portal alanları uygun mu? Bütün değerler uydurma, portal ve sigorta şirketi adı yok.</li>
+      <li>K1 ve K7: "Pilot görüşmesi planlayın" nereye gitsin (e-posta, WhatsApp, form)? Şimdilik bilgi satırı gösterir.</li>
+    </ol>
+  </details>
+  <header class="oxs-head">
+    <button type="button" class="oxs-brand" data-oxs-beat="0" aria-label="Octonom, başa dön"><span class="oxs-mark" aria-hidden="true">O</span>Octonom <small>eksper firmaları için</small></button>
+    <button type="button" class="oxs-btn oxs-btn-s" data-oxs-beat="3">Nasıl çalıştığını görün</button>
+    <a class="oxs-btn oxs-btn-p" href="#" data-oxs-contact="pilot">Pilot görüşmesi<span class="oxs-long">planlayın</span></a>
+  </header>
 </div>
+<p class="oxs-toast" role="status" aria-live="polite"></p>
 
-<header class="oxs-head">
-  <div class="oxs-wrap">
-    <button type="button" class="oxs-brand" data-oxs-to="0" aria-label="Octonom, başa dön"><span class="oxs-mark" aria-hidden="true">O</span>Octonom <small>eksper firmaları için</small></button>
-    <nav class="oxs-nav" aria-label="Slaytlar">
-      <button type="button" data-oxs-to="0">Simülasyon</button>
-      <button type="button" data-oxs-to="2">Sorun</button>
-      <button type="button" data-oxs-to="6">Nasıl çalışır</button>
-      <button type="button" data-oxs-to="8">Güven</button>
-      <button type="button" data-oxs-to="9">Başlayın</button>
-    </nav>
-    <button type="button" class="oxs-btn oxs-btn-p" data-oxs-to="10">Pilot görüşmesi<span class="oxs-long">planlayın</span></button>
-  </div>
-</header>
+<main class="st sim" aria-label="Octonom eksper sunumu">
+  <div class="st-stage">
+    <div class="st-bg" aria-hidden="true"></div>
 
-<main class="oxs-deck" aria-roledescription="slayt gösterisi" aria-label="Octonom eksper sunumu">
-<div class="oxs-track">
+    <div class="st-copy">
+      <!-- K1 BAŞLIK · Kahraman (eksper firması) + başarı + tek cümle + doğrudan ve geçiş çağrısı -->
+      <section class="st-beat" data-beat="0">
+        <span class="oxs-code">K1 · BAŞLIK</span>
+        <span class="st-eb">Eksper firmaları için</span>
+        <h1>Her dosyanın nerede beklediğini bilin. <em>Son sözü siz verin.</em></h1>
+        <p>Klasörünüzü bırakın: Octonom evraktan claim'i hazırlar, sigorta portalını sizin için doldurur. Kontrol ve kayıt her zaman sizde.</p>
+        <div class="st-ctas">
+          <a class="oxs-btn oxs-btn-p" href="#" data-oxs-contact="pilot">Pilot görüşmesi planlayın</a>
+          <button type="button" class="oxs-btn oxs-btn-s" data-oxs-beat="3">Nasıl çalıştığını görün</button>
+        </div>
+      </section>
+      <!-- K2 SORUN · Kötü adam: dağınıklık. Dış: 13 adım, kopuk ekranlar. İç: emin olamamak. Felsefi: eksperin zamanı -->
+      <section class="st-beat" data-beat="1">
+        <span class="oxs-code">K2 · SORUN</span>
+        <span class="st-eb">Bugün</span>
+        <h2>Bir dosya, 13 adım, birbirinden kopuk ekranlar.</h2>
+        <p>Takip Excel'de yürür; aynı bilgi kayda, portala ve rapora yeniden yazılır. Yoran iş değil, emin olamamak: süre kaçtı mı, evrak doğru dosyada mı?</p>
+        <p class="st-q" data-m="0">Eksperin zamanı hasarı değerlendirmeye gitmeli, aynı bilgiyi yeniden yazmaya değil.</p>
+      </section>
+      <!-- K3 REHBER · Empati + yetki (davranışla, rakam uydurmadan) -->
+      <section class="st-beat" data-beat="2">
+        <span class="oxs-code">K3 · REHBER</span>
+        <span class="st-eb">Sizi anlıyoruz</span>
+        <h2>Eksper ofisinin bir gününü yakından tanıyoruz.</h2>
+        <p>Octonom gerçek bir eksper ofisinin günlük akışında kuruldu ve orada her gün çalışıyor.</p>
+        <ul class="st-list" data-m="0">
+          <li>otohasar ailesindeki 17 sigorta şirketinin portalını tanır.</li>
+          <li>Dosya no ya da plaka tutmazsa tek bir alan yazmaz.</li>
+          <li>Kanaat, kusur ve pert gibi hüküm alanlarına dokunmaz.</li>
+        </ul>
+      </section>
+      <!-- K4 PLAN ADIM 1 -->
+      <section class="st-beat" data-beat="3">
+        <span class="oxs-code">K4 · ADIM 1</span>
+        <span class="st-eb">Nasıl çalışır</span>
+        <h2><span class="st-n">1</span>Klasörü bırakın.</h2>
+        <p>Dosyanın klasörünü olduğu gibi kaydın Evraklar kutusuna sürükleyin. Belgeler ve fotoğraflar birlikte gelebilir.</p>
+      </section>
+      <!-- K5 PLAN ADIM 2 · adlandırma + claim + anomali (uyarı karar değildir) -->
+      <section class="st-beat" data-beat="4">
+        <span class="oxs-code">K5 · ADIM 2</span>
+        <span class="st-eb">Nasıl çalışır</span>
+        <h2><span class="st-n">2</span>Belgeler adlandırılır, claim hazırlanır.</h2>
+        <p>Evrak ve fotoğraf ayrılır, claim evraktan hazırlanır. Dikkat isteyen noktalar uyarı olarak dosyaya düşer; uyarı karar değildir, değerlendirme sizin.</p>
+      </section>
+      <!-- K6 PLAN ADIM 3 · vurucu sahne: portal doldurma -->
+      <section class="st-beat" data-beat="5">
+        <span class="oxs-code">K6 · ADIM 3</span>
+        <span class="st-eb">Nasıl çalışır</span>
+        <h2><span class="st-n">3</span>Portal ekranı dolar. Kaydet'e siz basarsınız.</h2>
+        <p>Eklenti claim'deki veriyi sizin oturumunuzda portal ekranına yazar. Hüküm alanları boş kalır, şifrenizi istemez.</p>
+      </section>
+      <!-- K7 KAYIP + BAŞARI + ANLAŞMA + ÇAĞRI -->
+      <section class="st-beat" data-beat="6">
+        <span class="oxs-code">K7 · KAPANIŞ</span>
+        <span class="st-eb">Fark</span>
+        <h2>Güne hangi dosyanın bugün son günü olduğunu bilerek başlayın.</h2>
+        <p>2026 kurallarıyla süreler yazılı; kaçan bir gün performans puanınıza yansır. Ekranlar arasında koşturmak yerine her dosyanın nerede olduğunu bilin, son sözü siz verin.</p>
+        <div class="st-vows"><span>Kaydet her zaman sizde</span><span>Şifrenizi istemez</span><span>Hüküm alanlarına dokunmaz</span></div>
+        <div class="st-ctas">
+          <a class="oxs-btn oxs-btn-p" href="#" data-oxs-contact="pilot">Pilot görüşmesi planlayın</a>
+          <a class="oxs-btn oxs-btn-s" href="#" data-oxs-contact="harita">13 adımlık iş haritanızı isteyin</a>
+        </div>
+      </section>
+    </div>
 
-<!-- S1 SİMÜLASYON (başlık slaytı) · Plan gösterimi + geçiş çağrısı. Veriler uydurma. -->
-<section class="oxs-slide sim" data-title="Simülasyon" aria-labelledby="oxs-sim-h">
-  <div class="sim-bg" aria-hidden="true"></div>
-  <div class="sim-topl"><span class="oxs-code">S1 · SİMÜLASYON</span><span class="sim-sub">Eksper firmaları için · Örnek veriyle simülasyon</span></div>
-  <h1 id="oxs-sim-h" class="oxs-sr">Octonom: evraktan sigorta portalına. Klasörü bırakın, belgeler adlandırılsın, claim ve uyarılar hazırlansın, portal ekranı dolsun; kaydı siz yapın.</h1>
-  <p class="oxs-sr sim-live" aria-live="polite"></p>
-  <div class="sim-title sim-t1" aria-hidden="true"><span>EVRAKTAN</span></div>
-  <div class="sim-card" aria-hidden="true">
+    <div class="sim-card" aria-hidden="true">
     <div class="sim-stage">
 
       <!-- Sahne 1-3: Gaia kayıt ekranı -->
@@ -515,219 +473,23 @@
       </div>
 
     </div>
-  </div>
-  <div class="sim-title sim-t2" aria-hidden="true"><span>PORTALA</span></div>
-  <div class="sim-ctl">
-    <button type="button" class="sim-play" aria-label="Duraklat">&#10074;&#10074;</button>
-    <div class="sim-steps">
-      <button type="button" class="sim-step" data-k="0"><i>1</i><span>Klasörü bırakın</span></button>
-      <button type="button" class="sim-step" data-k="1"><i>2</i><span>Adlandırma</span></button>
-      <button type="button" class="sim-step" data-k="2"><i>3</i><span>Claim ve anomali</span></button>
-      <button type="button" class="sim-step" data-k="3"><i>4</i><span>Portal doldurma</span></button>
     </div>
-    <div class="sim-endcta">
-      <button type="button" class="oxs-btn oxs-btn-p" data-oxs-to="10">Pilot görüşmesi planlayın</button>
-      <button type="button" class="oxs-btn oxs-btn-s" data-oxs-to="1">Devam edin</button>
-    </div>
-  </div>
-  <details class="oxs-note"><summary>Taslak notu (S1)</summary><p>Sıra: klasör bırakma, adlandırma ve evrak / fotoğraf ayrımı, claim ve anomali uyarıları, portal doldurma. Bütün değerler uydurma; portal ve sigorta şirketi adı yok. Klasör ve anomali NOD x GAIA'da canlı; müşteri şirketindeki durumunu Ömer teyit etsin. Örnek uyarılar ekibin anomali kural listesinden.</p></details>
-</section>
 
-<!-- B1 KAPAK · Kahraman + başarı + tek cümle + iki çağrı -->
-<section class="oxs-slide oxs-hero" data-title="Octonom nedir">
-  <div class="oxs-wrap">
-    <span class="oxs-code oxs-in">B1 · KAPAK</span>
-    <span class="oxs-eyebrow oxs-in" style="--d:1">Eksper firmaları için</span>
-    <h2 class="oxs-in" style="--d:2">Her dosyanın nerede beklediğini bilin. <em>Son sözü siz verin.</em></h2>
-    <p class="oxs-lead oxs-in" style="--d:3">Eksper işi atamadan finansa 13 adımda Excel'ler, sigorta portalları ve SBM ekranları arasında dağılır. Octonom dosyalarınızı tek yerde toplar, claim'i evrakınızdan hazırlar ve sigorta portalını sizin için doldurur. Kontrol ve kayıt her zaman sizde.</p>
-    <div class="oxs-ctas oxs-in" style="--d:4">
-      <button type="button" class="oxs-btn oxs-btn-p" data-oxs-to="10">Pilot görüşmesi planlayın</button>
-      <button type="button" class="oxs-btn oxs-btn-s" data-oxs-to="0">Simülasyonu yeniden izleyin</button>
-    </div>
-    <div class="oxs-promise oxs-in" style="--d:5">
-      <span><i aria-hidden="true">&#10003;</i>Kaydet her zaman sizde</span>
-      <span><i aria-hidden="true">&#10003;</i>Şifrenizi istemez</span>
-      <span><i aria-hidden="true">&#10003;</i>Hüküm alanlarına dokunmaz</span>
-    </div>
+    <div class="st-hint" aria-hidden="true"><i></i>Aşağı kaydırın</div>
+    <nav class="st-rail" aria-label="Sunum adımları"></nav>
+    <div class="st-bar" aria-hidden="true"></div>
   </div>
-  <details class="oxs-note"><summary>Taslak notu (B1)</summary><p>Paket adı brifte boştu; "Octonom" kullanıldı. "Tek yerde toplar" iş takibi ve son günler (brifte Faz 1, planlı) canlıysa şimdiki zaman kalır, değilse "toplayacak" yazılmalı.</p></details>
-</section>
-
-<!-- B2 DIŞ SORUN -->
-<section class="oxs-slide oxs-alt" data-title="Sorun">
-  <div class="oxs-wrap">
-    <span class="oxs-code oxs-in">B2 · DIŞ SORUN</span>
-    <span class="oxs-eyebrow oxs-in" style="--d:1">Bugün</span>
-    <h2 class="oxs-in" style="--d:2">Bir dosya, 13 adım, birbirinden kopuk ekranlar.</h2>
-    <p class="oxs-lead oxs-in" style="--d:3">Takip Excel'de yürür. Aynı bilgi önce kayda, sonra sigorta portalına, sonra rapora yeniden yazılır. Tramer ve SBM sorguları elle yapılır. Kapanış tarihi tutulmadığı için bir dosyanın ne kadar sürdüğü bile ölçülemez.</p>
-    <ol class="oxs-steps13 oxs-in" style="--d:4">
-      <li>Atama</li><li class="oxs-hand">Sistem girişi ve sıra no</li><li>Saha</li><li>Ofis girişi ve evrak</li><li class="oxs-hand">Tramer girişi</li>
-      <li class="oxs-hand">SBM sorguları</li><li class="oxs-hand">Tramer sonucu</li><li>Parça ve işçilik</li><li>Hadise metni, evrak ve fotoğraf yükleme</li>
-      <li>Kapanış</li><li class="oxs-hand">Tedarik</li><li>Profil ve raportör sayıları</li><li>Finans</li>
-    </ol>
-    <p class="oxs-legend oxs-in" style="--d:5"><i aria-hidden="true"></i>Bugün tamamen elle yürüyen adımlar</p>
-  </div>
-  <details class="oxs-note"><summary>Taslak notu (B2)</summary><p>Adımlar müşterinin 21.10 sipariş notundan. Notun ham rakamları bilerek kullanılmadı.</p></details>
-</section>
-
-<!-- B3 İÇ + FELSEFİ SORUN -->
-<section class="oxs-slide" data-title="Emin olamamak">
-  <div class="oxs-wrap">
-    <span class="oxs-code oxs-in">B3 · İÇ VE FELSEFİ SORUN</span>
-    <span class="oxs-eyebrow oxs-in" style="--d:1">Asıl yorgunluk</span>
-    <h2 class="oxs-in" style="--d:2">Yoran iş değil, emin olamamak.</h2>
-    <div class="oxs-grid oxs-g3">
-      <div class="oxs-card oxs-in" style="--d:3"><h3>Süre kaçtı mı?</h3><p>Hangi dosyanın bugün son günü olduğunu görmek için Excel'i satır satır taramak gerekir.</p></div>
-      <div class="oxs-card oxs-in" style="--d:4"><h3>Evrak doğru dosyada mı?</h3><p>Gelen belge kimin dosyasına ait, kim baktı, kimde bekliyor? Cevap çoğu zaman bir kişinin hafızasında.</p></div>
-      <div class="oxs-card oxs-in" style="--d:5"><h3>Aynı bilgiyi kaçıncı kez yazıyorsunuz?</h3><p>Plaka, poliçe, hadise özeti: her ekranda yeniden. Her yeniden yazım yeni bir yanlış ihtimali.</p></div>
-    </div>
-    <p class="oxs-quote oxs-in" style="--d:6">Eksperin zamanı hasarı değerlendirmeye gitmeli; aynı bilgiyi ekran ekran yeniden yazmaya değil.</p>
-  </div>
-</section>
-
-<!-- B4 NEDEN ŞİMDİ -->
-<section class="oxs-slide oxs-alt" data-title="Neden şimdi">
-  <div class="oxs-wrap">
-    <span class="oxs-code oxs-in">B4 · NEDEN ŞİMDİ</span>
-    <span class="oxs-eyebrow oxs-in" style="--d:1">2026 kuralları</span>
-    <h2 class="oxs-in" style="--d:2">Süreler artık yazılı. Gecikme puanınıza yansıyor.</h2>
-    <p class="oxs-lead oxs-in" style="--d:3">2026 düzenlemeleri eksperin her adımına bir saat koydu. Takip Excel'de kaldıkça bu saatleri tutmak bir kişinin dikkatine bağlı kalır.</p>
-    <div class="oxs-grid oxs-g3">
-      <div class="oxs-card oxs-rule oxs-in" style="--d:4"><b>6 saat</b><p>Reddedilmeyen atama kabul edilmiş sayılır.</p></div>
-      <div class="oxs-card oxs-rule oxs-in" style="--d:5"><b>1 ila 2 iş günü</b><p>İnceleme aynı ilde ilk iş günü, başka ilde 2 iş günü içinde yapılır.</p></div>
-      <div class="oxs-card oxs-rule oxs-in" style="--d:6"><b>3 ila 5 iş günü</b><p>Rapor, dosya hazır olduktan sonra trafikte 3, diğer motor branşlarında 5 iş gününde yazılır.</p></div>
-    </div>
-    <div class="oxs-grid oxs-g2" style="margin-top:14px">
-      <div class="oxs-card oxs-in" style="--d:7"><h3>Tek tip rapor</h3><p>1.7.2026'dan beri rapor başlığı levha no, dosya no, SBM rapor no ve TRAMER kayıt no taşıyor. Octonom kaydı aynı dili konuşacak şekilde kurulur.</p></div>
-      <div class="oxs-card oxs-in" style="--d:8"><h3>Performans puanı</h3><p>Süreyi aşan dosya eksperin performans puanından düşüyor. Kaçan bir gün, sonraki atamaları da etkiler.</p></div>
-    </div>
-    <p class="oxs-src oxs-in" style="--d:9">Kaynak: 2026 Atama Yönetmeliği, 2026/7 Genelgesi, SEDDK 2026/11.</p>
-  </div>
-  <details class="oxs-note"><summary>Taslak notu (B4)</summary><p>2026/7 Genelgesi metni pilot illeri kapsıyor; ülke geneli resmi teyit edilmeden "her ilde zorunlu" denmemeli. 1.1.2027 SBM haberi ikincil kaynak, konmadı.</p></details>
-</section>
-
-<!-- B5 REHBER -->
-<section class="oxs-slide" data-title="Sizi anlıyoruz">
-  <div class="oxs-wrap">
-    <span class="oxs-code oxs-in">B5 · REHBER</span>
-    <span class="oxs-eyebrow oxs-in" style="--d:1">Sizi anlıyoruz</span>
-    <h2 class="oxs-in" style="--d:2">Eksper ofisinin bir gününü yakından tanıyoruz.</h2>
-    <p class="oxs-lead oxs-in" style="--d:3">Evrak sahipsiz bekler, süre kaçar, aynı bilgi ekran ekran yeniden yazılır. Octonom bu işin içinde, gerçek bir eksper ofisinin günlük akışında kuruldu ve orada her gün çalışıyor.</p>
-    <div class="oxs-grid oxs-g3">
-      <div class="oxs-card oxs-in" style="--d:4"><h3>Portalınızı tanır</h3><p>otohasar ailesindeki 17 sigorta şirketinin portal adresini ve AXA EPIS'i tanır. Her yeni şirket, ekran kaydıyla doğrulanarak açılır.</p></div>
-      <div class="oxs-card oxs-in" style="--d:5"><h3>Yanlış dosyaya yazmaz</h3><p>Dosya no ya da plaka claim'le tutmazsa o ekrana tek bir alan yazılmaz, tek bir belge yüklenmez.</p></div>
-      <div class="oxs-card oxs-in" style="--d:6"><h3>Eksperin yerine karar vermez</h3><p>Kanaat, kusur değerlendirmesi, pert, muafiyet gibi hüküm alanlarına dokunmaz. Yalnız belgede yazılı gerçekleri taşır.</p></div>
-    </div>
-  </div>
-  <details class="oxs-note"><summary>Taslak notu (B5)</summary><p>Portal kapsamı 23.10 brifinden; Kasım düzeltmeleriyle güncel listeyi Ömer teyit etsin. "Tüm sigorta şirketleri" bilerek yok.</p></details>
-</section>
-
-<!-- B6 BİR DOSYANIN YOLU -->
-<section class="oxs-slide oxs-alt" data-title="Nasıl çalışır">
-  <div class="oxs-wrap">
-    <span class="oxs-code oxs-in">B6 · BİR DOSYANIN YOLU</span>
-    <span class="oxs-eyebrow oxs-in" style="--d:1">Nasıl çalışır</span>
-    <h2 class="oxs-in" style="--d:2">Klasörü bırakırsınız. Ekran dolar. Kaydı siz yaparsınız.</h2>
-    <ol class="oxs-flow">
-      <li class="oxs-in" style="--d:3"><h3>Klasörü bırakın</h3><p>Dosyanın klasörünü olduğu gibi kaydın Evraklar kutusuna sürükleyin.</p><span class="oxs-who">Ofisiniz</span></li>
-      <li class="oxs-in" style="--d:4"><h3>Adlandırılır, ayrılır</h3><p>Belgeler türüne göre adlandırılır; evrak ve fotoğraf birbirinden ayrılır.</p><span class="oxs-who">Octonom</span></li>
-      <li class="oxs-in" style="--d:5"><h3>Claim ve uyarılar</h3><p>Claim evraktan hazırlanır. Dikkat isteyen noktalar anomali uyarısı olarak dosyada görünür.</p><span class="oxs-who">Octonom</span></li>
-      <li class="oxs-in" style="--d:6"><h3>Portal ekranı dolar</h3><p>Fill on portal'a basarsınız; eklenti sizin oturumunuzda ekranı doldurur.</p><span class="oxs-who">Eklenti, sizin komutunuzla</span></li>
-      <li class="oxs-you oxs-in" style="--d:7"><h3>Kontrol edip kaydedin</h3><p>Hüküm alanlarını siz yazarsınız, ekranı kontrol eder ve Kaydet'e siz basarsınız.</p><span class="oxs-who">Siz</span></li>
-    </ol>
-  </div>
-  <details class="oxs-note"><summary>Taslak notu (B6)</summary><p>Claim süresi için rakam yok (brif §12). Kurulum yolu (Chrome mağazası) vaat edilmedi.</p></details>
-</section>
-
-<!-- B7 PAKET -->
-<section class="oxs-slide" data-title="Paket">
-  <div class="oxs-wrap">
-    <span class="oxs-code oxs-in">B7 · PAKET</span>
-    <span class="oxs-eyebrow oxs-in" style="--d:1">Ne alırsınız</span>
-    <h2 class="oxs-in" style="--d:2">Bugün çalışanı ve sizinle birlikte açılacak olanı ayrı ayrı yazıyoruz.</h2>
-    <div class="oxs-grid oxs-g3">
-      <div class="oxs-card oxs-comp oxs-in" style="--d:3"><span class="oxs-pill oxs-pill-ok">Bugün var</span><h3>Gaia Bridge eklentisi</h3>
-        <ul><li>Claim'deki veriyi portal kutularına yazar</li><li>Hadise metni, notlar, parça satırları</li><li>Kaydet'e basmaz, şifre almaz</li></ul></div>
-      <div class="oxs-card oxs-comp oxs-in" style="--d:4"><span class="oxs-pill oxs-pill-ok">Bugün var</span><h3>Eksper çalışma alanı</h3>
-        <ul><li>Dosyalar tablosu ve kayıt formu</li><li>Klasörü sürükleyip bırakın</li><li>Her eksper yalnız kendi dosyalarını görür</li></ul></div>
-      <div class="oxs-card oxs-comp oxs-in" style="--d:5"><span class="oxs-pill oxs-pill-in">Pilotta, sizinle açılır</span><h3>Evraktan claim ve uyarılar</h3>
-        <ul><li>Belgeler adlandırılır, evrak ve fotoğraf ayrılır</li><li>Claim evraktan hazırlanır</li><li>Anomali uyarıları dosyada görünür</li></ul></div>
-      <div class="oxs-card oxs-comp oxs-in" style="--d:6"><span class="oxs-pill oxs-pill-mu">Yol haritası</span><h3>İş takibi ve son günler</h3>
-        <ul><li>Her dosyanın aşaması ve sorumlusu</li><li>Mevzuat son günleri dosyada görünür</li><li>Geciken dosya uyarıya düşer</li></ul></div>
-      <div class="oxs-card oxs-comp oxs-in" style="--d:7"><span class="oxs-pill oxs-pill-mu">Yol haritası</span><h3>Incoming: gelen evrak kutusu</h3>
-        <ul><li>Personel ne gelirse tek kutuya atar</li><li>Belirsiz evrak size soru olarak gelir</li><li>Karar her zaman insanda</li></ul></div>
-      <div class="oxs-card oxs-comp oxs-in" style="--d:8"><span class="oxs-pill oxs-pill-mu">Yol haritası</span><h3>SBM masa başı tur</h3>
-        <ul><li>Vadesi gelen sorgular sıraya girer</li><li>Form sizin oturumunuzda dolar</li><li>Sorgula'ya siz basarsınız</li></ul></div>
-    </div>
-  </div>
-  <details class="oxs-note"><summary>Taslak notu (B7)</summary><p>Etiketler 23.10 brifinden; klasör ve anomali sonradan eklendi (NOD x GAIA'da canlı). Aralık itibarıyla durumu Ömer güncellesin. Ücret durumu kurucu onayı beklediği için yok.</p></details>
-</section>
-
-<!-- B8 GÜVEN -->
-<section class="oxs-slide oxs-alt" data-title="Güven">
-  <div class="oxs-wrap">
-    <span class="oxs-code oxs-in">B8 · GÜVEN SÖZLERİ</span>
-    <span class="oxs-eyebrow oxs-in" style="--d:1">Sözümüz</span>
-    <h2 class="oxs-in" style="--d:2">Rutin yazı işi sistemde. Karar sizde.</h2>
-    <ul class="oxs-vows">
-      <li class="oxs-in" style="--d:3"><i aria-hidden="true">&#10003;</i><div><b>Kaydet her zaman sizde.</b><span>Eklenti hiçbir portalda Kaydet, Gönder ya da onay düğmesine basmaz. Bu ayarla açılamaz.</span></div></li>
-      <li class="oxs-in" style="--d:4"><i aria-hidden="true">&#10003;</i><div><b>Şifrenizi istemeyiz.</b><span>Gaia ve eklenti portal ya da SBM şifrenizi hiçbir zaman istemez ve saklamaz.</span></div></li>
-      <li class="oxs-in" style="--d:5"><i aria-hidden="true">&#10003;</i><div><b>Ücreti ve kusur oranını yapay zekâ belirlemez.</b><span>Belgede yazılı olan ekrana gelir; anomali uyarısı da karar değildir. Hesap, takdir ve onay eksperindir.</span></div></li>
-      <li class="oxs-in" style="--d:6"><i aria-hidden="true">&#10003;</i><div><b>Verileriniz başkasınınkiyle karışmaz.</b><span>Firmanıza ayrı bir Gaia alanı kurulur. Gerçek dosyalarınız, veri işleyen sözleşmesi imzalanmadan bu alana girmez.</span></div></li>
-    </ul>
-    <p class="oxs-not oxs-in" style="--d:7"><b>Yapmadıklarımız:</b> <span class="oxs-pill oxs-pill-mu">Muhasebe ve e-fatura</span><span class="oxs-pill oxs-pill-mu">Portalda otomatik kayıt</span><span class="oxs-pill oxs-pill-mu">Gözetimsiz SBM sorgusu</span><span class="oxs-pill oxs-pill-mu">Kendi parça kataloğu</span></p>
-  </div>
-  <details class="oxs-note"><summary>Taslak notu (B8)</summary><p>"KVKK uyumlu", "veriniz Türkiye'de kalır", "uçtan uca şifreli" bilerek yok (brif §12). Ayrı alan ve sözleşme şartı kurucunun pilot kararına bağlı.</p></details>
-</section>
-
-<!-- B9 NASIL BAŞLARIZ -->
-<section class="oxs-slide" data-title="Başlayın">
-  <div class="oxs-wrap">
-    <span class="oxs-code oxs-in">B9 · NASIL BAŞLARIZ</span>
-    <span class="oxs-eyebrow oxs-in" style="--d:1">Üç adım</span>
-    <h2 class="oxs-in" style="--d:2">Başlamak için ekibinizi ve portallarınızı anlatmanız yeter.</h2>
-    <ol class="oxs-plan">
-      <li class="oxs-in" style="--d:3"><small>ADIM 1</small><h3>Bize işinizi anlatın</h3><p>Ekibiniz, çalıştığınız sigorta şirketleri ve portallar. Hangi adımların sizi en çok yorduğu.</p></li>
-      <li class="oxs-in" style="--d:4"><small>ADIM 2</small><h3>Alanınız kurulsun</h3><p>Firmanıza ayrı Gaia alanı açılır. Açık dosyalarınız onayınızla bir kez aktarılır; portallarınız ekran kaydıyla doğrulanır.</p></li>
-      <li class="oxs-in" style="--d:5"><small>ADIM 3</small><h3>Dosyalarınızı tek ekrandan yürütün</h3><p>Klasörü bırakın, claim hazırlansın, portalı eklenti doldursun. Kontrol ve kayıt sizde.</p></li>
-    </ol>
-  </div>
-</section>
-
-<!-- B10 KAYIP, BAŞARI VE ÇAĞRI -->
-<section class="oxs-slide oxs-dark" data-title="Başlayalım">
-  <div class="oxs-wrap">
-    <span class="oxs-code oxs-in">B10 · KAYIP, BAŞARI VE ÇAĞRI</span>
-    <span class="oxs-eyebrow oxs-in" style="--d:1">Fark</span>
-    <h2 class="oxs-in" style="--d:2">Güne hangi dosyanın bugün son günü olduğunu bilerek başlayın.</h2>
-    <div class="oxs-vs">
-      <div class="oxs-card oxs-lose oxs-in" style="--d:3"><h3>Böyle devam ederse</h3><ul><li>Süre kaçar, performans puanı düşer.</li><li>Evrak sahipsiz bekler.</li><li>Aynı bilgi ekran ekran yeniden yazılır.</li></ul></div>
-      <div class="oxs-card oxs-win oxs-in" style="--d:4"><h3>Octonom ile</h3><ul><li>Klasörü bırakırsınız; belgeler adlandırılır, claim hazır olunca dosyada görünür.</li><li>Claim'deki veri portal ekranına gelir; eksiği tamamlar, kaydı siz yaparsınız.</li><li>Her dosyanın kimde olduğunu ve kaç gündür beklediğini görürsünüz.</li></ul></div>
-    </div>
-    <p class="oxs-transform oxs-in" style="--d:5">Ekranlar arasında koşturan firmadan; her dosyasının nerede olduğunu bilen ve son sözü veren firmaya.</p>
-    <div class="oxs-ctas oxs-in" style="--d:6">
-      <a class="oxs-btn oxs-btn-p" href="#" data-oxs-contact="pilot">Pilot görüşmesi planlayın</a>
-      <a class="oxs-btn oxs-btn-s" href="#" data-oxs-contact="harita">13 adımlık iş haritanızı isteyin</a>
-    </div>
-    <p class="oxs-status" role="status" aria-live="polite"></p>
-  </div>
-  <details class="oxs-note"><summary>Taslak notu (B10)</summary><p>İletişim kanalı belirlenmedi (e-posta, WhatsApp ya da form). Belirlenince düğmeler oraya bağlanır; şimdilik bilgi satırı gösterir.</p></details>
-</section>
-
-</div>
 </main>
 
-<nav class="oxs-foot" aria-label="Slayt gezinmesi">
-  <button type="button" class="oxs-arrow oxs-prev" aria-label="Önceki slayt">&#8592;</button>
-  <span class="oxs-count" aria-hidden="true">1 / 11</span>
-  <div class="oxs-dots"></div>
-  <span class="oxs-nextlbl"></span>
-  <button type="button" class="oxs-arrow oxs-next" aria-label="Sonraki slayt">&#8594;</button>
-</nav>
-<p class="oxs-sr oxs-announce" aria-live="polite"></p>
+<footer class="oxs-foot">
+  <span>Octonom · Gaia. Simülasyondaki dosya, plaka ve kişi bilgileri örnektir.</span>
+  <button type="button" data-oxs-beat="0">Başa dönün</button>
+</footer>
 
 <script>
-/* OXS-DECK: slayt rayı (tam ekran slaytlar; klavye, tekerlek, kaydırma hareketi, oklar). */
+/* OXS-STORY: kaydırmalı başlık. Kaydırma ilerlemesi p, sunum adımını (K1..K7) ve simülasyon zamanını t belirler.
+   render(t) saf çizim: 1 klasör sürükle bırak, 2 adlandırma ve evrak / fotoğraf ayrımı, 3 claim + anomali uyarıları,
+   4 portal formu dolar (kimlik kontrolü, alanlar, hüküm alanları boş, Kaydet sizde). GSAP yok. */
 (function () {
   'use strict';
   var root = document.getElementById('oxs');
@@ -750,147 +512,37 @@
   try { document.title = 'Octonom | Eksper firmaları için'; } catch (e) {}
   try { document.documentElement.style.overflow = 'hidden'; document.body.style.overflow = 'hidden'; } catch (e) {}
 
-  var deck = root.querySelector('.oxs-deck'), track = root.querySelector('.oxs-track');
-  var slides = [].slice.call(root.querySelectorAll('.oxs-slide'));
-  var N = slides.length, idx = -1;
-  var prevB = root.querySelector('.oxs-prev'), nextB = root.querySelector('.oxs-next');
-  var dotsBox = root.querySelector('.oxs-dots'), count = root.querySelector('.oxs-count'), nextL = root.querySelector('.oxs-nextlbl');
-  var announce = root.querySelector('.oxs-announce');
-  var navBtns = [].slice.call(root.querySelectorAll('.oxs-nav [data-oxs-to]'));
-
-  slides.forEach(function (s, i) {
-    s.setAttribute('role', 'group');
-    s.setAttribute('aria-roledescription', 'slayt');
-    s.setAttribute('aria-label', (i + 1) + ' / ' + N + ': ' + (s.getAttribute('data-title') || ''));
-    var d = document.createElement('button');
-    d.type = 'button'; d.className = 'oxs-dot'; d.setAttribute('data-oxs-to', String(i));
-    d.setAttribute('aria-label', (i + 1) + '. slayt: ' + (s.getAttribute('data-title') || ''));
-    d.appendChild(document.createElement('i'));
-    dotsBox.appendChild(d);
-  });
-  var dots = [].slice.call(dotsBox.children);
-
-  function go(i, quiet) {
-    i = Math.max(0, Math.min(N - 1, i));
-    if (i === idx) return;
-    idx = i;
-    track.style.transform = 'translateX(' + (-100 * i) + '%)';
-    slides.forEach(function (s, k) {
-      var on = k === i;
-      s.classList.toggle('is-on', on);
-      if (on) { s.removeAttribute('aria-hidden'); s.inert = false; }
-      else { s.setAttribute('aria-hidden', 'true'); s.inert = true; }
-    });
-    dots.forEach(function (d, k) { d.setAttribute('aria-current', k === i ? 'true' : 'false'); });
-    var cur = -1;
-    navBtns.forEach(function (b, k) { if (+b.getAttribute('data-oxs-to') <= i) cur = k; });
-    navBtns.forEach(function (b, k) { b.setAttribute('aria-current', k === cur ? 'true' : 'false'); });
-    prevB.disabled = i === 0; nextB.disabled = i === N - 1;
-    count.textContent = (i + 1) + ' / ' + N;
-    nextL.textContent = '';
-    if (i < N - 1) { nextL.appendChild(document.createTextNode('Sıradaki: ')); var b = document.createElement('b'); b.textContent = slides[i + 1].getAttribute('data-title') || ''; nextL.appendChild(b); }
-    if (!quiet) announce.textContent = slides[i].getAttribute('aria-label');
-    try { root.dispatchEvent(new CustomEvent('oxs:slide', { detail: { index: i } })); } catch (e) {}
-  }
-  root.__oxsGo = go;
-
-  var start = 0, m = /[?&]slayt=(\d+)/.exec(q);
-  if (m) start = parseInt(m[1], 10) - 1;
-  track.style.transition = 'none';
-  go(start, true);
-  track.getBoundingClientRect();
-  track.style.transition = '';
-
-  prevB.addEventListener('click', function () { go(idx - 1); });
-  nextB.addEventListener('click', function () { go(idx + 1); });
-
-  root.addEventListener('click', function (ev) {
-    var t = ev.target.closest ? ev.target.closest('[data-oxs-to],[data-oxs-contact]') : null;
-    if (!t || !root.contains(t)) return;
-    var key = t.getAttribute('data-oxs-contact');
-    if (key) {
-      var href = CFG.iletisim[key];
-      if (href) { t.setAttribute('href', href); t.setAttribute('target', '_blank'); t.setAttribute('rel', 'noopener'); return; }
-      ev.preventDefault();
-      var st = root.querySelector('.oxs-status'); if (st) st.textContent = CFG.bosMesaj;
-      return;
-    }
-    ev.preventDefault();
-    go(parseInt(t.getAttribute('data-oxs-to'), 10));
-  });
-
-  // Klavye
-  document.addEventListener('keydown', function (ev) {
-    if (!root.isConnected) return;
-    var tg = ev.target, tag = tg && tg.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (tg && tg.isContentEditable)) return;
-    var k = ev.key;
-    if (k === 'ArrowRight' || k === 'PageDown') { ev.preventDefault(); go(idx + 1); }
-    else if (k === 'ArrowLeft' || k === 'PageUp') { ev.preventDefault(); go(idx - 1); }
-    else if (k === 'Home') { ev.preventDefault(); go(0); }
-    else if (k === 'End') { ev.preventDefault(); go(N - 1); }
-  });
-
-  // Tekerlek / iz paneli: slayt kendi içinde kayabiliyorsa önce o kayar
-  var acc = 0, lock = 0, accT = 0;
-  deck.addEventListener('wheel', function (ev) {
-    var vert = Math.abs(ev.deltaY) >= Math.abs(ev.deltaX), d = vert ? ev.deltaY : ev.deltaX;
-    if (!d) return;
-    var s = slides[idx];
-    if (vert) {
-      var canDown = s.scrollTop + s.clientHeight < s.scrollHeight - 2, canUp = s.scrollTop > 2;
-      if ((d > 0 && canDown) || (d < 0 && canUp)) return;
-    }
-    ev.preventDefault();
-    var now = Date.now();
-    if (now < lock) return;
-    if (now - accT > 220) acc = 0;
-    accT = now; acc += d;
-    if (Math.abs(acc) > 40) { go(idx + (acc > 0 ? 1 : -1)); acc = 0; lock = now + 750; }
-  }, { passive: false });
-
-  // Kaydırma hareketi (yatay)
-  var tx = 0, ty = 0, tt = 0, tOn = false;
-  deck.addEventListener('touchstart', function (ev) { if (ev.touches.length !== 1) return; tOn = true; tx = ev.touches[0].clientX; ty = ev.touches[0].clientY; tt = Date.now(); }, { passive: true });
-  deck.addEventListener('touchend', function (ev) {
-    if (!tOn) return; tOn = false;
-    var c = ev.changedTouches[0], dx = c.clientX - tx, dy = c.clientY - ty;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3 && Date.now() - tt < 900) go(idx + (dx < 0 ? 1 : -1));
-  }, { passive: true });
-})();
-</script>
-
-<script>
-/* OXS-SIM: S1 simülasyonu (zamanla oynar, GSAP'sız). render(t) saf çizim, t saniye. Sahneler: 1 klasör sürükle bırak, 2 adlandırma ve
-   evrak / fotoğraf ayrımı, 3 claim + anomali uyarıları, 4 portal formu dolar (kimlik kontrolü, alanlar, hüküm alanları boş, Kaydet sizde).
-   Slayt dışındayken ve sekme gizliyken durur. Hareket azaltılmışsa kendiliğinden oynamaz: son kare görünür, adımlar ve oynat düğmesi çalışır. */
-(function () {
-  'use strict';
-  var root = document.getElementById('oxs');
-  var sec = root && root.querySelector('.oxs-slide.sim');
-  if (!sec || sec.getAttribute('data-sim-ready')) return;
-  sec.setAttribute('data-sim-ready', '1');
-
-  function $(s) { return sec.querySelector(s); }
-  function $$(s) { return [].slice.call(sec.querySelectorAll(s)); }
-  var card = $('.sim-card'), stage = $('.sim-stage'), t1 = $('.sim-t1'), t2 = $('.sim-t2');
-  var t1s = t1.querySelector('span'), t2s = t2.querySelector('span');
-  var rec = $('.sv-rec'), portal = $('.sv-portal'), pc = $('.sv-pc'), fn = $('.sv-fn'), cl = $('.sv-claim');
-  var src = $('.sv-src'), ghost = $('.sv-ghost'), drop = $('.sv-drop'), cnt = $('.sv-cnt');
-  var fnSwap = $('.sv-fname-v'), c1 = $('.sv-c1'), c2 = $('.sv-c2');
-  var prog = $('.sv-prog i'), cst = $('.sv-cst'), kv = $$('.sv-kv div'), ans = $$('.sv-an'), hint = $('.sv-hint');
-  var allFiles = $$('.sv-file'), allF = $$('.sim-f[data-v]');
-  var status = $('.sim-status'), extBtn = $('.sim-ext-btn');
-  var steps = $$('.sim-step'), play = $('.sim-play'), live = $('.sim-live');
-
   var reduced = false;
   try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
 
-  // Zaman çizelgesi (sn)
-  var T = { open: [1.0, 2.2], s1: 2.2, drag: [3.0, 4.5], hot: [4.1, 4.7], drop: 4.6, up: 4.8, s2: 7.0, ren: 7.4, fname: [9.9, 10.3], chips: 10.4,
+  var sec = root.querySelector('.st'), stageEl = sec.querySelector('.st-stage'), top = root.querySelector('.oxs-top');
+  var copy = sec.querySelector('.st-copy'), beats = [].slice.call(sec.querySelectorAll('.st-beat'));
+  var rail = sec.querySelector('.st-rail'), bar = sec.querySelector('.st-bar'), hint = sec.querySelector('.st-hint');
+  var toast = root.querySelector('.oxs-toast');
+  function $(s) { return sec.querySelector(s); }
+  function $$(s) { return [].slice.call(sec.querySelectorAll(s)); }
+  var card = $('.sim-card'), stage = $('.sim-stage');
+  var rec = $('.sv-rec'), portal = $('.sv-portal'), pc = $('.sv-pc'), fn = $('.sv-fn'), cl = $('.sv-claim');
+  var src = $('.sv-src'), ghost = $('.sv-ghost'), drop = $('.sv-drop'), cnt = $('.sv-cnt');
+  var fnSwap = $('.sv-fname-v'), c1 = $('.sv-c1'), c2 = $('.sv-c2');
+  var prog = $('.sv-prog i'), cst = $('.sv-cst'), kv = $$('.sv-kv div'), ans = $$('.sv-an'), hintS = $('.sv-hint');
+  var allFiles = $$('.sv-file'), allF = $$('.sim-f[data-v]');
+  var status = $('.sim-status'), extBtn = $('.sim-ext-btn');
+
+  // Simülasyon zaman çizelgesi (sn)
+  var T = { open: [0.6, 2.2], drag: [3.0, 4.5], hot: [4.1, 4.7], drop: 4.6, up: 4.8, ren: 7.4, fname: [9.9, 10.3], chips: 10.4,
             s3: 11.0, claim: [11.6, 12.8], kv: 12.9, an: [13.4, 13.95], hint: 14.4, s4: [15.0, 15.6], id: [15.8, 16.8], fill: [16.8, 22.0],
-            fin: 22.0, back: [23.0, 24.4], end: 24.6 };
-  var STEP_T = [T.s1, T.s2, T.s3, T.s4[0]], STEP_END = [T.s2 - 0.01, T.s3 - 0.01, T.s4[0] - 0.01, T.end];
+            fin: 22.0, end: 23.0 };
+  // Sunum adımları (p aralıkları) ve p → t eşlemesi (adım içinde tutma payıyla)
+  var BEATS = [0, 0.10, 0.19, 0.28, 0.42, 0.58, 0.80, 1.0001];
+  var NAMES = ['Başlık', 'Sorun', 'Rehber', 'Adım 1: klasörü bırakın', 'Adım 2: adlandırma ve claim', 'Adım 3: portal doldurma', 'Kapanış'];
+  var KEYS = [[0, 0], [0.08, 0], [0.17, 2.2], [0.28, 2.9], [0.40, 6.8], [0.43, 6.8], [0.56, 14.6], [0.60, 14.6], [0.77, 22.4], [0.82, 22.4], [0.9, T.end], [1, T.end]];
+  var REST = [0, 2.2, 2.9, 6.8, 14.6, 22.4, T.end]; // hareket azaltılmışsa her adımın durağan karesi
+  function tOf(p) {
+    for (var i = 1; i < KEYS.length; i++) if (p <= KEYS[i][0]) { var a = KEYS[i - 1], b = KEYS[i]; return a[1] + (b[1] - a[1]) * ((p - a[0]) / (b[0] - a[0] || 1)); }
+    return T.end;
+  }
+  function beatOf(p) { for (var i = BEATS.length - 2; i >= 0; i--) if (p >= BEATS[i]) return i; return 0; }
 
   function clamp(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
   function seg(t, a, b) { return clamp((t - a) / (b - a)); }
@@ -899,52 +551,63 @@
   function op(el, v) { var s = v.toFixed(3); if (el.style.opacity !== s) el.style.opacity = s; }
   function cls(el, c, on) { if (el.classList.contains(c) !== !!on) el.classList.toggle(c, !!on); }
 
-  var mob = false, L = { w: 960, h: 600 }, base = { w: 0, h: 0 }, sStart = 0.56, area = { w: 0, h: 0, cy: 0 };
+  // Adım noktaları
+  NAMES.forEach(function (n, i) {
+    var d = document.createElement('button');
+    d.type = 'button'; d.className = 'st-dot'; d.setAttribute('data-oxs-beat', String(i)); d.setAttribute('aria-label', (i + 1) + '. adım: ' + n);
+    d.appendChild(document.createElement('i')); rail.appendChild(d);
+  });
+  var dots = [].slice.call(rail.children);
+
+  var mob = false, L = { w: 860, h: 580 }, sc = 1, topH = 64, stH = 600, fullBeats = [];
   var gFrom = { x: 0, y: 0 }, gTo = { x: 0, y: 0 };
   function files() { return allFiles.filter(function (f) { return !mob || f.getAttribute('data-m') !== '0'; }); }
   function fields() { return allF.filter(function (f) { return !mob || f.getAttribute('data-m') !== '0'; }); }
   function offIn(el) { var x = 0, y = 0; while (el && el !== stage) { x += el.offsetLeft; y += el.offsetTop; el = el.offsetParent; } return { x: x, y: y }; }
 
   function layout() {
-    var w = sec.clientWidth, h = sec.clientHeight;
-    if (!w || !h) return;
-    mob = w < 768;
+    var vh = root.clientHeight, W = root.clientWidth;
+    topH = top.offsetHeight;
+    root.style.setProperty('--oxs-top', topH + 'px');
+    root.style.setProperty('--oxs-vh', vh + 'px');
+    stH = vh - topH;
+    sec.style.height = (stH * 8) + 'px';
+    mob = W < 768;
     cls(card, 'sim-m', mob);
-    L = mob ? { w: 360, h: 640 } : { w: 960, h: 600 };
-    var asp = L.w / L.h, top = mob ? 54 : 52, bot = mob ? 64 : 70;
-    var ah = h - top - bot;
-    base.w = Math.min(w * (mob ? 0.94 : 0.9), ah * asp); base.h = base.w / asp;
-    card.style.width = base.w + 'px'; card.style.height = base.h + 'px';
+    L = mob ? { w: 360, h: 640 } : { w: 860, h: 580 };
+    var area;
+    if (!mob) {
+      var side = W >= 1200 ? 56 : 32, cw = Math.min(440, Math.max(300, W * 0.34));
+      copy.style.cssText = 'left:' + side + 'px;width:' + cw + 'px;top:0;bottom:0';
+      var x0 = side + cw + (W >= 1200 ? 48 : 32);
+      area = { x: x0, y: 28, w: W - x0 - side, h: stH - 28 - 64 };
+      rail.style.cssText = 'left:' + x0 + 'px;width:' + area.w + 'px;bottom:14px;justify-content:center';
+      hint.style.left = side + 'px';
+      fullBeats = [];
+    } else {
+      copy.style.cssText = 'left:18px;right:18px;top:16px;bottom:0';
+      hint.style.left = '';
+      var capH = 0;
+      beats.forEach(function (b, i) { if (i > 0 && i < 6) capH = Math.max(capH, b.offsetHeight); });
+      var y0 = 16 + capH + 14;
+      area = { x: 12, y: y0, w: W - 24, h: stH - y0 - 42 };
+      rail.style.cssText = 'left:0;right:0;bottom:8px;justify-content:center';
+      fullBeats = [0, 6];
+    }
+    sc = Math.max(0.2, Math.min(area.w / L.w, area.h / L.h));
+    var bw = L.w * sc, bh = L.h * sc;
+    card.style.width = bw + 'px'; card.style.height = bh + 'px';
+    card.style.left = (area.x + (area.w - bw) / 2) + 'px'; card.style.top = (area.y + Math.max(0, (area.h - bh) / 2)) + 'px';
     stage.style.width = L.w + 'px'; stage.style.height = L.h + 'px';
-    stage.style.transform = 'scale(' + (base.w / L.w) + ')';
-    area = { w: w, h: h, cy: top + ah / 2 };
-    sStart = mob ? 0.7 : 0.56;
-    var th = t1.offsetHeight || 100, half = base.h * sStart / 2, gap = mob ? 12 : 18;
-    t1.style.top = Math.max(top - 6, area.cy - half - gap - th) + 'px';
-    t2.style.top = Math.min(h - bot - th + 6, area.cy + half + gap) + 'px';
+    stage.style.transform = 'scale(' + sc + ')';
     var a = offIn(src), b = offIn(drop);
     gFrom = { x: a.x + src.offsetWidth / 2 - 29, y: a.y + 2 };
     gTo = { x: b.x + drop.offsetWidth / 2 - 29, y: b.y + drop.offsetHeight / 2 - 30 };
   }
 
-  var lastStep = -2, lastLive = '';
   function render(t) {
-    var s;
-    if (t < T.open[0]) s = sStart;
-    else if (t < T.back[0]) s = lerp(sStart, 1, eIO(seg(t, T.open[0], T.open[1])));
-    else s = lerp(1, sStart, eIO(seg(t, T.back[0], T.back[1])));
-    card.style.transform = 'translate(' + (area.w / 2 - base.w / 2) + 'px,' + (area.cy - base.h / 2) + 'px) scale(' + s.toFixed(4) + ')';
-    card.style.transformOrigin = '50% 50%';
-    var dx = mob ? 70 : 58, ox, o;
-    if (t < T.back[0]) { ox = dx * eIO(seg(t, T.open[0], T.open[1])); o = 1 - seg(t, T.open[0] + 0.2, T.open[1]); }
-    else { var r = eIO(seg(t, T.back[0], T.back[1])); ox = dx * (1 - r); o = r; }
-    var end = t >= T.back[0];
-    var w1 = end ? 'KAYDET' : 'EVRAKTAN', w2 = end ? 'SİZDE' : 'PORTALA';
-    if (t1s.textContent !== w1) t1s.textContent = w1;
-    if (t2s.textContent !== w2) t2s.textContent = w2;
-    t1s.style.transform = 'translateX(' + (-ox) + 'vw)'; t2s.style.transform = 'translateX(' + ox + 'vw)';
-    op(t1s, o); op(t2s, o);
-
+    var s = lerp(0.94, 1, eIO(seg(t, T.open[0], T.open[1])));
+    card.style.transform = 'scale(' + s.toFixed(4) + ')';
     var pIn = seg(t, T.s4[0], T.s4[1]);
     op(rec, 1 - pIn); op(portal, pIn);
 
@@ -972,7 +635,7 @@
     var ctxt = t < T.up ? 'Boş' : uploaded < n ? 'Yükleniyor ' + uploaded + ' / ' + n : ren < n ? n + ' dosya' : nE + ' evrak · ' + nF + ' fotoğraf';
     if (cnt.textContent !== ctxt) cnt.textContent = ctxt;
     c1.textContent = nE + ' evrak'; c2.textContent = nF + ' fotoğraf';
-    // sol panel: bilgisayar → klasör adı → claim
+    // Sol panel: bilgisayar → klasör adı → claim
     op(pc, 1 - seg(t, T.drop + 0.3, T.drop + 0.8));
     op(fn, seg(t, T.drop + 0.5, T.drop + 1.0) * (1 - seg(t, T.s3, T.s3 + 0.4)));
     cls(fnSwap, 'is-ren', t >= T.fname[0]);
@@ -985,7 +648,7 @@
     if (cst.textContent !== cs) { cst.textContent = cs; cst.className = 'oxs-pill sv-cst ' + (ready ? 'oxs-pill-ok' : 'oxs-pill-mu'); }
     kv.forEach(function (d, i) { cls(d, 'is-in', t >= T.kv + i * 0.15); });
     cls(ans[0], 'is-in', t >= T.an[0]); cls(ans[1], 'is-in', t >= T.an[1]);
-    cls(hint, 'is-in', t >= T.hint);
+    cls(hintS, 'is-in', t >= T.hint);
 
     // Sahne 4: portal doldurma
     var ff = fields(), m = ff.length, ft = seg(t, T.fill[0], T.fill[1]) * m, done = 0;
@@ -1005,59 +668,72 @@
     var bt = ph === 'ready' ? 'Bu sayfayı doldur' : ph === 'fin' ? 'Tamamlandı' : 'Dolduruluyor';
     if (extBtn.textContent !== bt) extBtn.textContent = bt;
     cls(extBtn, 'is-off', ph !== 'ready');
-
-    // Adım çipleri ve son çağrı
-    var st = -1; for (var i = 0; i < STEP_T.length; i++) if (t >= STEP_T[i]) st = i;
-    if (t >= T.back[0]) st = 4;
-    if (st !== lastStep) {
-      steps.forEach(function (b, k) { b.setAttribute('aria-current', k === st ? 'true' : 'false'); cls(b, 'is-past', k < st); });
-      lastStep = st;
-      var lv = ['', 'Klasör bırakılıyor ve yükleniyor.', 'Belgeler adlandırılıyor, evrak ve fotoğraf ayrılıyor.', 'Claim hazırlanıyor, anomali uyarıları çıkıyor.',
-                'Portal ekranı doluyor; hüküm alanları ve Kaydet eksperde.', 'Simülasyon bitti.'][st + 1];
-      if (lv && lv !== lastLive) { live.textContent = lv; lastLive = lv; }
-    }
-    cls(sec, 'is-end', t >= T.end);
   }
 
-  // Oynatıcı
-  var t = 0, playing = false, raf = 0, last = 0, active = false;
-  function setPlayIcon() {
-    if (t >= T.end) { play.innerHTML = '&#8635;'; play.setAttribute('aria-label', 'Yeniden oynat'); }
-    else if (playing) { play.innerHTML = '&#10074;&#10074;'; play.setAttribute('aria-label', 'Duraklat'); }
-    else { play.innerHTML = '&#9654;'; play.setAttribute('aria-label', 'Oynat'); }
+  // Kaydırma → adım + zaman (yumuşatılmış)
+  var target = 0, cur = 0, raf = 0, beat = -1;
+  function range() { return Math.max(1, sec.offsetHeight - stH); }
+  function secTop() { return root.scrollTop + sec.getBoundingClientRect().top - root.getBoundingClientRect().top - topH; }
+  function progress() { return clamp((root.scrollTop - secTop()) / range()); }
+  function setBeat(b) {
+    if (b === beat) return;
+    beat = b;
+    beats.forEach(function (el, i) { cls(el, 'is-on', i === b); el.setAttribute('aria-hidden', i === b ? 'false' : 'true'); });
+    dots.forEach(function (d, i) { d.setAttribute('aria-current', i === b ? 'true' : 'false'); });
+    cls(sec, 'is-full', fullBeats.indexOf(b) >= 0);
+    cls(sec, 'is-past0', b > 0);
   }
-  function loop(now) {
+  function update() {
+    var p = progress(), b = beatOf(p);
+    setBeat(b);
+    bar.style.transform = 'scaleX(' + p.toFixed(4) + ')';
+    target = reduced ? REST[b] : tOf(p);
+    if (reduced) { cur = target; render(cur); return; }
+    if (!raf) raf = requestAnimationFrame(tick);
+  }
+  function tick() {
     raf = 0;
-    if (!playing || !active || document.hidden) { last = 0; return; }
-    if (last) t += Math.min(0.1, (now - last) / 1000);
-    last = now;
-    if (t >= T.end) { t = T.end; playing = false; render(t); setPlayIcon(); return; }
-    render(t);
-    raf = requestAnimationFrame(loop);
+    var d = target - cur;
+    cur = Math.abs(d) < 0.01 ? target : cur + d * 0.16;
+    render(cur);
+    if (cur !== target) raf = requestAnimationFrame(tick);
   }
-  function kick() { if (!raf && playing && active) { last = 0; raf = requestAnimationFrame(loop); } }
-  function seek(x, andPlay) { t = x; render(t); if (andPlay !== undefined) playing = andPlay; setPlayIcon(); kick(); }
+  function goBeat(b) {
+    var p = b === 0 ? 0 : b === 6 ? 1 : (BEATS[b] + BEATS[b + 1]) / 2;
+    var y = secTop() + p * range();
+    try { root.scrollTo({ top: y, behavior: reduced ? 'auto' : 'smooth' }); } catch (e) { root.scrollTop = y; }
+  }
 
-  play.addEventListener('click', function () {
-    if (t >= T.end) { seek(0, true); return; }
-    playing = !playing; setPlayIcon(); kick();
+  var toastT = 0;
+  root.addEventListener('click', function (ev) {
+    var el = ev.target.closest ? ev.target.closest('[data-oxs-beat],[data-oxs-contact]') : null;
+    if (!el || !root.contains(el)) return;
+    var key = el.getAttribute('data-oxs-contact');
+    if (key) {
+      var href = CFG.iletisim[key];
+      if (href) { el.setAttribute('href', href); el.setAttribute('target', '_blank'); el.setAttribute('rel', 'noopener'); return; }
+      ev.preventDefault();
+      toast.textContent = CFG.bosMesaj; cls(toast, 'is-on', true);
+      clearTimeout(toastT); toastT = setTimeout(function () { cls(toast, 'is-on', false); }, 4200);
+      return;
+    }
+    ev.preventDefault();
+    goBeat(parseInt(el.getAttribute('data-oxs-beat'), 10));
   });
-  steps.forEach(function (b, k) {
-    b.addEventListener('click', function () { if (reduced) seek(STEP_END[k], false); else seek(STEP_T[k], true); });
-  });
-  document.addEventListener('visibilitychange', kick);
-  window.addEventListener('resize', function () { layout(); render(t); });
-  root.addEventListener('oxs:slide', function (e) {
-    active = e.detail.index === 0;
-    if (active) { layout(); render(t); kick(); }
-  });
+
+  root.addEventListener('scroll', update, { passive: true });
+  var rz = 0;
+  function relayout() { var p = progress(); layout(); root.scrollTop = secTop() + p * range(); beat = -1; update(); cur = target; render(cur); }
+  window.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(relayout, 80); });
+  var db = root.querySelector('.oxs-draftbar');
+  if (db) db.addEventListener('toggle', relayout);
 
   layout();
-  var on = root.querySelector('.oxs-slide.is-on');
-  active = !on || on === sec;
-  if (reduced) { t = T.end; playing = false; } else { t = 0; playing = true; }
-  render(t); setPlayIcon(); kick();
-  sec.__simSeek = seek;
+  var m0 = /[?&]adim=(\d+)/.exec(q);
+  if (m0) { var b0 = Math.max(0, Math.min(6, parseInt(m0[1], 10) - 1)); root.scrollTop = secTop() + (b0 === 0 ? 0 : b0 === 6 ? 1 : (BEATS[b0] + BEATS[b0 + 1]) / 2) * range(); }
+  update(); cur = target; render(cur);
+  root.__oxsBeat = goBeat;
+  root.__oxsRender = function (t) { cur = target = t; render(t); };
 })();
 </script>
 </div>
