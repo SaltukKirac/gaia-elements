@@ -7296,25 +7296,32 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // where listed file i goes: the list's klasor field (company layout, may be absent) + its office order name
   // KK-EVRAKLAR (08.12 Saltuk: "klasörleme düzeninde default olarak evrakları Evraklar klasöründe toplayarak yapalım"): a file the
   // company layout gives no folder goes into varsayilan (the record folder's "Evraklar" sub folder, see dtKkVarsayilanKlasor)
+  // KK-FOTO (10.12 Saltuk: "evrak fotoğraf diye 2 klasörde düzenlemesi bize daha uygun"): varsayilan may be { evrak, foto }; a file the
+  // server marks foto (a photo group, or an unplaced file from a photo field) goes into the photo folder, every other one into evrak
   function dtKkHedef(f, i, varsayilan) {
     const ad = dtSiraliAd(f && f.name) || ('Evrak ' + (i + 1));
     let parca = String((f && f.klasor) || '').split(/[\/\\]+/).map(dtSiraliAd).filter(Boolean).slice(0, 3);
-    if (!parca.length && varsayilan) parca = [varsayilan];
+    const v = (varsayilan && typeof varsayilan === 'object') ? ((f && f.foto === true) ? varsayilan.foto : varsayilan.evrak) : varsayilan;
+    if (!parca.length && v) parca = [v];
     return { parca, ad, yol: parca.concat(ad).join('/') };
   }
   // the default sub folder of a record folder: an evrak / evraklar folder already there (its own spelling), else "Evraklar".
   // None when the record folder is itself a documents folder, or with window.__gxNoEvraklarKlasor (files stay at the top, as before).
-  function dtKkVarsayilanKlasor(root, yerel) {
+  // foto (KK-FOTO 10.12): the photos' folder: a foto / fotolar / fotoğraflar / resimler folder already there, else "Fotoğraflar";
+  // window.__gxNoFotografKlasor puts photos with the documents again
+  function dtKkVarsayilanKlasor(root, yerel, foto) {
     try {
       if (window.__gxNoEvraklarKlasor) return '';
       const ad = String((root && root.name) || '');
       if (ad && dtKokAltBelgeAdi(ad)) return '';
       const nz = (x) => String(x || '').toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+      const fotoMu = foto && !window.__gxNoFotografKlasor;
+      const uyar = fotoMu ? /^(foto|fotolar|fotograf|fotograflar|resim|resimler)$/ : /^(evrak|evraklar)$/;
       for (const y of (yerel || [])) {
         const ilk = y && Array.isArray(y.parca) && y.parca.length ? String(y.parca[0]) : '';
-        if (ilk && (nz(ilk) === 'evraklar' || nz(ilk) === 'evrak')) return ilk;
+        if (ilk && uyar.test(nz(ilk))) return ilk;
       }
-      return 'Evraklar';
+      return fotoMu ? 'Fotoğraflar' : 'Evraklar';
     } catch (e) { return ''; }
   }
   // the name, or "name (2).ext" when another file already holds it (Windows: case does not count)
@@ -7374,7 +7381,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     try { yerel = await dtKkTara(root); }
     catch (e) { return { hata: (e && e.name === 'NotFoundError') ? 'yok' : (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) ? 'izin' : 'okuma' }; }
     const c = { id, root, yerel, alinan: new Set(), dolu: new Set(yerel.map(y => y.yol.toLowerCase())), tag: Date.now().toString(36), gunluk: async () => {}, yazilan: [], yazilanSig: [] };
-    const varsayilan = dtKkVarsayilanKlasor(root, yerel);
+    const varsayilan = { evrak: dtKkVarsayilanKlasor(root, yerel), foto: dtKkVarsayilanKlasor(root, yerel, true) };   // KK-FOTO
     const sonuc = files.map((f, i) => ({ i, f, hedef: dtKkHedef(f, i, varsayilan), tur: '', y: null, buf: null }));
     let next = 0;
     await Promise.all(Array.from({ length: Math.min(DT_SIRALI_PAR, sonuc.length) }, async () => {
@@ -9648,6 +9655,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const kod = String((r && r.kod) || '');
     if (kod === 'islem' || kod === 'yok') return 'Gaia is being updated. Try again in a few minutes.';   // a server without ajan_davet yet
     if (kod === 'oran') return 'Too many downloads in the last hour. Try again later.';   // the table's own words (they have a Turkish entry)
+    if (kod === 'ajan-surec') return 'Press Processes at the top of the page and open one of this table\'s processes, then choose Folders again.';   // the server's words do not say where the processes are
     if (r && (r.message || r.error)) return String(r.message || r.error);
     return 'Gaia could not prepare the download. Try again.';
   }
@@ -9662,7 +9670,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     _dtAjInd = null;
     dtAjanIndirKart({ title: 'Gaia program', state: 'working', line: 'Preparing the download...' }, true);
     const ek = dtAjanEkran();   // the same table / process the typed code pairing uses
-    if (!ek || (ek.kind !== 'process' && ek.kind !== 'list')) { dtAjanIndirYanlis(gen, 'Open a process of this table first, then choose Folders again.', false); return; }
+    if (!ek || (ek.kind !== 'process' && ek.kind !== 'list')) { dtAjanIndirYanlis(gen, 'Press Processes at the top of the page and open one of this table\'s processes, then choose Folders again.', false); return; }   // Ömer 10.12: "Süreçler nerede"
     let r = null;
     try { r = await aynaBridge('kayit_klasor', { islem: 'ajan_davet', sor: true, tablo: ek.tablo }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
     if (gen !== _dtAjIndGen) return;
@@ -9719,7 +9727,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (d.durum !== 'baglandi') { if (gec && d.durum !== 'bekliyor') bitti(); else sonraki(); return; }
     _dtAjInd = null;
     const cihaz = String(d.cihaz || ''), ad = String(d.cihaz_ad || '') || 'Your computer';
-    dtAjanIndirKart({ title: 'Gaia program connected', state: 'done', line: ad + ' is connected. Pick your folder in the Gaia program.',
+    const birakilan = dtAjanTarayiciBirak();   // AJAN-TEK
+    dtAjanIndirKart({ title: 'Gaia program connected', state: 'done', line: ad + ' is connected. Pick your folder in the Gaia program.' + dtAjanBirakSatir(birakilan),
       altLabel: cihaz ? 'Not my computer? Remove it' : '', onAlt: cihaz ? () => dtAjanIndirSil(cihaz, ad) : null }, true);
   }
   async function dtAjanIndirSil(cihaz, ad) {
@@ -9736,6 +9745,19 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // name and a box for the 8 letters the program shows (typed, never shown here: a link someone else sent leads nowhere); Connect binds that
   // computer to this table and process (the person's own company and walls, checked by the server). After that no browser tab is needed:
   // the program makes the records itself. The link is single use, 10 min; 5 wrong codes end it.
+  // AJAN-TEK (10.12, Ömer test A bulgu 3: "eski klasör senkronu hâlâ çalışıyor ve kayıt açıyor; aynı klasör için iki sistem kayıt
+  // açmamalı"): once the Gaia program is connected, this browser stops watching its folders (all its tabs: dtKokHepsiniBirak), so only
+  // the program makes records. → the folder names it stopped ('' when it watched none). window.__gxAjanTarayiciKalsin keeps both.
+  function dtAjanTarayiciBirak() {
+    try {
+      if (window.__gxAjanTarayiciKalsin || !_dtKkKok.size) return '';
+      const ad = Array.from(_dtKkKok.values()).map(k => dtKkKartAd(k)).join(', ');
+      dtKokHepsiniBirak();
+      dtKokIz('Gaia program connected: this browser stopped watching', ad);
+      return ad;
+    } catch (e) { return ''; }
+  }
+  function dtAjanBirakSatir(ad) { return ad ? ' This browser stopped watching ' + ad + ', so only the Gaia program adds records now.' : ''; }
   const DT_AJAN_KOD = /^[A-Za-z0-9_-]{32}$/;
   (function dtAjanYakala() {   // read once at load, kept for the tab (Bubble may move /app to /app/<person>), removed from the address
     try {
@@ -9769,8 +9791,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (r && r.ok) {
       _dtAjanDurum = 'bitti'; dtAjanBitir();
       const d = r.data || {};
+      const birakilan = dtAjanTarayiciBirak();   // AJAN-TEK
       const ne = d.sonra === 'claim' ? 'Each new record starts Claim Hazırla.' : 'Each new record is saved with its files.';
-      dtAjanKart({ title: 'Gaia program connected', state: 'done', line: 'New folders on ' + (d.cihaz_ad || 'the computer') + ' become records in ' + (d.tablo_ad || 'this table') + (d.surec_ad ? ' · ' + d.surec_ad : '') + '. ' + ne + ' You can close this tab.', altLabel: 'Close', onAlt: () => { try { dtIslerSil('ajan-esle'); } catch (e) {} } });
+      dtAjanKart({ title: 'Gaia program connected', state: 'done', line: 'New folders on ' + (d.cihaz_ad || 'the computer') + ' become records in ' + (d.tablo_ad || 'this table') + (d.surec_ad ? ' · ' + d.surec_ad : '') + '. ' + ne + ' You can close this tab.' + dtAjanBirakSatir(birakilan), altLabel: 'Close', onAlt: () => { try { dtIslerSil('ajan-esle'); } catch (e) {} } });
       return;
     }
     _dtAjanDurum = r && r.kod === 'ajan-kod' ? 'bitti' : 'kart';
