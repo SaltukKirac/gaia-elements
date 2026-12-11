@@ -9655,7 +9655,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const kod = String((r && r.kod) || '');
     if (kod === 'islem' || kod === 'yok') return 'Gaia is being updated. Try again in a few minutes.';   // a server without ajan_davet yet
     if (kod === 'oran') return 'Too many downloads in the last hour. Try again later.';   // the table's own words (they have a Turkish entry)
-    if (kod === 'ajan-surec') return 'Press Processes at the top of the page and open one of this table\'s processes, then choose Folders again.';   // the server's words do not say where the processes are
+    if (kod === 'ajan-surec') return 'Press All records at the top of the page, then choose Folders again.';   // the server's words do not say where All records is (search / new record screen)
     if (r && (r.message || r.error)) return String(r.message || r.error);
     return 'Gaia could not prepare the download. Try again.';
   }
@@ -9669,10 +9669,10 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const gen = ++_dtAjIndGen;
     _dtAjInd = null;
     dtAjanIndirKart({ title: 'Gaia program', state: 'working', line: 'Preparing the download...' }, true);
-    const ek = dtAjanEkran();   // the same table / process the typed code pairing uses
-    if (!ek || (ek.kind !== 'process' && ek.kind !== 'list')) { dtAjanIndirYanlis(gen, 'Press Processes at the top of the page and open one of this table\'s processes, then choose Folders again.', false); return; }   // Ömer 10.12: "Süreçler nerede"
+    const ek = dtAjanEkran();   // the same table the typed code pairing uses
+    if (!dtAjanYerOk(ek)) { dtAjanIndirYanlis(gen, 'Press All records at the top of the page, then choose Folders again.', false); return; }   // SUREC-YOK (11.12): any screen of the table but search / new record
     let r = null;
-    try { r = await aynaBridge('kayit_klasor', { islem: 'ajan_davet', sor: true, tablo: ek.tablo }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
+    try { r = await aynaBridge('kayit_klasor', { islem: 'ajan_davet', sor: true, tablo: ek.tablo, surec: ek.surec, liste: ek.liste, ekran: ek.ekran }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
     if (gen !== _dtAjIndGen) return;
     if (!r || !r.ok) { dtAjanIndirYanlis(gen, dtAjanIndirHata(r), true); return; }
     if (!(r.data && r.data.claim)) { dtAjanIndirYap(gen, ek, 'kaydet'); return; }
@@ -9691,7 +9691,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (!DT_AJAN_DAVET.test(davet) || !/^https:\/\/[a-z0-9.-]+(:\d+)?\/ajan\/indir\/[A-Za-z0-9_-]{20,64}$/i.test(indir) || indir.slice(-davet.length - 1) !== '/' + davet) {
       dtAjanIndirYanlis(gen, 'Gaia could not prepare the download. Try again.', true); return;
     }
-    _dtAjInd = { gen: gen, davet: davet, indir: indir, tabloAd: String(d.tablo_ad || ek.tabloAd || ''), surecAd: String(d.surec_ad || ek.ad || ''), t0: Date.now() };
+    _dtAjInd = { gen: gen, davet: davet, indir: indir, tabloAd: String(d.tablo_ad || ek.tabloAd || ''), surecAd: String(d.surec_ad || ''), t0: Date.now() };   // the step the server chose (Save only: none), not the open screen
     dtAjanIndirCek(indir);   // the server answers "attachment": the browser saves the file and the table stays
     dtAjanIndirBekle(gen);
     setTimeout(() => dtAjanIndirBak(gen), 4000);
@@ -9784,7 +9784,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   }
   async function dtAjanBagla(kod, ekran, sonra, yazilan, d) {
     _dtAjanDurum = 'soruluyor';
-    dtAjanKart({ title: 'Connecting the Gaia program', state: 'working', line: 'Checking the table and the process.' });
+    dtAjanKart({ title: 'Connecting the Gaia program', state: 'working', line: 'Checking the table.' });
     let r = null;
     try { r = await aynaBridge('kayit_klasor', { islem: 'ajan_bagla', kod: kod, eslesme_kod: String(yazilan || ''), tablo: ekran.tablo, surec: ekran.surec, liste: ekran.liste, ekran: ekran.ekran, sonra: sonra }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
     if (r && r.kod === 'ajan-yanlis') { dtAjanSor(kod, ekran, d || {}, 'This code does not match. Type the code the Gaia program shows.'); return; }
@@ -9800,43 +9800,56 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (_dtAjanDurum === 'bitti') dtAjanBitir();
     dtAjanKart({ title: 'Gaia program not connected', state: 'error', msg: dtAjanHata(r) });
   }
-  // the table and process the records go to: what the server checked for this screen, read when the person presses
+  // the table the records go to: what the server checked for this screen, read when the person presses
+  // SUREC-YOK (11.12 Saltuk: "süreç açtırtması mantıklı gelmedi, otomatik create sürecinde varsaymak"; Ömer: Board / Tüm kayıtlar'da kart
+  // çıkmadı, boş tabloda hiç çıkmadı): no process is needed. Where a new record lands is the server's (Save only: like the form's Save
+  // only; Claim Hazırla: the create screen's Claim step). An empty table loads no rows (no AYNA.stats): the page's own screen / process /
+  // list ids then go, and the server reads the table from them.
   function dtAjanEkran() {
     try {
-      if (!aynaAlive() || !AYNA.stats || !AYNA.stats.table || !AYNA.stats.table.id) return null;
+      if (!aynaAlive()) return null;
       const s = AYNA.srvScreen && AYNA.srvScreen.key === AYNA.screenKey ? AYNA.srvScreen.screen : null;
-      if (!s) return null;
-      return { tablo: String(AYNA.stats.table.id), tabloAd: String(AYNA.stats.table.name || ''), surec: String(s.stage || ''), liste: String(s.list || ''), ekran: DT_BUBBLE_ID.test(String(s.id || '')) ? String(s.id) : '', ad: String(s.name || ''), kind: String(s.kind || '') };
+      if (s && AYNA.stats && AYNA.stats.table && AYNA.stats.table.id) {
+        return { tablo: String(AYNA.stats.table.id), tabloAd: String(AYNA.stats.table.name || ''), surec: String(s.stage || ''), liste: String(s.list || ''), ekran: DT_BUBBLE_ID.test(String(s.id || '')) ? String(s.id) : '', ad: String(s.name || ''), kind: String(s.kind || '') };
+      }
+      let cfg = null;
+      try { const el = document.getElementById('bubble-table-config'); cfg = parseBubbleConfig((el && el.textContent) || '{}'); } catch (e) { cfg = null; }
+      const sc = aynaScreenOf(cfg || {});
+      const id = (v) => (DT_BUBBLE_ID.test(String(v || '')) ? String(v) : '');
+      const ek = { tablo: '', tabloAd: '', surec: id(sc.stage), liste: id(sc.list), ekran: id(sc.screen), ad: '', kind: '' };
+      return ek.surec || ek.liste || ek.ekran ? ek : null;
     } catch (e) { return null; }
   }
+  function dtAjanYerOk(ek) { return Boolean(ek && (ek.tablo || ek.ekran || ek.surec || ek.liste) && ek.kind !== 'YeniKayıt' && ek.kind !== 'Arama'); }
   async function dtAjanTik() {
     if (_dtAjanDurum === 'soruluyor' || _dtAjanDurum === 'bitti') return;
     const kod = dtAjanKod();
     if (!kod || !dtIslerOn() || dtKokYukleSekmesi() || dtEkleTabId()) return;
     if (!_dtAjanIlk) _dtAjanIlk = Date.now();
     const ek = dtAjanEkran();
-    if (!ek || (ek.kind !== 'process' && ek.kind !== 'list')) {
+    if (!dtAjanYerOk(ek)) {
       if (Date.now() - _dtAjanIlk > 20000 && _dtAjanDurum !== 'yer') {
         _dtAjanDurum = 'yer';
-        dtAjanKart({ title: 'Connect the Gaia program?', state: 'done', line: 'Open the process of the table the new records should go to. The connect card then shows here.' });
+        dtAjanKart({ title: 'Connect the Gaia program?', state: 'done', line: 'Open All records of the table the new records should go to. The connect card then shows here.' });
       }
       return;
     }
-    if (_dtAjanDurum === 'kart' && _dtAjanEkranKey === ek.tablo + '|' + ek.surec + '|' + ek.liste) return;
+    const ekKey = [ek.tablo, ek.ekran, ek.surec, ek.liste].join('|');
+    if (_dtAjanDurum === 'kart' && _dtAjanEkranKey === ekKey) return;
     _dtAjanDurum = 'soruluyor';
     let r = null;
-    try { r = await aynaBridge('kayit_klasor', { islem: 'ajan_bak', kod: kod, tablo: ek.tablo }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
+    try { r = await aynaBridge('kayit_klasor', { islem: 'ajan_bak', kod: kod, tablo: ek.tablo, surec: ek.surec, liste: ek.liste, ekran: ek.ekran }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
     if (!r || !r.ok) {
       if (r && r.kod === 'ajan-kod') { _dtAjanDurum = 'bitti'; dtAjanBitir(); dtAjanKart({ title: 'Gaia program not connected', state: 'error', msg: dtAjanHata(r) }); return; }
       _dtAjanDurum = ''; return;   // asked again at the next tick
     }
-    _dtAjanEkranKey = ek.tablo + '|' + ek.surec + '|' + ek.liste;
+    _dtAjanEkranKey = ekKey;
     dtAjanSor(kod, ek, r.data || {}, '');
   }
   // the connect card: the person types the code their own program shows (a link from someone else has no program on this screen)
   function dtAjanSor(kod, ek, d, not) {
     _dtAjanDurum = 'kart';
-    const yer = (ek.tabloAd || 'this table') + (ek.ad ? ' · ' + ek.ad : '');
+    const yer = ek.tabloAd || 'this table';   // the open screen does not decide where records land any more (SUREC-YOK)
     dtAjanKart({ title: 'Connect the Gaia program?', state: 'done',
       line: 'The Gaia program on ' + (d.cihaz_ad || 'a computer') + ' asks to make records in ' + yer + ' from new folders. Type the code it shows on your computer.',
       not: not || '', kodGir: 'Code the Gaia program shows',
