@@ -49004,6 +49004,19 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   color: var(--octo-ink-3t);
   font-variant-numeric: tabular-nums;
 }
+/* GX-GIRIS (15.12): the portal entry state on a card (table's words; a sign + words, never colour alone) */
+#octo-wsb-board .octo-wsb-giris {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-top: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 12px/16px var(--octo-font);
+}
+#octo-wsb-board .octo-wsb-giris[data-st="hazir"] { color: #15803d; }
+#octo-wsb-board .octo-wsb-giris[data-st="eksik"] { color: #92400e; }
+#octo-wsb-board .octo-wsb-giris[data-st="girildi"] { color: #1d4ed8; }
 #octo-wsb-board .octo-wsb-none { margin: 0; padding: 12px 12px 0; color: var(--octo-ink-3t); font: 400 12px/16px var(--octo-font); }
 #octo-wsb-board .octo-wsb-call {
   flex: none;
@@ -74556,6 +74569,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     listen(W, 'resize', onResize);
     listen(W, 'popstate', function (e) { if (e && e.state && e.state.octo === 1) { return; } later('pop', tick, 0); });   // MOBIL-GERI: the shell's own same address entries
     listen(W, 'gx:el-mounted', function () { later('gx', tick, 350); });
+    listen(D, 'gx:giris', function () { if (S.mounted) { paintSoon(); } });   // marked / cleared in the table
     listen(W, 'keydown', onWinKey);
     listen(W, 'scroll', function () {
       if (S.tip && !S.tip.hidden) { tipHide(false); }
@@ -75673,6 +75687,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     b.setAttribute('data-i', String(i));
     b.setAttribute('data-key', 'r:' + k + ':' + i);
     b.setAttribute('draggable', 'false');
+    // GX-GIRIS (15.12): the portal entry state of a ready claim, in the table's own words (green / amber / blue line)
+    var gs = girisOf(null, r.id) || r.gs;
     var rt = el('span', 'octo-wsb-rref', r.ref);
     if (r.untitled) { rt.setAttribute('data-empty', '1'); }
     b.appendChild(rt);
@@ -75684,7 +75700,22 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       b.appendChild(ag);
       b.appendChild(el('span', 'octo-wsb-sr', day));
     }
+    if (gs) {
+      var gl = el('span', 'octo-wsb-giris', (gs.st === 'hazir' ? '\u25CF ' : (gs.st === 'eksik' ? '\u25B2 ' : '\u2713 ')) + gs.text);
+      gl.setAttribute('data-st', gs.st);
+      gl.setAttribute('translate', 'no');
+      gl.title = gs.tip || gs.text;
+      b.appendChild(gl);
+    }
     return b;
+  }
+  // GX-GIRIS: the rule lives in the table (window.__gxGiris); the board keeps only the state it returns, never the field values.
+  // No table, an older table or a table without claims: nothing is asked and nothing is drawn.
+  function girisFields(tid) {
+    try { var g = W.__gxGiris, f = g && typeof g.fields === 'function' ? g.fields(tid) : null; return isArr(f) ? f.map(str).filter(function (x) { return x && x.charAt(0) !== '_'; }) : []; } catch (e) { return []; }
+  }
+  function girisOf(row, id) {
+    try { var g = W.__gxGiris, o = g && typeof g.of === 'function' ? g.of(row, id) : null; return (o && o.st && o.text) ? { st: str(o.st), text: str(o.text), tip: str(o.tip) } : null; } catch (e) { return null; }
   }
   function fmtDay(ms) { var d = new Date(ms); return MON[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear(); }
   function fmtAge(ms) {
@@ -76710,7 +76741,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
         // cok 6) eklenir; hic yoksa os9b aynen.
         var tsel = titleSel(tid, mapIds);
         var sel = SYS4.concat(tsel);
-        return cardsCall('mirror_query', { query: { table: tid, ids: ids, select: sel, limit: ids.length }, wait_ms: 4000 }, ctrl, live).then(function (b) {
+        var gf = girisFields(tid).filter(function (x) { return sel.indexOf(x) < 0; });
+        return cardsCall('mirror_query', { query: { table: tid, ids: ids, select: sel.concat(gf), limit: ids.length }, wait_ms: 4000 }, ctrl, live).then(function (b) {
           if (!live() || !b.ok) { return b; }
           var rows = rowsOf(b.data);
           if (!rows) { return { error: 'shape' }; }
@@ -76728,19 +76760,21 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
             var rs = str(row._surec).trim();
             if (!idTo[rs] && !BID_RE.test(rs)) { rs = grpOf[rid] || ''; }
             if (!idTo[rs]) { continue; }
-            put.push({ row: row, rs: rs, rid: rid });
+            var gst = girisOf(row, rid);
+            for (var gx = 0; gx < gf.length; gx++) { delete row[gf[gx]]; }   // GX-GIRIS: only the state stays
+            put.push({ row: row, rs: rs, rid: rid, gs: gst });
           }
           // RECORD-TITLE T2 (0C.4.4): duvar, kayit degerleri ve baslik ortak yardimcida.
           var ta = titleApply(tid, null, put, tsel, mapIds, '');
           for (var u = 0; u < put.length; u++) {
             var pr = put[u], tt = pr.tt;
             if (!cols[pr.rs]) { cols[pr.rs] = { recs: [] }; }
-            var rec = { id: pr.rid, ref: tt.text, q: tt.q, untitled: tt.untitled, empty: tt.empty, mod: modMs(pr.row._modified), o: order[pr.rid] };
+            var rec = { id: pr.rid, ref: tt.text, q: tt.q, untitled: tt.untitled, empty: tt.empty, mod: modMs(pr.row._modified), o: order[pr.rid], gs: pr.gs };
             if (pr.v) {
               var fb = os9bTitle(pr.row);
               rec.v = pr.v;
               rec.f = pr.f;
-              rec.rf = { id: pr.rid, ref: fb.text, q: fb.q, untitled: fb.untitled, empty: fb.empty, mod: rec.mod, o: rec.o };
+              rec.rf = { id: pr.rid, ref: fb.text, q: fb.q, untitled: fb.untitled, empty: fb.empty, mod: rec.mod, o: rec.o, gs: rec.gs };
             }
             cols[pr.rs].recs.push(rec);
             placed++;
