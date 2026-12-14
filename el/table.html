@@ -9400,7 +9400,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (!kalan.length) { k.sekmeEngel = false; try { dtIslerSil('kok-sekme:' + k.key); } catch (e) {} }
     }
     // blocked: the press (or the uploader opened again since, YUK-KAPANMA); busy: again
-    if (k.sekmeBekle && k.sekmeBekle.length) { if (k.sekmeEngel && !dtKokYukAcik(api)) dtKokSekmeKart(k); else dtKokGonder(k, api); return; }
+    // YUK-YEDEK (14.12 müşteri krizi: "25 yeni klasör kayıt olmaya hazır, yükleyici sekme açık değil" ve hiç yüklenmedi): the form now
+    // uploads in this tab when the uploader tab cannot take the folders, so the folders are always handed over again (no waiting for a press)
+    if (k.sekmeBekle && k.sekmeBekle.length) { if (k.sekmeEngel && !dtKokYukAcik(api) && window.__gxNoYukYedek === true) dtKokSekmeKart(k); else dtKokGonder(k, api); return; }
     const now = Date.now();
     const hazir = Array.from(k.aday.entries()).filter(([, a]) => a.hazir && !(a.sorAt && now - a.sorAt < 60000)).slice(0, DT_KOK_PARTI);
     dtKokBekleKart(k);
@@ -9522,7 +9524,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   }
   function dtKokYukIzle() {
     const api = typeof dtBulkApi === 'function' ? dtBulkApi() : null;
-    const izle = Boolean(dtKokOn() && _dtKkKok.size && api && typeof api.yukleyiciVar === 'function' && !window.__gxNoYukUyari && Date.now() >= _dtKokYukSus && dtKokIsBekliyor());
+    const izle = Boolean(dtKokOn() && _dtKkKok.size && api && typeof api.yukleyiciVar === 'function' && !window.__gxNoYukUyari && window.__gxNoYukYedek === true && Date.now() >= _dtKokYukSus && dtKokIsBekliyor());   // YUK-YEDEK: no "paused" card, the folders go up in this tab
     if (!izle || dtKokYukAcik(api)) {
       if (_dtKokYukYokAt) {
         _dtKokYukYokAt = 0;
