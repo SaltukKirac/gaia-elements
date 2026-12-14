@@ -6632,6 +6632,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
               if (p !== 'granted') p = await _dtSiraliYer.requestPermission({ mode: 'readwrite' });
               if (p === 'granted') dir = _dtSiraliYer;
             } catch (e) {}
+            // YER-YOK (14.12 Ömer test 10 N1/N3: "pencere açılmadı, Could not create the folder", the remembered place had been moved):
+            // a place that is not there any more is forgotten here, so the folder dialog below still opens inside this press
+            if (dir) { try { await dir.keys().next(); } catch (e) { if (e && (e.name === 'NotFoundError' || e.name === 'InvalidStateError')) { dir = null; _dtSiraliYer = null; dtSiraliYerYaz(null); } } }
           }
           if (!dir) {
             dir = await window.showDirectoryPicker({ id: 'gaia-evrak', mode: 'readwrite', startIn: 'downloads' });   // first await when nothing is remembered: inside the click
@@ -6784,7 +6787,14 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       s.klasor = dtSiraliAd(d.klasor) || 'Evrak';
       dtSiraliPaint(id);
       try { root = await s.dir.getDirectoryHandle(s.klasor, { create: true }); }
-      catch (e) { dtSiraliFail(id, bicim, s, (e && e.name === 'NotAllowedError') ? 'Gaia may not write there. Pick another place.' : 'Could not create the folder. Pick another place.'); return; }
+      catch (e) {
+        // YER-YOK: the next press (or Try again) opens the folder dialog instead of failing the same way again
+        if (s.dir === _dtSiraliYer) { _dtSiraliYer = null; dtSiraliYerYaz(null); }
+        dtSiraliFail(id, bicim, s, (e && e.name === 'NotAllowedError') ? 'Gaia may not write there. Press again to pick another place.'
+          : (e && e.name === 'NotFoundError') ? 'The place you picked for saving is not there any more (moved or deleted). Press again to pick a new place.'
+          : 'Could not create the folder. Press again to pick another place.');
+        return;
+      }
       if (dtKkOn()) { s.kk = { h: root, ad: s.klasor, kaynak: 'yer', duzen: true, n: 0, geri: null, at: Date.now() }; dtKkKaydet(id, s.kk); }
     }
     dtSiraliPaint(id);
@@ -7083,13 +7093,14 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (window.__gxNoAgYardim || !dtIslerOn()) return;
       // 27.11 measured on this computer (Chrome 151, Turkish): the box reads "Bu klasör açılamaz · Sistem dosyaları içerdiği için ...
       // bu klasörü açamaz" with "Farklı bir klasör seçin" / "İptal"
-      const yer = 'a network place that websites may not open (a D$ share, a server name with Turkish letters, a Remote Desktop drive, or a drive letter mapped to one of those)';
-      const kutu = 'If Chrome said it cannot open that folder because it contains system files, it is on ' + yer + '. ';
+      // (11.12 Ömer test 7 #2/#3: a new folder made on the Desktop "seçilemedi", the card was English) Chrome keeps the Desktop and
+      // Documents folders THEMSELVES closed (their sub folders are open): the same "contains system files" box. Whole sentences, so
+      // lang-tr has each one.
       const kart = tur === 'birak'
-        ? { title: 'Adding your folders', line: 'Gaia adds these folders, but cannot keep them in office order on this computer: they are on ' + yer + '. Share the folder as \\\\SERVER\\EKSPERTIZ to keep them in order.' }
+        ? { title: 'Adding your folders', line: 'Gaia adds these folders, but cannot keep them in office order on this computer: they are on a network place that websites may not open (a D$ share, a server name with Turkish letters, a Remote Desktop drive). Share the folder as \\\\SERVER\\EKSPERTIZ to keep them in order.' }
         : tur === 'klasor'
-          ? { title: 'Place not chosen', line: kutu + 'Pick a folder on this computer, or get the files as one download.', altLabel: 'Download as one file' }
-          : { title: 'Folders not added', line: kutu + 'Choose it another way: the files are added the same.', altLabel: 'Choose another way' };
+          ? { title: 'Place not chosen', line: 'If Chrome said it cannot open that folder because it contains system files, you picked the Desktop or Documents folder itself, or a network place that websites may not open. Pick or make a folder inside it, or get the files as one download.', altLabel: 'Download as one file' }
+          : { title: 'Folders not added', line: 'If Chrome said it cannot open that folder because it contains system files, you picked the Desktop or Documents folder itself, or a network place that websites may not open. Pick a folder inside it, or choose it another way: the files are added the same.', altLabel: 'Choose another way' };
       dtIslerSet('kk-ag:' + tur, Object.assign({ sub: '', state: 'done', k: 0, n: 0, href: '', msg: '', onRetry: null, anaLabel: '', onAna: null }, kart, { onAlt: typeof alt === 'function' && kart.altLabel ? alt : null, altLabel: typeof alt === 'function' ? (kart.altLabel || '') : '' }));
     } catch (e) {}
   }
@@ -7296,25 +7307,32 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // where listed file i goes: the list's klasor field (company layout, may be absent) + its office order name
   // KK-EVRAKLAR (08.12 Saltuk: "klasörleme düzeninde default olarak evrakları Evraklar klasöründe toplayarak yapalım"): a file the
   // company layout gives no folder goes into varsayilan (the record folder's "Evraklar" sub folder, see dtKkVarsayilanKlasor)
+  // KK-FOTO (10.12 Saltuk: "evrak fotoğraf diye 2 klasörde düzenlemesi bize daha uygun"): varsayilan may be { evrak, foto }; a file the
+  // server marks foto (a photo group, or an unplaced file from a photo field) goes into the photo folder, every other one into evrak
   function dtKkHedef(f, i, varsayilan) {
     const ad = dtSiraliAd(f && f.name) || ('Evrak ' + (i + 1));
     let parca = String((f && f.klasor) || '').split(/[\/\\]+/).map(dtSiraliAd).filter(Boolean).slice(0, 3);
-    if (!parca.length && varsayilan) parca = [varsayilan];
+    const v = (varsayilan && typeof varsayilan === 'object') ? ((f && f.foto === true) ? varsayilan.foto : varsayilan.evrak) : varsayilan;
+    if (!parca.length && v) parca = [v];
     return { parca, ad, yol: parca.concat(ad).join('/') };
   }
   // the default sub folder of a record folder: an evrak / evraklar folder already there (its own spelling), else "Evraklar".
   // None when the record folder is itself a documents folder, or with window.__gxNoEvraklarKlasor (files stay at the top, as before).
-  function dtKkVarsayilanKlasor(root, yerel) {
+  // foto (KK-FOTO 10.12): the photos' folder: a foto / fotolar / fotoğraflar / resimler folder already there, else "Fotoğraflar";
+  // window.__gxNoFotografKlasor puts photos with the documents again
+  function dtKkVarsayilanKlasor(root, yerel, foto) {
     try {
       if (window.__gxNoEvraklarKlasor) return '';
       const ad = String((root && root.name) || '');
       if (ad && dtKokAltBelgeAdi(ad)) return '';
       const nz = (x) => String(x || '').toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+      const fotoMu = foto && !window.__gxNoFotografKlasor;
+      const uyar = fotoMu ? /^(foto|fotolar|fotograf|fotograflar|resim|resimler)$/ : /^(evrak|evraklar)$/;
       for (const y of (yerel || [])) {
         const ilk = y && Array.isArray(y.parca) && y.parca.length ? String(y.parca[0]) : '';
-        if (ilk && (nz(ilk) === 'evraklar' || nz(ilk) === 'evrak')) return ilk;
+        if (ilk && uyar.test(nz(ilk))) return ilk;
       }
-      return 'Evraklar';
+      return fotoMu ? 'Fotoğraflar' : 'Evraklar';
     } catch (e) { return ''; }
   }
   // the name, or "name (2).ext" when another file already holds it (Windows: case does not count)
@@ -7374,7 +7392,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     try { yerel = await dtKkTara(root); }
     catch (e) { return { hata: (e && e.name === 'NotFoundError') ? 'yok' : (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) ? 'izin' : 'okuma' }; }
     const c = { id, root, yerel, alinan: new Set(), dolu: new Set(yerel.map(y => y.yol.toLowerCase())), tag: Date.now().toString(36), gunluk: async () => {}, yazilan: [], yazilanSig: [] };
-    const varsayilan = dtKkVarsayilanKlasor(root, yerel);
+    const varsayilan = { evrak: dtKkVarsayilanKlasor(root, yerel), foto: dtKkVarsayilanKlasor(root, yerel, true) };   // KK-FOTO
     const sonuc = files.map((f, i) => ({ i, f, hedef: dtKkHedef(f, i, varsayilan), tur: '', y: null, buf: null }));
     let next = 0;
     await Promise.all(Array.from({ length: Math.min(DT_SIRALI_PAR, sonuc.length) }, async () => {
@@ -9648,6 +9666,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const kod = String((r && r.kod) || '');
     if (kod === 'islem' || kod === 'yok') return 'Gaia is being updated. Try again in a few minutes.';   // a server without ajan_davet yet
     if (kod === 'oran') return 'Too many downloads in the last hour. Try again later.';   // the table's own words (they have a Turkish entry)
+    if (kod === 'ajan-surec') return 'Press All records at the top of the page, then choose Folders again.';   // the server's words do not say where All records is (search / new record screen)
     if (r && (r.message || r.error)) return String(r.message || r.error);
     return 'Gaia could not prepare the download. Try again.';
   }
@@ -9661,10 +9680,10 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const gen = ++_dtAjIndGen;
     _dtAjInd = null;
     dtAjanIndirKart({ title: 'Gaia program', state: 'working', line: 'Preparing the download...' }, true);
-    const ek = dtAjanEkran();   // the same table / process the typed code pairing uses
-    if (!ek || (ek.kind !== 'process' && ek.kind !== 'list')) { dtAjanIndirYanlis(gen, 'Open a process of this table first, then choose Folders again.', false); return; }
+    const ek = dtAjanEkran();   // the same table the typed code pairing uses
+    if (!dtAjanYerOk(ek)) { dtAjanIndirYanlis(gen, 'Press All records at the top of the page, then choose Folders again.', false); return; }   // SUREC-YOK (11.12): any screen of the table but search / new record
     let r = null;
-    try { r = await aynaBridge('kayit_klasor', { islem: 'ajan_davet', sor: true, tablo: ek.tablo }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
+    try { r = await aynaBridge('kayit_klasor', { islem: 'ajan_davet', sor: true, tablo: ek.tablo, surec: ek.surec, liste: ek.liste, ekran: ek.ekran }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
     if (gen !== _dtAjIndGen) return;
     if (!r || !r.ok) { dtAjanIndirYanlis(gen, dtAjanIndirHata(r), true); return; }
     if (!(r.data && r.data.claim)) { dtAjanIndirYap(gen, ek, 'kaydet'); return; }
@@ -9683,7 +9702,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (!DT_AJAN_DAVET.test(davet) || !/^https:\/\/[a-z0-9.-]+(:\d+)?\/ajan\/indir\/[A-Za-z0-9_-]{20,64}$/i.test(indir) || indir.slice(-davet.length - 1) !== '/' + davet) {
       dtAjanIndirYanlis(gen, 'Gaia could not prepare the download. Try again.', true); return;
     }
-    _dtAjInd = { gen: gen, davet: davet, indir: indir, tabloAd: String(d.tablo_ad || ek.tabloAd || ''), surecAd: String(d.surec_ad || ek.ad || ''), t0: Date.now() };
+    _dtAjInd = { gen: gen, davet: davet, indir: indir, tabloAd: String(d.tablo_ad || ek.tabloAd || ''), surecAd: String(d.surec_ad || ''), t0: Date.now() };   // the step the server chose (Save only: none), not the open screen
     dtAjanIndirCek(indir);   // the server answers "attachment": the browser saves the file and the table stays
     dtAjanIndirBekle(gen);
     setTimeout(() => dtAjanIndirBak(gen), 4000);
@@ -9719,7 +9738,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (d.durum !== 'baglandi') { if (gec && d.durum !== 'bekliyor') bitti(); else sonraki(); return; }
     _dtAjInd = null;
     const cihaz = String(d.cihaz || ''), ad = String(d.cihaz_ad || '') || 'Your computer';
-    dtAjanIndirKart({ title: 'Gaia program connected', state: 'done', line: ad + ' is connected. Pick your folder in the Gaia program.',
+    const birakilan = dtAjanTarayiciBirak();   // AJAN-TEK
+    dtAjanIndirKart({ title: 'Gaia program connected', state: 'done', line: ad + ' is connected. Pick your folder in the Gaia program.' + dtAjanBirakSatir(birakilan),
       altLabel: cihaz ? 'Not my computer? Remove it' : '', onAlt: cihaz ? () => dtAjanIndirSil(cihaz, ad) : null }, true);
   }
   async function dtAjanIndirSil(cihaz, ad) {
@@ -9736,6 +9756,19 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // name and a box for the 8 letters the program shows (typed, never shown here: a link someone else sent leads nowhere); Connect binds that
   // computer to this table and process (the person's own company and walls, checked by the server). After that no browser tab is needed:
   // the program makes the records itself. The link is single use, 10 min; 5 wrong codes end it.
+  // AJAN-TEK (10.12, Ömer test A bulgu 3: "eski klasör senkronu hâlâ çalışıyor ve kayıt açıyor; aynı klasör için iki sistem kayıt
+  // açmamalı"): once the Gaia program is connected, this browser stops watching its folders (all its tabs: dtKokHepsiniBirak), so only
+  // the program makes records. → the folder names it stopped ('' when it watched none). window.__gxAjanTarayiciKalsin keeps both.
+  function dtAjanTarayiciBirak() {
+    try {
+      if (window.__gxAjanTarayiciKalsin || !_dtKkKok.size) return '';
+      const ad = Array.from(_dtKkKok.values()).map(k => dtKkKartAd(k)).join(', ');
+      dtKokHepsiniBirak();
+      dtKokIz('Gaia program connected: this browser stopped watching', ad);
+      return ad;
+    } catch (e) { return ''; }
+  }
+  function dtAjanBirakSatir(ad) { return ad ? ' This browser stopped watching ' + ad + ', so only the Gaia program adds records now.' : ''; }
   const DT_AJAN_KOD = /^[A-Za-z0-9_-]{32}$/;
   (function dtAjanYakala() {   // read once at load, kept for the tab (Bubble may move /app to /app/<person>), removed from the address
     try {
@@ -9762,58 +9795,73 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   }
   async function dtAjanBagla(kod, ekran, sonra, yazilan, d) {
     _dtAjanDurum = 'soruluyor';
-    dtAjanKart({ title: 'Connecting the Gaia program', state: 'working', line: 'Checking the table and the process.' });
+    dtAjanKart({ title: 'Connecting the Gaia program', state: 'working', line: 'Checking the table.' });
     let r = null;
     try { r = await aynaBridge('kayit_klasor', { islem: 'ajan_bagla', kod: kod, eslesme_kod: String(yazilan || ''), tablo: ekran.tablo, surec: ekran.surec, liste: ekran.liste, ekran: ekran.ekran, sonra: sonra }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
     if (r && r.kod === 'ajan-yanlis') { dtAjanSor(kod, ekran, d || {}, 'This code does not match. Type the code the Gaia program shows.'); return; }
     if (r && r.ok) {
       _dtAjanDurum = 'bitti'; dtAjanBitir();
       const d = r.data || {};
+      const birakilan = dtAjanTarayiciBirak();   // AJAN-TEK
       const ne = d.sonra === 'claim' ? 'Each new record starts Claim Hazırla.' : 'Each new record is saved with its files.';
-      dtAjanKart({ title: 'Gaia program connected', state: 'done', line: 'New folders on ' + (d.cihaz_ad || 'the computer') + ' become records in ' + (d.tablo_ad || 'this table') + (d.surec_ad ? ' · ' + d.surec_ad : '') + '. ' + ne + ' You can close this tab.', altLabel: 'Close', onAlt: () => { try { dtIslerSil('ajan-esle'); } catch (e) {} } });
+      dtAjanKart({ title: 'Gaia program connected', state: 'done', line: 'New folders on ' + (d.cihaz_ad || 'the computer') + ' become records in ' + (d.tablo_ad || 'this table') + (d.surec_ad ? ' · ' + d.surec_ad : '') + '. ' + ne + ' You can close this tab.' + dtAjanBirakSatir(birakilan), altLabel: 'Close', onAlt: () => { try { dtIslerSil('ajan-esle'); } catch (e) {} } });
       return;
     }
     _dtAjanDurum = r && r.kod === 'ajan-kod' ? 'bitti' : 'kart';
     if (_dtAjanDurum === 'bitti') dtAjanBitir();
     dtAjanKart({ title: 'Gaia program not connected', state: 'error', msg: dtAjanHata(r) });
   }
-  // the table and process the records go to: what the server checked for this screen, read when the person presses
+  // the table the records go to: what the server checked for this screen, read when the person presses
+  // SUREC-YOK (11.12 Saltuk: "süreç açtırtması mantıklı gelmedi, otomatik create sürecinde varsaymak"; Ömer: Board / Tüm kayıtlar'da kart
+  // çıkmadı, boş tabloda hiç çıkmadı): no process is needed. Where a new record lands is the server's (Save only: like the form's Save
+  // only; Claim Hazırla: the create screen's Claim step). An empty table loads no rows (no AYNA.stats): the page's own screen / process /
+  // list ids then go, and the server reads the table from them.
   function dtAjanEkran() {
     try {
-      if (!aynaAlive() || !AYNA.stats || !AYNA.stats.table || !AYNA.stats.table.id) return null;
+      if (!aynaAlive()) return null;
       const s = AYNA.srvScreen && AYNA.srvScreen.key === AYNA.screenKey ? AYNA.srvScreen.screen : null;
-      if (!s) return null;
-      return { tablo: String(AYNA.stats.table.id), tabloAd: String(AYNA.stats.table.name || ''), surec: String(s.stage || ''), liste: String(s.list || ''), ekran: DT_BUBBLE_ID.test(String(s.id || '')) ? String(s.id) : '', ad: String(s.name || ''), kind: String(s.kind || '') };
+      if (s && AYNA.stats && AYNA.stats.table && AYNA.stats.table.id) {
+        return { tablo: String(AYNA.stats.table.id), tabloAd: String(AYNA.stats.table.name || ''), surec: String(s.stage || ''), liste: String(s.list || ''), ekran: DT_BUBBLE_ID.test(String(s.id || '')) ? String(s.id) : '', ad: String(s.name || ''), kind: String(s.kind || '') };
+      }
+      let cfg = null;
+      try { const el = document.getElementById('bubble-table-config'); cfg = parseBubbleConfig((el && el.textContent) || '{}'); } catch (e) { cfg = null; }
+      const sc = aynaScreenOf(cfg || {});
+      const id = (v) => (DT_BUBBLE_ID.test(String(v || '')) ? String(v) : '');
+      const ek = { tablo: '', tabloAd: '', surec: id(sc.stage), liste: id(sc.list), ekran: id(sc.screen), ad: '', kind: '' };
+      return ek.surec || ek.liste || ek.ekran ? ek : null;
     } catch (e) { return null; }
   }
+  // (11.12 Ömer test 7: "bir değişiklik yok") All records IS the table's 'Arama' screen (StatikTuru Arama = every row): only the new record form is refused
+  function dtAjanYerOk(ek) { return Boolean(ek && (ek.tablo || ek.ekran || ek.surec || ek.liste) && ek.kind !== 'YeniKayıt'); }
   async function dtAjanTik() {
     if (_dtAjanDurum === 'soruluyor' || _dtAjanDurum === 'bitti') return;
     const kod = dtAjanKod();
     if (!kod || !dtIslerOn() || dtKokYukleSekmesi() || dtEkleTabId()) return;
     if (!_dtAjanIlk) _dtAjanIlk = Date.now();
     const ek = dtAjanEkran();
-    if (!ek || (ek.kind !== 'process' && ek.kind !== 'list')) {
+    if (!dtAjanYerOk(ek)) {
       if (Date.now() - _dtAjanIlk > 20000 && _dtAjanDurum !== 'yer') {
         _dtAjanDurum = 'yer';
-        dtAjanKart({ title: 'Connect the Gaia program?', state: 'done', line: 'Open the process of the table the new records should go to. The connect card then shows here.' });
+        dtAjanKart({ title: 'Connect the Gaia program?', state: 'done', line: 'Open All records of the table the new records should go to. The connect card then shows here.' });
       }
       return;
     }
-    if (_dtAjanDurum === 'kart' && _dtAjanEkranKey === ek.tablo + '|' + ek.surec + '|' + ek.liste) return;
+    const ekKey = [ek.tablo, ek.ekran, ek.surec, ek.liste].join('|');
+    if (_dtAjanDurum === 'kart' && _dtAjanEkranKey === ekKey) return;
     _dtAjanDurum = 'soruluyor';
     let r = null;
-    try { r = await aynaBridge('kayit_klasor', { islem: 'ajan_bak', kod: kod, tablo: ek.tablo }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
+    try { r = await aynaBridge('kayit_klasor', { islem: 'ajan_bak', kod: kod, tablo: ek.tablo, surec: ek.surec, liste: ek.liste, ekran: ek.ekran }, null, { timeoutMs: 30000 }); } catch (e) { r = null; }
     if (!r || !r.ok) {
       if (r && r.kod === 'ajan-kod') { _dtAjanDurum = 'bitti'; dtAjanBitir(); dtAjanKart({ title: 'Gaia program not connected', state: 'error', msg: dtAjanHata(r) }); return; }
       _dtAjanDurum = ''; return;   // asked again at the next tick
     }
-    _dtAjanEkranKey = ek.tablo + '|' + ek.surec + '|' + ek.liste;
+    _dtAjanEkranKey = ekKey;
     dtAjanSor(kod, ek, r.data || {}, '');
   }
   // the connect card: the person types the code their own program shows (a link from someone else has no program on this screen)
   function dtAjanSor(kod, ek, d, not) {
     _dtAjanDurum = 'kart';
-    const yer = (ek.tabloAd || 'this table') + (ek.ad ? ' · ' + ek.ad : '');
+    const yer = ek.tabloAd || 'this table';   // the open screen does not decide where records land any more (SUREC-YOK)
     dtAjanKart({ title: 'Connect the Gaia program?', state: 'done',
       line: 'The Gaia program on ' + (d.cihaz_ad || 'a computer') + ' asks to make records in ' + yer + ' from new folders. Type the code it shows on your computer.',
       not: not || '', kodGir: 'Code the Gaia program shows',
@@ -11179,7 +11227,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
           : { title, sub, state: 'done', k: s.n, n: s.n, line: 'Ready' + (s.skippedCount ? ', ' + s.skippedCount + ' skipped' : '') + '. Link works for 15 min.', href: s.url, hrefLabel: s.zip ? 'Download' : 'Open PDF', onRetry: retry, msg: '' });
       } else if (s.st === 'done') {
         // KAYIT-KLASOR: "Undo" while the folder has logged renames; else "Change place" forgets the record's folder (and the place)
-        const yerUnut = (_dtSiraliYer || s.kk) ? () => { if (s.kk) dtKkUnut(id); dtSiraliYerUnut(); } : null;
+        // (14.12 Ömer test 10 N2: "Yeri değiştir'e basınca hiçbir pencere açılmadı") the press opens the folder dialog at once and saves
+        // the file there; the dialog is the first await (nothing is awaited before it), so it stays inside the press
+        const yerUnut = (_dtSiraliYer || s.kk) ? () => { if (s.kk) dtKkUnut(id); _dtSiraliYer = null; dtSiraliYerYaz(null); _dtSirali.delete(dtSiraliKey(id, b)); dtSiraliStart(s.raw, b); } : null;
         dtIslerSet(key, { title, sub, state: 'done', k: s.n, n: s.n, line: dtKkOzetMetni(s, true), not: s.tasindi ? DT_KK_AD_NOT : '', href: '', onRetry: retry, msg: '',
           altLabel: s.geri ? 'Undo' : yerUnut ? 'Change place' : '', onAlt: s.geri ? () => dtKkGeriAl(id) : yerUnut });
       } else {
