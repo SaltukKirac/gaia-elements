@@ -6632,6 +6632,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
               if (p !== 'granted') p = await _dtSiraliYer.requestPermission({ mode: 'readwrite' });
               if (p === 'granted') dir = _dtSiraliYer;
             } catch (e) {}
+            // YER-YOK (14.12 Ömer test 10 N1/N3: "pencere açılmadı, Could not create the folder", the remembered place had been moved):
+            // a place that is not there any more is forgotten here, so the folder dialog below still opens inside this press
+            if (dir) { try { await dir.keys().next(); } catch (e) { if (e && (e.name === 'NotFoundError' || e.name === 'InvalidStateError')) { dir = null; _dtSiraliYer = null; dtSiraliYerYaz(null); } } }
           }
           if (!dir) {
             dir = await window.showDirectoryPicker({ id: 'gaia-evrak', mode: 'readwrite', startIn: 'downloads' });   // first await when nothing is remembered: inside the click
@@ -6784,7 +6787,14 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       s.klasor = dtSiraliAd(d.klasor) || 'Evrak';
       dtSiraliPaint(id);
       try { root = await s.dir.getDirectoryHandle(s.klasor, { create: true }); }
-      catch (e) { dtSiraliFail(id, bicim, s, (e && e.name === 'NotAllowedError') ? 'Gaia may not write there. Pick another place.' : 'Could not create the folder. Pick another place.'); return; }
+      catch (e) {
+        // YER-YOK: the next press (or Try again) opens the folder dialog instead of failing the same way again
+        if (s.dir === _dtSiraliYer) { _dtSiraliYer = null; dtSiraliYerYaz(null); }
+        dtSiraliFail(id, bicim, s, (e && e.name === 'NotAllowedError') ? 'Gaia may not write there. Press again to pick another place.'
+          : (e && e.name === 'NotFoundError') ? 'The place you picked for saving is not there any more (moved or deleted). Press again to pick a new place.'
+          : 'Could not create the folder. Press again to pick another place.');
+        return;
+      }
       if (dtKkOn()) { s.kk = { h: root, ad: s.klasor, kaynak: 'yer', duzen: true, n: 0, geri: null, at: Date.now() }; dtKkKaydet(id, s.kk); }
     }
     dtSiraliPaint(id);
@@ -11217,7 +11227,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
           : { title, sub, state: 'done', k: s.n, n: s.n, line: 'Ready' + (s.skippedCount ? ', ' + s.skippedCount + ' skipped' : '') + '. Link works for 15 min.', href: s.url, hrefLabel: s.zip ? 'Download' : 'Open PDF', onRetry: retry, msg: '' });
       } else if (s.st === 'done') {
         // KAYIT-KLASOR: "Undo" while the folder has logged renames; else "Change place" forgets the record's folder (and the place)
-        const yerUnut = (_dtSiraliYer || s.kk) ? () => { if (s.kk) dtKkUnut(id); dtSiraliYerUnut(); } : null;
+        // (14.12 Ömer test 10 N2: "Yeri değiştir'e basınca hiçbir pencere açılmadı") the press opens the folder dialog at once and saves
+        // the file there; the dialog is the first await (nothing is awaited before it), so it stays inside the press
+        const yerUnut = (_dtSiraliYer || s.kk) ? () => { if (s.kk) dtKkUnut(id); _dtSiraliYer = null; dtSiraliYerYaz(null); _dtSirali.delete(dtSiraliKey(id, b)); dtSiraliStart(s.raw, b); } : null;
         dtIslerSet(key, { title, sub, state: 'done', k: s.n, n: s.n, line: dtKkOzetMetni(s, true), not: s.tasindi ? DT_KK_AD_NOT : '', href: '', onRetry: retry, msg: '',
           altLabel: s.geri ? 'Undo' : yerUnut ? 'Change place' : '', onAlt: s.geri ? () => dtKkGeriAl(id) : yerUnut });
       } else {
