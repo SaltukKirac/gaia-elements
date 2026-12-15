@@ -5056,7 +5056,7 @@
       // klasörlerin dosyaları BroadcastChannel ile oraya geçer (File nesneleri kopyalanmadan gider), sıra o sekmede yürür, ilerleme
       // buraya gelir, bitince o sekme kendini kapatır. Açılamazsa (açılır pencere engeli, tablo açılmadı) bu sekmede çalışır.
       const BDF_BULK_TAB_PARAM = "gxbulk";
-      const BDF_BULK_TAB_READY_MS = 90000;     // yeni sekme bu sürede tabloyu açıp "hazırım" demezse vazgeçilir
+      const BDF_BULK_TAB_READY_MS = 20000;   // YUK-YEDEK (14.12): 90 sn → 20 sn, sonra aynı sekmede yüklenir;     // yeni sekme bu sürede tabloyu açıp "hazırım" demezse vazgeçilir
       const BDF_BULK_TAB_QUIET_MS = 45000;     // çalışırken bu kadar haber gelmezse "sekme yanıt vermiyor" denir
       // BULK-YUK (08.12 Saltuk: "yükleyici sekme istiyordum, aynı sekmeden yapamayız, sürekli arka planda klasörlerden yükleme yapacak
       // bir yapı gerekecek"): yükleme sekmesi iş bitince kapanmaz, "Gaia yükleyici" olarak açık kalır. Her 2 sn'de bu kanalda kendini
@@ -6429,6 +6429,23 @@
       }
 
       // KOK-KLASOR: yükleyici işi almadıysa (açılmadı, reddetti) kök klasörler tabloya geri verilir; tablo sonraki bakışta yeniden dener.
+      // YUK-YEDEK (14.12 Saltuk: "müşteride yükleyici çalışmıyor, kriz"): yükleyici sekme açılmaz, hazır olmaz ya da reddederse
+      // klasörler beklemez: eski yol, kişinin kendi sekmesinde yüklenir. Kapatma: window.__gxNoYukYedek = true.
+      function bdf_bulkAyniSekme(R) {
+        const G = BDF_BULK;
+        try {
+          if (window.__gxNoYukYedek === true || G.running || !R || !(R.groups || []).length) return false;
+          try { if (R.chan) R.chan.close(); } catch (_) { }
+          console.warn("[BULK] YUK-YEDEK: the uploader tab did not take the folders; uploading in this tab", { folders: R.groups.length, why: R.why || R.state || "" });
+          G.remote = null;
+          G.view = "";
+          G.offer = { action: R.action || null, groups: R.groups };
+          if (!G.action && R.action && R.action.name) G.action = { id: String(R.action.id || ""), name: String(R.action.name) };
+          bdf_bulkStart(R.groups);
+          return true;
+        } catch (e) { console.warn("[BULK] YUK-YEDEK failed", e); return false; }
+      }
+      // otomatik senkronun klasörleri tabloya geri verilir
       function bdf_bulkKokGeri(R) {
         try {
           if (!R || !R.auto) return;
@@ -6491,6 +6508,7 @@
           // Chrome basıştan saniyeler sonra açılan sekmeyi engeller (klasörler önce okunur). Bu sekmede yüklenmez: otomatik senkronda tablo
           // "Yükleyici sekmeyi aç" kartını gösterir, elle başlatmada kart bir basış ister. Açılan yükleyici sonra hep açık kalır.
           console.warn("[BULK] the uploader tab did not open (blocked)", { folders: groups.length, auto: Boolean(sekmeZorunlu) });
+          if (bdf_bulkAyniSekme(Object.assign({ state: "noready", why: "blocked" }, base))) return true;   // YUK-YEDEK
           if (sekmeZorunlu) return false;
           G.remote = Object.assign({ id: "", req: "", w: null, chan: null, state: "noready", why: "blocked", at: Date.now(), last: Date.now(), sent: false }, base);
           G.offer = null;
@@ -6521,6 +6539,7 @@
             if (m.why === "table" || m.why === "user") { G.yukRed = Object.assign(G.yukRed || {}, { [R.id]: Date.now() }); console.warn("[BULK] the uploader tab has another table open: not used for 5 min", { id: R.id }); }
             R.state = "refused";
             R.why = m.why || "";
+            if (bdf_bulkAyniSekme(R)) return;   // YUK-YEDEK
             bdf_bulkKokGeri(R);
             bdf_bulkRender();
           } else if (m.t === "prog") {
@@ -6569,6 +6588,7 @@
             R.why = closed ? "closed" : "";
             try { R.chan.close(); } catch (_) { }
             console.warn("[BULK] the uploader tab did not take the folders", { closed, folders: R.groups.length, auto: R.auto });
+            if (bdf_bulkAyniSekme(R)) return;   // YUK-YEDEK
             bdf_bulkKokGeri(R);
             // otomatik senkron: kart kimsenin görmediği formda kalmasın; tablo sonraki bakışta yeniden dener
             if (R.auto) { G.remote = null; G.view = ""; }
