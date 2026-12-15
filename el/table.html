@@ -11362,7 +11362,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (!j) return;
       const act = b.getAttribute('data-is-act');
       if (act === 'hide') { _dtIslerGizli.set(id, j.state); _dtIsler.delete(id); dtIslerCiz(); }
-      else if (act === 'alt' && typeof j.onAlt === 'function') { try { j.onAlt(); } catch (e) {} j.altLabel = ''; j.onAlt = null; dtIslerCiz(); }
+      else if (act === 'alt' && typeof j.onAlt === 'function') { try { j.onAlt(); } catch (e) { try { console.warn('[GX-ISLER] card button failed', id, e); } catch (e2) {} } j.altLabel = ''; j.onAlt = null; dtIslerCiz(); }
       else if (act === 'ana' && typeof j.onAna === 'function') { dtIslerKaynak(b); const f = j.onAna, kg = card.querySelector('.gx-is-kod'), deger = kg ? String(kg.value || '') : ''; j.anaLabel = ''; j.onAna = null; try { f(deger); } catch (e) {} dtIslerCiz(); }
       else if (act === 'retry' && typeof j.onRetry === 'function') { dtIslerKaynak(b); try { j.onRetry(); } catch (e) {} }
     });
@@ -11546,7 +11546,28 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         // KAYIT-KLASOR: "Undo" while the folder has logged renames; else "Change place" forgets the record's folder (and the place)
         // (14.12 Ömer test 10 N2: "Yeri değiştir'e basınca hiçbir pencere açılmadı") the press opens the folder dialog at once and saves
         // the file there; the dialog is the first await (nothing is awaited before it), so it stays inside the press
-        const yerUnut = (_dtSiraliYer || s.kk) ? () => { if (s.kk) dtKkUnut(id); _dtSiraliYer = null; dtSiraliYerYaz(null); _dtSirali.delete(dtSiraliKey(id, b)); dtSiraliStart(s.raw, b); } : null;
+        // (15.12 Ömer test 11 + WhatsApp: "Yer değiştir butonu çalışmıyor, düzeltememiş") the folder dialog is now the very first thing the
+        // press does (synchronously, before any other step can use up or lose the click); only a picked place forgets the old one and saves
+        // there. Every step says itself in the console ([GX-YER]).
+        const yerUnut = (_dtSiraliYer || s.kk) ? () => {
+          try { console.info('[GX-YER] Change place pressed'); } catch (e) {}
+          let p = null;
+          try { p = window.showDirectoryPicker({ id: 'gaia-evrak', mode: 'readwrite', startIn: 'downloads' }); }
+          catch (e) { try { console.warn('[GX-YER] the folder dialog could not open', e && e.name, e && e.message); } catch (e2) {} }
+          if (!p || typeof p.then !== 'function') { showWakeToast('Chrome did not open the folder dialog. Press Klasör on the row to pick a place.', 'error'); return; }
+          p.then((dir) => {
+            try { console.info('[GX-YER] new place picked', dir && dir.name); } catch (e) {}
+            try { if (s.kk) dtKkUnut(id); } catch (e) { try { console.warn('[GX-YER] forget the old folder', e); } catch (e2) {} }
+            _dtSiraliYer = dir; dtSiraliYerYaz(dir);
+            _dtSirali.delete(dtSiraliKey(id, b));
+            dtSiraliStart(s.raw, b);
+          }, (e) => {
+            try { console.info('[GX-YER] no new place', e && e.name); } catch (e2) {}
+            if (e && e.name === 'AbortError') { try { dtKkAgYardim('klasor', () => dtSiraliStart(s.raw, b, 'zip')); } catch (e3) {} }
+            else showWakeToast('Chrome did not open the folder dialog. Press Klasör on the row to pick a place.', 'error');
+            dtSiraliPaint(id);
+          });
+        } : null;
         dtIslerSet(key, { title, sub, state: 'done', k: s.n, n: s.n, line: dtKkOzetMetni(s, true), not: s.tasindi ? DT_KK_AD_NOT : '', href: '', onRetry: retry, msg: '',
           altLabel: s.geri ? 'Undo' : yerUnut ? 'Change place' : '', onAlt: s.geri ? () => dtKkGeriAl(id) : yerUnut });
       } else {
