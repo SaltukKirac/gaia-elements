@@ -11288,6 +11288,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // to connect): it counts as running (the panel does not fold itself, "Clear all" keeps it).
   const _dtIsler = new Map();   // id → job (+ tk0 / kk0: first progress seen, for the time left; at: when it was added)
   let _dtIslerKaynak = null, _dtIslerKaynakT = 0, _dtIslerKapali = false;
+  let _dtIslerBasili = 0, _dtIslerBekleyen = false, _dtIslerBasOrtu = false;   // GX-ISLER-BAS (15.12)
   // GX-ISLER-KATLA (13.11): when nothing is running any more the panel folds itself to the small "Activity · 1 ready" pill
   // after a few seconds (it sat over the record form's Document folder); opened by hand it stays open until the person folds it (K2).
   let _dtIslerElle = false, _dtIslerKatlaT = null;
@@ -11359,14 +11360,49 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (!b) return;
       if (b.getAttribute('data-is-act') === 'clear') { dtIslerTemizle(); return; }   // GX-ISLER-TEMIZLE
       const card = b.closest('.gx-is-card'), id = card && card.getAttribute('data-is-id'), j = id && _dtIsler.get(id);
-      if (!j) return;
       const act = b.getAttribute('data-is-act');
+      // GX-ISLER-BAS (15.12, Ömer: "[GX-YER] bir şey çıkmıyor, Yeri değiştir tıklanamıyor gibi"): every card press says itself
+      try { console.info('[GX-ISLER] press', act, id, j ? (act === 'alt' ? typeof j.onAlt : act === 'ana' ? typeof j.onAna : 'ok') : 'no job'); } catch (e) {}
+      if (!j) { dtIslerCiz(); return; }
       if (act === 'hide') { _dtIslerGizli.set(id, j.state); _dtIsler.delete(id); dtIslerCiz(); }
+      else if (act === 'alt' && typeof j.onAlt !== 'function') { j.altLabel = ''; dtIslerCiz(); }   // a button left from an older drawing
       else if (act === 'alt' && typeof j.onAlt === 'function') { try { j.onAlt(); } catch (e) { try { console.warn('[GX-ISLER] card button failed', id, e); } catch (e2) {} } j.altLabel = ''; j.onAlt = null; dtIslerCiz(); }
       else if (act === 'ana' && typeof j.onAna === 'function') { dtIslerKaynak(b); const f = j.onAna, kg = card.querySelector('.gx-is-kod'), deger = kg ? String(kg.value || '') : ''; j.anaLabel = ''; j.onAna = null; try { f(deger); } catch (e) {} dtIslerCiz(); }
       else if (act === 'retry' && typeof j.onRetry === 'function') { dtIslerKaynak(b); try { j.onRetry(); } catch (e) {} }
     });
+    // GX-ISLER-BAS: a card is not drawn again while the pointer is down on the panel (a card replaced between down and up gets no
+    // click: the press seemed to do nothing); the drawing waits for the release
+    r.addEventListener('pointerdown', () => { _dtIslerBasili = Date.now(); }, true);
     document.body.appendChild(r);
+    if (!_dtIslerBasOrtu) {
+      _dtIslerBasOrtu = true;
+      const birak = () => { if (!_dtIslerBasili) return; _dtIslerBasili = 0; setTimeout(() => { if (_dtIslerBekleyen) { _dtIslerBekleyen = false; dtIslerCiz(); } }, 0); };
+      document.addEventListener('pointerup', birak, true);
+      document.addEventListener('pointercancel', birak, true);
+      // GX-ISLER-BAS: something of the page (a floating group, another element's layer) lying over a card button took the press: the
+      // button under it is found by the point and pressed (the press still counts as the person's own, so the folder dialog opens);
+      // the covering element's own click that follows is swallowed once. The console names what covered it.
+      let yut = 0;
+      document.addEventListener('pointerdown', (ev) => {
+        try {
+          const kok = document.getElementById('gx-isler');
+          if (!kok || kok.hidden || (ev.target && kok.contains(ev.target)) || (ev.button !== undefined && ev.button !== 0)) return;
+          const x = ev.clientX, y = ev.clientY;
+          const b = Array.from(kok.querySelectorAll('.gx-is-card [data-is-act], .gx-is-card a.gx-is-btn')).find((e) => { const q = e.getBoundingClientRect(); return q.width && x >= q.left && x <= q.right && y >= q.top && y <= q.bottom; });
+          if (!b) return;
+          const t = ev.target, ad = t ? (t.tagName || '') + (t.id ? '#' + t.id : '') + (t.className && typeof t.className === 'string' ? '.' + t.className.trim().split(/\s+/).slice(0, 3).join('.') : '') : '?';
+          try { console.warn('[GX-ISLER] a page element covers the card button, pressing it:', ad); } catch (e) {}
+          ev.preventDefault(); ev.stopPropagation(); yut = Date.now();
+          b.click();
+        } catch (e) {}
+      }, true);
+      document.addEventListener('click', (ev) => {
+        if (!yut || Date.now() - yut > 1500) return;
+        const kok = document.getElementById('gx-isler');
+        if (kok && ev.target && kok.contains(ev.target)) return;
+        yut = 0; ev.preventDefault(); ev.stopPropagation();
+      }, true);
+    }
     return r;
   }
   // GX-ISLER-TEMIZLE: every finished / failed card goes, like its own ×; running and waiting jobs stay. Returns how many went.
@@ -11417,6 +11453,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   function dtIslerCiz() {
     try {
       if (!dtIslerOn() || !document.body) return;
+      if (_dtIslerBasili && Date.now() - _dtIslerBasili < 3000) { _dtIslerBekleyen = true; return; }   // GX-ISLER-BAS: drawn after the release (a lost release: 3 s)
       let r = document.getElementById('gx-isler');
       if (!_dtIsler.size) { if (r) r.hidden = true; return; }
       r = dtIslerRoot(); r.hidden = false;
