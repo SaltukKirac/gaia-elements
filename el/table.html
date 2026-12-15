@@ -7105,6 +7105,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       _dtKkOto.set(id, s.kk.n);
       try { yalniz = dtKkSonraBilinen(id, s, p); } catch (e) { yalniz = []; }   // KLASOR-IZLE: what Gaia wrote is known
       if (s.kip === 'bagla') s.kk.bagla = false;   // KLASOR-BAGLA: the link sync worked
+      if (s.kk.kaynak === 'kok') { try { const iz = dtKokDuzenIz(id); if (iz) s.kk.duzenIz = iz; } catch (e) {} }   // KOK-YENIDEN-DUZEN
       await dtKkKaydet(id, s.kk);   // saved before the folder's lock goes (another tab reads it next)
       s.geri = Boolean(s.kk.geri && s.kk.geri.tasindi && s.kk.geri.tasindi.length);
     }
@@ -10321,6 +10322,29 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     else dtKokIz('Gaia has not named these files yet, looking again in 5 min', e.adlar.join(', '));
     dtKokYukYaz();
   }
+  // KOK-YENIDEN-DUZEN (15.12 KARLA: "isimlendirmelerin hepsi DİĞER olarak devam ediyor; baştan özel düzen ile yapılması gerekiyordu,
+  // mevcut düzen tekrar düzenlenmedi"): a root-linked record's folder was put in order once, with the layout and the claim it had then
+  // (no claim yet = every file "DİĞER"; the company's own layout came later). Each record remembers what it was ordered with
+  // (layout version from the server + whether its claim was there); when either changed, its folder is synced again once (two at a
+  // time, the queue below): the files move to the new layout's sub folders and names. Only with a claim; off: window.__gxNoKokYenidenDuzen.
+  let _dtKokDuzenAn = '', _dtKokDuzenAt = 0, _dtKokDuzenSoruldu = false;
+  function dtKokDuzenSurumAl() {
+    if (_dtKokDuzenSoruldu || (Date.now() - _dtKokDuzenAt < 10 * 60000)) return;
+    _dtKokDuzenSoruldu = true;
+    Promise.resolve().then(() => aynaBridge('evrak_duzen', { islem: 'oku' }, null, { timeoutMs: 25000 })).then((r) => {
+      const d = dtKuralVeri(r);
+      if (r && !r.error && d && typeof d === 'object' && d.surum !== undefined) { _dtKokDuzenAn = 'k' + String(d.kapsam || '') + '-' + (Number(d.surum) || 0); _dtKokDuzenAt = Date.now(); }
+    }).catch(() => {}).then(() => { _dtKokDuzenSoruldu = false; if (!_dtKokDuzenAt) _dtKokDuzenAt = Date.now() - 8 * 60000; });   // failed: asked again in 2 min
+  }
+  function dtKokClaimVar(raw) {
+    try { for (const k in (raw || {})) { if (dtNormKey(k) === 'claim') { const v = raw[k]; return Boolean(v && String(v).trim()); } } } catch (e) {}
+    return false;
+  }
+  function dtKokDuzenIz(id) {
+    if (!_dtKokDuzenAn) return '';
+    const raw = (state.rawRows || []).find(r => r && rowIdOf(r) === id);
+    return raw ? _dtKokDuzenAn + '|' + (dtKokClaimVar(raw) ? 'c' : '-') : '';
+  }
   function dtKokBorcluSira(k) {
     const now = Date.now(), satir = new Set((state.rawRows || []).filter(r => r && !r.__gxPend).map(rowIdOf));
     _dtKokAdTekrar.forEach((at, id) => { if (at <= now && satir.has(id)) { _dtKokAdTekrar.delete(id); if ((k.sira || (k.sira = [])).indexOf(id) < 0) k.sira.push(id); } });
@@ -10338,8 +10362,14 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     });
     if (degisti) dtKokYukYaz();
     if (!(k.borcAt instanceof Map)) k.borcAt = new Map();
+    if (!window.__gxNoKokYenidenDuzen) dtKokDuzenSurumAl();
     _dtKk.forEach((b, id) => {
-      if (!b || b.kaynak !== 'kok' || !b.bagla || !satir.has(id) || (k.sira || []).indexOf(id) >= 0) return;
+      if (!b || b.kaynak !== 'kok' || !satir.has(id) || (k.sira || []).indexOf(id) >= 0) return;
+      if (!b.bagla) {   // KOK-YENIDEN-DUZEN: ordered with an older layout, or before its claim
+        if (window.__gxNoKokYenidenDuzen) return;
+        const iz = dtKokDuzenIz(id);
+        if (!iz || /\|-$/.test(iz) || b.duzenIz === iz) return;
+      }
       const j = _dtSirali.get(dtSiraliKey(id, 'klasor'));
       if (j && (j.st === 'working' || j.st === 'ask')) return;
       if (now - (k.borcAt.get(id) || 0) < 10 * 60000) return;
