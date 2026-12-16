@@ -296,15 +296,17 @@
 
   // Markup goes in first (scripts inert), then scripts run in order: same shape as the element being parsed in place.
   function inject(ph, html, done) {
+    var nm = '';
+    try { nm = String(ph.getAttribute('data-gx-el') || '').replace(/[^A-Za-z0-9_-]/g, ''); } catch (e) { nm = ''; }
     var tpl = D.createElement('template');
     tpl.innerHTML = html;
     var frag = tpl.content;
     var scripts = Array.prototype.slice.call(frag.querySelectorAll('script'));
     ph.parentNode.replaceChild(frag, ph);
-    runScripts(scripts, 0, done);
+    runScripts(scripts, 0, done, nm);
   }
 
-  function runScripts(list, i, done) {
+  function runScripts(list, i, done, nm) {
     for (; i < list.length; i++) {
       var old = list[i];
       if (!old.parentNode) continue;
@@ -313,23 +315,24 @@
       for (var a = 0; a < old.attributes.length; a++) s.setAttribute(old.attributes[a].name, old.attributes[a].value);
       if (old.hasAttribute('src')) {
         if (old.hasAttribute('async') || old.hasAttribute('defer')) { old.parentNode.replaceChild(s, old); continue; }
-        waitFor(s, list, i, done);
+        waitFor(s, list, i, done, nm);
         old.parentNode.replaceChild(s, old);
         return;
       }
-      s.text = old.text;
+      // GX-NAVLOG: hata / gezinme yiginlarinda <anonymous> yerine element adi gorunsun
+      s.text = old.text + (nm ? '\n//# sourceURL=gx-el/' + nm + '-' + i + '.js' : '');
       old.parentNode.replaceChild(s, old);
     }
     if (done) done();
   }
 
-  function waitFor(s, list, i, done) {
+  function waitFor(s, list, i, done, nm) {
     var fired = false, timer = null;
     function go() {
       if (fired) return;
       fired = true;
       if (timer) clearTimeout(timer);
-      runScripts(list, i + 1, done);
+      runScripts(list, i + 1, done, nm);
     }
     s.onload = go;
     s.onerror = function () { log('warn', 'external script failed, continuing: ' + s.src); go(); };
@@ -402,6 +405,48 @@
     } catch (e) { trOrtuAc(); }
   })();
   api.trOrtuAc = trOrtuAc;
+
+  // GX-NAVLOG (16.12.2026, Saltuk: "giris yapinca workspace birkac kez yenileniyor"): /app'te her tam yuklemeyi ve adres
+  // degisimini, onu baslatan kodla birlikte kaydeder (Navigation API 'navigate' olayi, cagiranin yigini). Sayfayi degistirmez.
+  // Okuma: konsolda copy(__gxEl.navlog()) -> panoya; temizleme: __gxEl.navlog.clear(). Sekmede kalir (sessionStorage gx_navlog,
+  // en cok 40 kayit, 30 dk). NAV- = tam yukleme, url- = yenilemesiz adres degisimi; 'bubble' = Bubble is akisi (WorkflowEngine).
+  (function navlog() {
+    var KEY = 'gx_navlog';
+    function rd() { try { var L = JSON.parse(sessionStorage.getItem(KEY) || '[]'); return Array.isArray(L) ? L : []; } catch (e) { return []; } }
+    function wr(L) { try { sessionStorage.setItem(KEY, JSON.stringify(L.slice(-40))); } catch (e) { /* ignore */ } }
+    function add(o) {
+      var cut = Date.now() - 1800000, L = rd().filter(function (x) { return x && x.at > cut; });
+      o.at = Date.now(); L.push(o); wr(L);
+    }
+    function short(u) { try { return String(u || '').replace(location.origin, ''); } catch (e) { return ''; } }
+    function stk() {
+      try {
+        return String(new Error().stack || '').split('\n').slice(3, 9).map(function (x) {
+          return x.trim().replace(/^at /, '').replace(/https?:\/\/[^\s)]*\/package\/run_js\/[^\s):]*/g, 'bubble').slice(0, 110);
+        });
+      } catch (e) { return []; }
+    }
+    api.navlog = function () {
+      var L = rd(), t0 = L.length ? L[0].at : 0;
+      return L.map(function (x) {
+        return '+' + ((x.at - t0) / 1000).toFixed(1) + 's ' + x.k + ' ' + (x.to || '') + (x.s && x.s.length ? '\n    ' + x.s.join('\n    ') : '');
+      }).join('\n');
+    };
+    api.navlog.clear = function () { wr([]); };
+    if (!/^\/(version-test\/)?app(\/|$)/.test(location.pathname || '')) return;
+    var ne = null;
+    try { ne = performance.getEntriesByType('navigation')[0]; } catch (e) { ne = null; }
+    add({ k: 'LOAD(' + (ne && ne.type ? ne.type : '?') + ')', to: short(location.href), s: [] });
+    try {
+      if (W.navigation && W.navigation.addEventListener) {
+        W.navigation.addEventListener('navigate', function (e) {
+          var d = e.destination || {};
+          add({ k: (d.sameDocument ? 'url-' : 'NAV-') + e.navigationType + (e.userInitiated ? '(user)' : ''), to: short(d.url), s: stk() });
+        });
+      }
+    } catch (e) { /* ignore */ }
+    try { W.addEventListener('pagehide', function () { add({ k: 'unload', to: '', s: [] }); }); } catch (e) { /* ignore */ }
+  })();
 
   // APP-VEIL (16.12.2026, Saltuk: "app'te ilk giriste sayfa yuklenene kadar workspace alani 2-3 sn bos gorunuyor"):
   // /app acilisinda bos calisma alani yerine logodan canlanan dalga + ne oldugunu soyleyen cumle (gaia-ux ilke 1).
@@ -509,7 +554,41 @@
         if (again) close('ready-again');
       }
     }, 150);
-    setTimeout(function () { close('fixed'); }, VEIL_MS);
+    // APP-SETTLE (16.12.2026, Saltuk: "ustteki sekme seridi sola kaydi, tablo tertemiz ve tek duze acilmiyor"): kabugun rayi
+    // calisma alani verisini sunucudan bekleyip ~6 sn sonra kurulur (once yatay serit, sonra sol dok): tablo iki kez kayar.
+    // Bu kipte sure alt siniri yok (Saltuk 16.12: "ekranin tamamlandigiyla alakali tetiklemeyle bitecekse saniye kisitina gerek yok"):
+    // ortu sayfa SON duzenine oturunca kalkar: tablo satiri / bos durum + kabuk rayi
+    // kurulu (ya da bu sayfada ray yok / Start yuzeyi) + sol dok isteniyorsa yerinde + tablo kutusu 5 tur (750 ms) kimildamadi.
+    // SETTLE_MAX yalniz emniyet: sinyal hic gelmezse kullanici ortunun altinda kalmasin. Simdilik yalniz deneme kanallarinda (main disi) ya da localStorage gx_app_veil = 'settle'.
+    var SETTLE_MAX = 15000, settle = channel !== 'main' || f === 'settle';
+    function shellSettled() {
+      var o = W.octo, R = o && o._rail, M = R && R.M;
+      if (!M || !M.armed || M.yielded) return true;   // bu sayfada kabuk rayi yok
+      try { if (R.home) return true; } catch (e) { /* ignore */ }   // tablosuz Start yuzeyi (son hal)
+      var d = null;
+      try { d = o._wsbar && o._wsbar.diag ? o._wsbar.diag() : null; } catch (e) { d = null; }
+      if (d && d.pre === 'guest') return true;   // misafir: ray kurulmaz, ekrandaki son hal
+      if (!M.mounted) return false;
+      try {
+        var dk = d && d.wsh && d.wsh.dock;
+        if (dk && dk.want && !dk.on) return false;   // sol dok istenmis, serit henuz tasinmadi
+      } catch (e) { /* ignore */ }
+      return true;
+    }
+    if (!settle) { setTimeout(function () { close('fixed'); }, VEIL_MS); return; }
+    api.appVeil.settle = true;
+    var sTicks = 0, sKey = '';
+    var sp = setInterval(function () {
+      if (closed) { clearInterval(sp); return; }
+      var r = ready();
+      if (r === 2) { close('settle-no-table'); return; }
+      if (r !== 1 || !shellSettled()) { sTicks = 0; sKey = ''; return; }
+      var tw = D.getElementById('dynamic-table-wrapper'), b = tw && tw.getClientRects().length ? tw.getBoundingClientRect() : null;
+      var key = b ? Math.round(b.left) + ',' + Math.round(b.top) + ',' + Math.round(b.width) : '-';
+      sTicks = key === sKey ? sTicks + 1 : 0; sKey = key;
+      if (sTicks >= 5) close('settled');
+    }, 150);
+    setTimeout(function () { close('settle-cap'); }, SETTLE_MAX);
   })();
 
   installShims();
