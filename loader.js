@@ -403,6 +403,101 @@
   })();
   api.trOrtuAc = trOrtuAc;
 
+  // APP-VEIL (16.12.2026, Saltuk: "app'te ilk giriste sayfa yuklenene kadar workspace alani 2-3 sn bos gorunuyor"):
+  // /app acilisinda bos calisma alani yerine logodan canlanan dalga + ne oldugunu soyleyen cumle (gaia-ux ilke 1).
+  // Kalkar: sayfadaki Gaia elementleri kurulup (yuklenen placeholder kalmayinca) tablo satiri ya da bos durum karti
+  // cizilince; tablo yoksa architect / templates-button kurulunca; en cok VEIL_MAX_MS. html'e baglanir (TR-ORTU body'yi gizler).
+  // SIMDILIK YALNIZ dev / test kanalinda (?gxel=dev): loader kanaldan bagimsiz @main'den gelir, canliyi bu blok degistirmez.
+  // Elle ac: localStorage gx_app_veil = '1'; kapat: '0' ya da window.__gxNoAppVeil = true. Herkese acmak: VEIL_ON kosulu.
+  var VEIL_MAX_MS = 8000;
+  (function appVeil() {
+    var v, msgEl, srEl, rot, t0 = now(), closed = false, k = 0, poll = null, sawEl = false, okTicks = 0;
+    function flag() { try { return localStorage.getItem('gx_app_veil'); } catch (e) { return null; } }
+    try {
+      if (W.__gxNoAppVeil || W.top !== W || !/^\/(version-test\/)?app(\/|$)/.test(location.pathname || '') ||
+          /[?&]use_template=/.test(location.search || '')) return;
+      var f = flag(), VEIL_ON = f === '1' || (f !== '0' && channel !== 'main');
+      if (!VEIL_ON) return;
+    } catch (e) { return; }
+    var tr = D.documentElement.classList.contains('gx-tr-ortu') || /^tr/i.test(D.documentElement.lang || '');
+    try { var lv = localStorage.getItem('gx_lang'); if (lv === 'tr' || lv === 'en') tr = lv === 'tr'; } catch (e) { /* ignore */ }
+    var MSG = tr ? ['\u00c7al\u0131\u015fma alan\u0131n\u0131z a\u00e7\u0131l\u0131yor', 'Verileriniz y\u00fckleniyor', 'Neredeyse haz\u0131r']
+                 : ['Opening your workspace', 'Loading your data', 'Almost ready'];
+    var CSS = '#gx-app-veil{position:fixed;inset:0;z-index:2147483000;background:#fff;display:flex;flex-direction:column;' +
+      'align-items:center;justify-content:center;gap:18px;opacity:1;transition:opacity .28s ease;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}' +
+      '#gx-app-veil.out{opacity:0;pointer-events:none}' +
+      '#gx-app-veil .v-bar{position:absolute;left:0;top:0;height:2px;width:0;background:#6366f1;animation:gxv-bar 3.2s cubic-bezier(.1,.6,.2,1) forwards}' +
+      '#gx-app-veil.done .v-bar{animation:none;width:100%;transition:width .2s ease}' +
+      '@keyframes gxv-bar{to{width:86%}}' +
+      '#gx-app-veil svg{width:112px;height:112px;display:block}' +
+      '#gx-app-veil .v-rise{transform:translateY(150px);animation:gxv-rise 2.6s cubic-bezier(.22,.61,.36,1) .1s forwards}' +
+      '#gx-app-veil.done .v-rise{animation:none;transform:translateY(40px);transition:transform .35s ease}' +
+      '@keyframes gxv-rise{to{transform:translateY(96px)}}' +
+      '#gx-app-veil .v-w{animation:gxv-x linear infinite}#gx-app-veil .v-a{animation-duration:3.8s}' +
+      '#gx-app-veil .v-b{animation-duration:2.7s;animation-direction:reverse}' +
+      '@keyframes gxv-x{from{transform:translateX(-200px)}to{transform:translateX(0)}}' +
+      '#gx-app-veil .v-word{font:600 30px/1 Inter,system-ui,sans-serif;letter-spacing:.06em;fill:#161d1d}' +
+      '#gx-app-veil .v-msg{min-height:22px;font-size:14px;font-weight:500;color:#475569;display:flex;justify-content:center}' +
+      '#gx-app-veil .v-msg span{display:inline-block;white-space:pre;animation:gxv-ch .32s ease both}' +
+      '@keyframes gxv-ch{from{opacity:0;transform:translateY(5px);filter:blur(5px)}to{opacity:1;transform:none;filter:none}}' +
+      '#gx-app-veil .v-sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}' +
+      '@media (prefers-reduced-motion:reduce){#gx-app-veil .v-w,#gx-app-veil .v-rise,#gx-app-veil .v-bar,#gx-app-veil .v-msg span{animation:none!important}' +
+      '#gx-app-veil .v-rise{transform:translateY(96px)}#gx-app-veil .v-bar{width:60%}}';
+    var SVG = '<svg viewBox="0 0 200 200" aria-hidden="true"><defs><clipPath id="gxvClip"><circle cx="100" cy="100" r="96"/></clipPath></defs>' +
+      '<circle cx="100" cy="100" r="96" fill="#ededed"/><g clip-path="url(#gxvClip)">' +
+      '<g class="v-rise"><g class="v-w v-a"><path fill="#e0e0e0" d="M0 12 C50 0 50 0 100 12 S150 24 200 12 S250 0 300 12 S350 24 400 12 L400 260 L0 260 Z"/></g></g>' +
+      '<g class="v-rise" style="animation-delay:.25s"><g class="v-w v-b"><path fill="#a6a6a6" d="M0 22 C50 8 50 8 100 22 S150 36 200 22 S250 8 300 22 S350 36 400 22 L400 270 L0 270 Z"/></g></g>' +
+      '</g><text class="v-word" x="100" y="112" text-anchor="middle">GAIA</text></svg>';
+    function say(t) {   // TextMorph: harf harf bulaniktan netlesir; ekran okuyucu cumleyi bir kez duyar
+      if (!msgEl) return;
+      msgEl.textContent = '';
+      for (var i = 0; i < t.length; i++) {
+        var s = D.createElement('span'); s.textContent = t.charAt(i); s.style.animationDelay = (i * 30) + 'ms'; msgEl.appendChild(s);
+      }
+      srEl.textContent = t;
+    }
+    function close(why) {
+      if (closed) return; closed = true;
+      clearInterval(rot); if (poll) clearInterval(poll);
+      api.appVeil.closedAt = Math.round(now() - t0); api.appVeil.why = why;
+      if (!v) return;
+      v.classList.add('done');
+      setTimeout(function () { v.classList.add('out'); }, 260);
+      setTimeout(function () { if (v.parentNode) v.parentNode.removeChild(v); }, 600);
+    }
+    function pending() {
+      return D.querySelectorAll('[data-gx-el]:not([data-gx-auto]):not([data-gx-state]),[data-gx-el][data-gx-state="loading"]:not([data-gx-auto])').length;
+    }
+    function ready() {
+      if (!sawEl || pending()) return false;
+      var hasTable = !!api.mounted.table;
+      if (!hasTable) return true;
+      return !!D.querySelector('.handsontable .htCore tbody tr,.dt-empty-state');
+    }
+    api.appVeil = { on: true, close: close };
+    try {
+      var st = D.createElement('style'); st.setAttribute('data-gx-app-veil', '1'); st.textContent = CSS;
+      (D.head || D.documentElement).appendChild(st);
+      v = D.createElement('div'); v.id = 'gx-app-veil'; v.setAttribute('role', 'status'); v.setAttribute('aria-live', 'polite');
+      v.innerHTML = '<div class="v-bar"></div>' + SVG + '<div class="v-msg" aria-hidden="true"></div><span class="v-sr"></span>';
+      msgEl = v.querySelector('.v-msg'); srEl = v.querySelector('.v-sr');
+      D.documentElement.appendChild(v);
+      say(MSG[0]);
+      rot = setInterval(function () { k = Math.min(k + 1, MSG.length - 1); say(MSG[k]); if (k === MSG.length - 1) clearInterval(rot); }, 1800);
+    } catch (e) { close('error'); return; }
+    W.addEventListener('gx:el-mounted', function (e) {
+      var n = e && e.detail && e.detail.name;
+      if (n === 'table' || n === 'architect' || n === 'templates-button' || n === 'form') sawEl = true;
+    });
+    poll = setInterval(function () {
+      if (closed) return;
+      if (now() - t0 > VEIL_MAX_MS) { close('timeout'); return; }
+      okTicks = ready() ? okTicks + 1 : 0;
+      if (okTicks >= 2) close('ready');   // 2 x 150 ms ust uste: element kurulup ilk cizimini bitirsin
+    }, 150);
+    setTimeout(function () { close('timeout'); }, VEIL_MAX_MS + 500);
+  })();
+
   installShims();
   scan();
   setTimeout(scan, 400);
