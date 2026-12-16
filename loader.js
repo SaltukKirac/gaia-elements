@@ -407,8 +407,8 @@
   // /app acilisinda bos calisma alani yerine logodan canlanan dalga + ne oldugunu soyleyen cumle (gaia-ux ilke 1).
   // Kalkar: sayfadaki Gaia elementleri kurulup (yuklenen placeholder kalmayinca) tablo satiri ya da bos durum karti
   // cizilince; tablo yoksa architect / templates-button kurulunca; en cok VEIL_MAX_MS. html'e baglanir (TR-ORTU body'yi gizler).
-  // SIMDILIK YALNIZ dev / test kanalinda (?gxel=dev): loader kanaldan bagimsiz @main'den gelir, canliyi bu blok degistirmez.
-  // Elle ac: localStorage gx_app_veil = '1'; kapat: '0' ya da window.__gxNoAppVeil = true. Herkese acmak: VEIL_ON kosulu.
+  // Ilk surum (16.12) yalniz dev kanalindaydi; ayni gun herkese acildi (loader kanaldan bagimsiz @main'den gelir).
+  // Elle ac: localStorage gx_app_veil = '1'; kapat: '0' ya da window.__gxNoAppVeil = true. 16.12.2026'dan beri herkese acik.
   var VEIL_MAX_MS = 8000;
   (function appVeil() {
     var v, msgEl, srEl, rot, t0 = now(), closed = false, k = 0, poll = null, sawEl = false, okTicks = 0;
@@ -416,7 +416,7 @@
     try {
       if (W.__gxNoAppVeil || W.top !== W || !/^\/(version-test\/)?app(\/|$)/.test(location.pathname || '') ||
           /[?&]use_template=/.test(location.search || '')) return;
-      var f = flag(), VEIL_ON = f === '1' || (f !== '0' && channel !== 'main');
+      var f = flag(), VEIL_ON = f !== '0';   // 16.12.2026 Saltuk: herkese acik (kisisel kapatma: gx_app_veil = '0')
       if (!VEIL_ON) return;
     } catch (e) { return; }
     var tr = D.documentElement.classList.contains('gx-tr-ortu') || /^tr/i.test(D.documentElement.lang || '');
@@ -472,7 +472,8 @@
     function ready() {
       if (!sawEl || pending()) return 0;
       if (!api.mounted.table) return 1;
-      if (D.querySelector('.handsontable .htCore tbody tr,.dt-empty-state')) return 1;
+      // satir var / alan yok ya da hata karti (#dt-empty-state, id) / alanlar var kayit yok (ilk kosu seridi)
+      if (D.querySelector('.handsontable .htCore tbody tr,#dt-empty-state.is-visible:not(.is-loading),#dt-empty-state.is-error,#dt-first-run-banner')) return 1;
       var tw = D.getElementById('dynamic-table-wrapper');
       if (tw && !tw.getClientRects().length) return 2;
       return 0;
