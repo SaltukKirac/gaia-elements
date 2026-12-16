@@ -468,11 +468,14 @@
     function pending() {
       return D.querySelectorAll('[data-gx-el]:not([data-gx-auto]):not([data-gx-state]),[data-gx-el][data-gx-state="loading"]:not([data-gx-auto])').length;
     }
+    // 0 = bekle, 1 = hazir, 2 = tablo kurulu ama gizli (yeni / misafir calisma alani: ekranda Architect sablonlari var)
     function ready() {
-      if (!sawEl || pending()) return false;
-      var hasTable = !!api.mounted.table;
-      if (!hasTable) return true;
-      return !!D.querySelector('.handsontable .htCore tbody tr,.dt-empty-state');
+      if (!sawEl || pending()) return 0;
+      if (!api.mounted.table) return 1;
+      if (D.querySelector('.handsontable .htCore tbody tr,.dt-empty-state')) return 1;
+      var tw = D.getElementById('dynamic-table-wrapper');
+      if (tw && !tw.getClientRects().length) return 2;
+      return 0;
     }
     api.appVeil = { on: true, close: close };
     try {
@@ -492,8 +495,10 @@
     poll = setInterval(function () {
       if (closed) return;
       if (now() - t0 > VEIL_MAX_MS) { close('timeout'); return; }
-      okTicks = ready() ? okTicks + 1 : 0;
-      if (okTicks >= 2) close('ready');   // 2 x 150 ms ust uste: element kurulup ilk cizimini bitirsin
+      var r = ready();
+      okTicks = r ? okTicks + 1 : 0;
+      // hazir: 2 x 150 ms ust uste (ilk cizim bitsin); tablo gizli: 5 x 150 ms (Bubble grubu gec acilirsa erken kalkmasin)
+      if (okTicks >= (r === 2 ? 5 : 2)) close(r === 2 ? 'ready-no-table' : 'ready');
     }, 150);
     setTimeout(function () { close('timeout'); }, VEIL_MAX_MS + 500);
   })();

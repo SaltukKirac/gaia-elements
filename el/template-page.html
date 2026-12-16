@@ -222,13 +222,13 @@
   @media(max-width:640px),(pointer:coarse){.browse-select{font-size:16px}}   /* iPhone and iPad zoom the page into a field with text under 16px */
   /* pagination — e-commerce product-listing style; renders one page of cards so the DOM stays light */
   .browse-pager{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px;max-width:980px;margin:38px auto 0}
-  .browse-pager button{min-width:40px;height:40px;padding:0 12px;border:1px solid var(--line);background:#fff;border-radius:var(--gx-r-md,10px);font-family:var(--font);font-size:14px;font-weight:600;color:var(--ink);cursor:pointer;transition:border-color .18s,background .18s,color .18s,box-shadow .18s}
+  .browse-pager button{min-width:44px;height:44px;padding:0 12px;border:1px solid var(--line);background:#fff;border-radius:var(--gx-r-md,10px);font-family:var(--font);font-size:14px;font-weight:600;color:var(--ink);cursor:pointer;transition:border-color .18s,background .18s,color .18s,box-shadow .18s}
   .browse-pager button:hover:not(:disabled):not(.on){border-color:#C7D2FE;background:#F8FAFC}
   .browse-pager button.on{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 2px 8px rgba(99,102,241,.35);cursor:default}
   .browse-pager button:disabled{opacity:.4;cursor:default}
   .browse-pager .browse-pager-nav{font-size:19px;line-height:1;font-weight:400}
   .browse-pager .browse-pager-gap{min-width:26px;text-align:center;color:var(--sec);user-select:none;pointer-events:none}
-  @media(max-width:520px){.browse-pager button{min-width:36px;height:36px;padding:0 9px;font-size:13px}.browse-pager{gap:5px}}
+  @media(max-width:520px){.browse-pager button{min-width:44px;height:44px;padding:0 8px;font-size:14px}.browse-pager{gap:6px}.browse-pager .browse-pager-gap{min-width:20px}}   /* UXK-PAGER: 44 px hedef; dar ekranda pencere daralir (browsePageWindow), tek satir */
   /* bcard = faithful port of GAD .tmpl-card */
   .bcard{background:#fff;border:1px solid #EDEFF3;border-radius:14px;padding:12px 12px 14px;text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:10px;position:relative;cursor:pointer;transition:border-color .2s,box-shadow .25s,transform .2s}
   .bcard:hover{border-color:#C7D2FE;box-shadow:0 8px 28px -12px rgba(99,102,241,.22),0 2px 8px -2px rgba(15,23,42,.06);transform:translateY(-2px);text-decoration:none}
@@ -2461,7 +2461,17 @@ html #gxRail.gxr3 .gx3-burger{display:none}
   // Compact page-number window with … gaps (e-commerce style): always show first/last,
   // a small window around the current page, and ellipses for the rest.
   function browsePageWindow(cur,count){
-    var out=[],i;
+    var out=[],i,narrow=false;
+    try{narrow=window.matchMedia('(max-width:520px)').matches;}catch(e){}
+    // UXK-PAGER: 375 px'te 44 px dugmeyle en cok 6 dugme + 1 bosluk sigar (eskiden 5. sayfada iki satira kiriliyordu)
+    if(narrow&&count>4){
+      out.push(1);
+      if(cur<=2){out.push(2,3,'\u2026');}
+      else if(cur>=count-1){out.push('\u2026',count-2,count-1);}
+      else{out.push(cur===3&&count>5?2:'\u2026',cur,cur===count-2&&cur!==3?count-1:'\u2026');}
+      out.push(count);
+      return out;
+    }
     if(count<=7){for(i=1;i<=count;i++)out.push(i);return out;}
     var lo=Math.max(2,cur-1),hi=Math.min(count-1,cur+1);
     if(cur<=3){lo=2;hi=4;}
