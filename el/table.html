@@ -7091,7 +7091,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     // a folder the person dropped and Gaia has not organized yet: show what was found, rename only after "Organize"
     if (s.kk && s.kk.kaynak === 'birak' && !s.kk.duzen && !s.onay && p.tasi.length) {
       s.st = 'ask'; s.dir = null; s.yaz = false;
-      s.plan = { var: p.sonuc.filter(x => x.tur === 'var').length, tasi: p.tasi.length, yeni: p.yeni.length, olur: p.tasiOlur, bos: p.tasiOlur ? (p.bos || []).length : 0 };
+      s.plan = { var: p.sonuc.filter(x => x.tur === 'var').length, tasi: p.tasi.length, yeni: p.yeni.length, olur: p.tasiOlur, bos: p.tasiOlur ? (p.bos || []).length : 0, kopya: (p.kopya || []).length };
       s.exp = Date.now() + 14 * 60000;   // the list's links work for 15 min; after that "Klasör" starts again
       dtSiraliPaint(id);
       if (!dtIslerOn()) showWakeToast('Klasör: ' + s.plan.var + ' of ' + s.n + ' files found in ' + s.klasor + '. Press Organize on the row to put them in office order.', 'success');
@@ -7650,7 +7650,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     try { boy = parseInt(r.headers && typeof r.headers.get === 'function' ? r.headers.get('content-length') : '', 10); } catch (e) {}
     if (boy >= 0) {
       const aday = c.yerel.filter(y => serbest(y) && y.boy === boy && dtKkUzantiUyar(y.ad, hedef.ad));
-      if (!aday.length) { kes(); return { tur: 'yeni' }; }
+      if (!aday.length) { kes(); return { tur: 'yeni', boy }; }
       const yerinde = aday.find(y => y.yol.toLowerCase() === hedef.yol.toLowerCase());
       if (yerinde) { kes(); return al(yerinde); }   // same name, same size: an earlier Klasör wrote it
       if (aday.length === 1 && boy >= DT_KK_OZET_ALT && dtKkUzanti(aday[0].ad) && dtKkUzanti(aday[0].ad) === dtKkUzanti(hedef.ad)) { kes(); return al(aday[0]); }   // B12: size alone only for the same type
@@ -7667,7 +7667,58 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (!y.oz) { try { y.oz = await dtKkOzet(await y.f.arrayBuffer()); } catch (e) { y.oz = '-'; } }
       if (oz && y.oz === oz && serbest(y)) return al(y);
     }
-    return { tur: 'yeni', buf: buf.byteLength <= DT_KK_TAMPON_MAX ? buf : null };
+    return { tur: 'yeni', boy: buf.byteLength, buf: buf.byteLength <= DT_KK_TAMPON_MAX ? buf : null };
+  }
+  // KK-OZGUN (16.12, KARLA: "hepsini isimlendirmesi lazım", "aynı evrakları DİĞER diye kopyalıyor"): the form makes a big photo smaller
+  // before it uploads it, so Gaia's copy is not the folder's photo byte for byte. It was not found: the folder's photo kept its own name
+  // and Gaia's smaller copy was written next to it under the office name ("DİĞER (n)" when the claim gave it no type). A listed photo
+  // whose name in Gaia (f.ozgun, the uploaded file's name) is the name of exactly one free photo here, that photo larger, is that photo.
+  // A copy Gaia wrote earlier (it matched Gaia's bytes, it has another name) beside that original goes: the original gets the office
+  // name and the copy is removed (p.kopya). → how many photos were paired
+  function dtKkOzgunEsle(c, sonuc) {
+    const fotoUz = (a) => /^(jpg|png|webp)$/.test(dtKkUzanti(a));
+    const adK = (a) => String(a || '').normalize('NFC').toLocaleLowerCase('tr').trim();
+    const ozgun = (f) => { const a = String((f && f.ozgun) || '').split(/[\/\\]/).pop(); return a && fotoUz(a) ? adK(a) : ''; };
+    const kac = new Map();
+    sonuc.forEach(x => { const o = ozgun(x.f); if (o) kac.set(o, (kac.get(o) || 0) + 1); });
+    const aday = (o, boy) => {
+      const l = c.yerel.filter(y => !c.alinan.has(y) && adK(y.ad) === o && !(boy >= 0 && !(y.boy > boy)));
+      return l.length === 1 ? l[0] : null;
+    };
+    let n = 0;
+    const kopya = [];
+    for (const x of sonuc) {
+      const o = ozgun(x.f);
+      if (!o || kac.get(o) !== 1) continue;   // two listed photos of one name: which is which is not known
+      if (x.tur === 'yeni') {
+        const y = aday(o, Number.isFinite(x.boy) ? x.boy : -1);
+        if (!y) continue;
+        c.alinan.add(y);
+        x.tur = 'var'; x.y = y; x.buf = null; x.ozgun = true; n++;
+      } else if (x.tur === 'var' && x.y && adK(x.y.ad) !== o && fotoUz(x.y.ad)) {
+        const y = aday(o, x.y.boy);
+        if (!y) continue;
+        c.alinan.add(y);   // the copy stays taken: it is not one of the person's files that stay
+        kopya.push(x.y);
+        x.kopya = x.y; x.y = y; x.ozgun = true; n++;
+      }
+    }
+    c.kopya = kopya;
+    return n;
+  }
+  // KK-OZGUN: Gaia's earlier copies of photos whose original is here (the original takes the office name) → how many were removed
+  async function dtKkKopyaSil(c, l) {
+    let n = 0;
+    for (const y of (l || [])) {
+      try {
+        let d = c.root;
+        for (const a of (y.parca || [])) d = await d.getDirectoryHandle(a);
+        await d.removeEntry(y.ad);
+        c.dolu.delete(y.yol.toLowerCase());
+        n++;
+      } catch (e) {}
+    }
+    return n;
   }
   // phase A: which listed files are there already (k counts the found ones). → { c, sonuc, tasi, yeni, tasiOlur } | { hata } | { iptal }
   async function dtKkBak(id, bicim, s, root, files) {
@@ -7689,6 +7740,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       }
     }));
     if (!canli()) return { iptal: true };
+    try { const eslenen = sonuc.filter(x => x.tur === 'yeni').length; if (dtKkOzgunEsle(c, sonuc)) { s.k += eslenen - sonuc.filter(x => x.tur === 'yeni').length; dtSiraliPaint(id); } } catch (e) { c.kopya = []; }   // KK-OZGUN
     // in place: the office order name, or its " (2)" form while a file of the person's own holds that name (it would only come back)
     const kalan = new Set(yerel.filter(y => !c.alinan.has(y)).map(y => y.yol.toLowerCase()));   // files that stay as they are
     sonuc.forEach(x => { if (x.tur === 'var' && x.y.yol.toLowerCase() === x.hedef.yol.toLowerCase()) kalan.add(x.y.yol.toLowerCase()); });
@@ -7702,9 +7754,14 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     };
     // B12 (Ömer 08.12: .json / .txt / .zip became "DİĞER (n)", one lost its extension): files that are not documents are never renamed,
     // and a file never gets a name of another type (or none)
-    const tasi = sonuc.filter(x => x.tur === 'var' && !yerinde(x) && !dtKkDokunma(x.y.ad) && dtKkUzanti(x.y.ad) === dtKkUzanti(x.hedef.ad));
+    const tasiBul = () => sonuc.filter(x => x.tur === 'var' && !yerinde(x) && !dtKkDokunma(x.y.ad) && dtKkUzanti(x.y.ad) === dtKkUzanti(x.hedef.ad));
+    let tasi = tasiBul();
     const yeni = sonuc.filter(x => x.tur === 'yeni');
-    return { c, sonuc, tasi, yeni, tasiOlur: tasi.length > 0 && tasi.every(x => x.y.h && typeof x.y.h.move === 'function'), bos: dtKkBosaKalan(yerel, tasi, yeni) };
+    const tasiOlur = tasi.length > 0 && tasi.every(x => x.y.h && typeof x.y.h.move === 'function');
+    // KK-OZGUN: a copy goes only when its original is renamed in its place (else the found file is the copy, as before)
+    const kopya = tasiOlur ? (c.kopya || []).filter(k => tasi.some(x => x.kopya === k)) : [];
+    if (!tasiOlur && sonuc.some(x => x.kopya)) { sonuc.forEach(x => { if (x.kopya) { c.alinan.delete(x.y); x.y = x.kopya; x.kopya = null; } }); tasi = tasiBul(); }
+    return { c, sonuc, tasi, yeni, tasiOlur, kopya, bos: dtKkBosaKalan(yerel, tasi, yeni) };
   }
   // 09.12-B (Ömer: "düzenleme sıfırdan yeni bir düzen kurmalı; boşalan klasörler silinmeli, bu önceden gösterilip onaylanmalı"): the sub
   // folders the moves leave with no file at all (outermost ones only; the record's folder itself never). Shown in the Organize plan,
@@ -7820,6 +7877,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (s.kk && s.kk.koru) { /* KLASOR-BAGLA: a linked folder keeps the person's names (found files are only counted) */ }
     else if (p.tasi.length && p.tasiOlur) {
       p.c.gunluk = async () => { if (s.kk) { s.kk.geri = geri; await dtKkKaydet(id, s.kk); } };
+      if ((p.kopya || []).length) { try { s.kopyaSilindi = await dtKkKopyaSil(p.c, p.kopya); } catch (e) {} }   // KK-OZGUN
       const t = await dtKkTasi(p.c, p.tasi, geri);
       s.tasindi = t.yerinde; s.olmadi = t.olmadi; s.olmadiNeden = t.neden || '';
       if (t.yerinde && (p.bos || []).length) { try { s.bosSilindi = await dtKkBosTemizle(p.c.root, p.bos); } catch (e) {} }   // 09.12-B
@@ -7849,6 +7907,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       + (s.onarildi ? ', ' + dtKkSay(s.onarildi, 'data file') + (s.onarildi === 1 ? ' got its' : ' got their') + ' own name back' : '')   // ONAR
       + (s.adsiz ? ', ' + s.adsiz + ' kept their names (this browser cannot rename)' : '')
       + (s.olmadi ? ', ' + dtKkSay(s.olmadi, 'file') + ' could not be renamed (' + dtKkTasiNeden(s.olmadiNeden) + ')' : '')
+      + (s.kopyaSilindi ? ', ' + dtKkSay(s.kopyaSilindi, 'duplicate photo') + ' removed (the original took its name)' : '')   // KK-OZGUN
       + (s.bosSilindi ? ', ' + dtKkSay(s.bosSilindi, 'emptied folder') + ' removed' : '') + ' in ' + s.klasor + atla;   // 09.12-B
   }
   // 09.12-B (Ömer: "klasördeki ad ile portaldaki ad farklı, neden iki ad olduğu açık olmalı"): under the Organize card, one line
@@ -7865,7 +7924,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const p = s.plan || { var: 0, tasi: 0, yeni: 0, olur: true };
     return p.var + ' of ' + s.n + ' files found in ' + s.klasor + '. Organize ' + (p.olur ? 'gives ' + dtKkSay(p.tasi, 'file') + ' the office order name' : 'cannot rename in this browser, it only adds the missing ones')
       + (p.yeni ? ' and adds ' + p.yeni + ' missing' : '') + (p.olur && p.bos ? ', and removes ' + dtKkSay(p.bos, 'emptied folder') : '')   // 09.12-B
-      + (p.olur && p.bos ? '. No file is deleted; Undo puts the old names and folders back.' : '. Nothing is deleted; Undo puts the old names back.');
+      + (p.olur && p.kopya ? ', and removes ' + dtKkSay(p.kopya, 'duplicate photo') + ' Gaia wrote earlier (the original is kept)' : '')   // KK-OZGUN
+      + (p.olur && p.kopya ? '. Undo puts the old names back.' : p.olur && p.bos ? '. No file is deleted; Undo puts the old names and folders back.' : '. Nothing is deleted; Undo puts the old names back.');
   }
   // --- Undo: the logged moves backwards; a name taken in the meantime gets " (2)"
   async function dtKkDosya(root, yol) {
