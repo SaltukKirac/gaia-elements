@@ -14472,7 +14472,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // Speed: pages travel columnar (names once) and only the shown columns; the last rows of a small screen are cached
   // in memory (instant return, refreshed in the background); a thin progress bar and a soft opacity swap keep it calm.
   // ═══════════════════════════════════════════════════════════════════════════
-  const AYNA = { windowSize: 200, fullLoadMax: 600, pageSize: 1500, maxRows: 20000, timeoutMs: 45000, screenWaitMs: 30000, screenHoldMs: 6000, renderEveryMs: 1200, cacheTtlMs: 10 * 60000, pageCacheTtlMs: 2 * 60000,
+  const AYNA = { windowSize: 200, fullLoadMax: 600, pageSize: 1500, maxRows: 20000, timeoutMs: 45000, screenWaitMs: 30000, renderEveryMs: 1200, cacheTtlMs: 10 * 60000, pageCacheTtlMs: 2 * 60000,
                  loading: false, seq: 0, last: null, stats: null, screenKey: '', cfg: null, cache: new Map(),
                  win: null, criteria: { where: null, text: '', order_by: '' }, critKey: '', pageCache: new Map(), cacheGen: 0, distinct: new Map(), hooked: [], fields: [] };
   /* TIDY-KEEP (29.10, Ömer): the memory cache dies with the page, so a reload while the free-plan server sleeps showed an
@@ -14570,6 +14570,12 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     // Liste (a dosyaliste id), stage_id = the page's Surec (a dosya_stages id): #bubble-options and the plugin globals carry
     // only these two, and the server resolves the table from either (a list → its rows by membership, a stage → its rows).
     const screen = pick(config.screen_id, ag.screen_id);
+    // GX-SCREEN-HOLD (16.12): /app's config carries a "screen_id" key that stays EMPTY until a workspace is chosen (Bubble's
+    // Group is-sureci state). The list / stage fallbacks below (#bubble-options, plugin globals) then held another
+    // workspace's list: the table painted its rows first (16.12 screen recording: 506 rows, then the right Inbox). An empty
+    // screen_id key now means "no screen yet": the table waits quietly for the screen; the shell (app-rail readCtx, same rule)
+    // sees no table either, so its OPEN-FIRST opens the person's first workspace. Pages without the key are unchanged.
+    if (!screen && config && Object.prototype.hasOwnProperty.call(config, 'screen_id')) return { screen: '', list: '', stage: '', any: false, key: '||', hold: true };
     let list = pick(config.list_id, ag.list_id), stage = pick(config.stage_id, ag.stage_id);
     if (!list && !stage) { try { const sl = _readBubbleOptionsStageList(); list = sl.list_id; stage = sl.stage_id; } catch (e) {} }
     if (!list && !stage) { try { list = String(window.__GAD_LIST_ID__ || '').trim(); stage = String(window.__GAD_STAGE_ID__ || '').trim(); } catch (e) {} }
@@ -14592,7 +14598,6 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (!AYNA.cfg || !aynaAlive()) return;
       const scr = aynaScreenOf(AYNA.cfg);
       if (!scr.any || scr.key === AYNA.screenKey) return;
-      if (!scr.screen && AYNA.holdUntil && Date.now() < AYNA.holdUntil) return;   // GX-SCREEN-HOLD: aynaLoad is waiting for screen_id (else a reload loop)
       // GX-FILTRE-SUREC: the page moved to another process without a new table config → the old filters go with it
       // (only when a screen was showing; a screen id that lands late is the same view)
       if (AYNA.screenKey && !window.__gxKeepFilters) dtResetDataView(true);
@@ -15981,25 +15986,18 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const t0 = Date.now();
     let rows = [], offset = 0, total = null, pages = 0, fresh = null, table = null, preview = false, painted = false, fromCache = false, lastPaint = 0, paintedRows = -1, freshS;   // AYNA-LIVE: undefined = the answer said nothing (an older server)
     try {
-      // GX-SCREEN-HOLD (16.12): /app's config carries a "screen_id" key that is EMPTY until Bubble's selected screen
-      // (Group is-sureci state) lands a few seconds after load. Falling back to list_id / stage_id (#bubble-options, plugin
-      // globals) then painted another workspace's rows first (16.12 screen recording: 506 rows, then the right Inbox). An
-      // empty screen_id key now waits up to screenHoldMs for the real screen (a new config reloads us); only then the old
-      // list / stage fallback (a user who never picks a screen still gets it). Pages without the key are unchanged.
-      const holdUntil = (config && Object.prototype.hasOwnProperty.call(config, 'screen_id') && !scr.screen) ? Date.now() + AYNA.screenHoldMs : 0;
-      AYNA.holdUntil = holdUntil;
-      const scrReady = () => scr.any && !(holdUntil && !scr.screen && Date.now() < holdUntil);
-      if (!scrReady()) {   // wait for the screen id: config screen_id / list_id / stage_id, #bubble-options, plugin globals
-        // a hold keeps the rows already on screen (GX-SNAP's saved table, the same user's latest) instead of blanking them
-        if (!(holdUntil && state.rawRows && state.rawRows.length)) { setTableData([], columns); aynaSetStatus('waiting'); }
+      if (!scr.any) {   // wait for the screen id: config screen_id / list_id / stage_id, #bubble-options, plugin globals
+        setTableData([], columns);
+        aynaSetStatus(scr.hold ? '' : 'waiting');   // GX-SCREEN-HOLD: no workspace chosen yet, the shell's bar says so
         const until = Date.now() + AYNA.screenWaitMs;
-        while (!scrReady() && Date.now() < until) {
+        while (!scr.any && Date.now() < until) {
           await new Promise(res => setTimeout(res, 400));
           if (seq !== AYNA.seq || !aynaAlive()) return;
           scr = aynaScreenOf(config);
         }
         if (seq !== AYNA.seq) return;
         if (!scr.any) {
+          if (scr.hold) { aynaSetStatus(''); log('[AYNA] no workspace chosen yet (empty screen_id)'); return; }   // GX-SCREEN-HOLD: not an error
           const fb = Array.isArray(config.data) ? config.data : [];
           AYNA.last = { error: 'no-screen', message: 'no screen id on this page (put screen_id, or list_id / stage_id, in the table config)', fallback: fb.length };
           if (fb.length) setTableData(fb, columns);
