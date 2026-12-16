@@ -609,8 +609,9 @@
     // Bu kipte sure alt siniri yok (Saltuk 16.12: "ekranin tamamlandigiyla alakali tetiklemeyle bitecekse saniye kisitina gerek yok"):
     // ortu sayfa SON duzenine oturunca kalkar: tablo satiri / bos durum + kabuk rayi
     // kurulu (ya da bu sayfada ray yok / Start yuzeyi) + sol dok isteniyorsa yerinde + tablo kutusu 5 tur (750 ms) kimildamadi.
-    // SETTLE_MAX yalniz emniyet: sinyal hic gelmezse kullanici ortunun altinda kalmasin. Simdilik yalniz deneme kanallarinda (main disi) ya da localStorage gx_app_veil = 'settle'.
-    var SETTLE_MAX = 15000, settle = channel !== 'main' || f === 'settle';
+    // SETTLE_MAX yalniz emniyet: sinyal hic gelmezse kullanici ortunun altinda kalmasin. 16.12.2026 aksam: butun kanallarda
+    // (Saltuk ilk-tablo'da denedi: "bu kez oldu"). Eski sabit 3 sn: localStorage gx_app_veil = 'fixed'.
+    var SETTLE_MAX = 15000, settle = f !== 'fixed';
     // Sayfa kimin: 1 = oturum sahibi kendi /app/<id> sayfasinda, 0 = misafir / baskasinin sayfasi, -1 = henuz belli degil
     // (Bubble /app -> /app/<id> adresini ~1,5 sn'de yazar).
     function owner() {

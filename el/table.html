@@ -1764,6 +1764,8 @@
 #gx-isler .is-queued .gx-is-dot { background: #94a3b8; }
 #gx-isler .is-done .gx-is-dot { background: var(--is-ok); }
 #gx-isler .is-error .gx-is-dot { background: var(--is-err); }
+#gx-isler .gx-is-card.is-done.is-uyari { border-left-color: var(--is-err); }   /* test 11 B2: a refusal with a way on (Place not chosen) */
+#gx-isler .is-done.is-uyari .gx-is-dot { background: var(--is-err); }
 #gx-isler .gx-is-title { flex: 0 0 auto; font-weight: 600; }
 #gx-isler .gx-is-sub { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--is-ink-2); }
 #gx-isler .gx-is-x {
@@ -6865,7 +6867,11 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const id = rowIdOf(raw);
     if (!id || DT_SIRALI_FMT.indexOf(bicim) < 0) return;
     const key = dtSiraliKey(id, bicim), cur = _dtSirali.get(key);
-    if (cur && cur.st === 'working') return;   // double press: the job already runs
+    // test 11 N2 (15.12 Ömer: "Yeri değiştir'e basınca hiçbir şey olmuyor, Console'a satır düşmüyor"): a press that does nothing says why
+    // (console + a short note), never silently
+    const basis = kip !== 'oto';
+    const sessiz = (neden, not) => { try { console.info('[GX-SIRALI] press not started: ' + neden); } catch (e) {} if (basis && not) { try { showWakeToast(not, 'success'); } catch (e) {} } };
+    if (cur && cur.st === 'working') { sessiz('already running', ''); return; }   // double press: the job already runs
     if (cur && cur.st === 'done' && cur.url && Date.now() < cur.exp) { window.open(cur.url, '_blank', 'noopener'); return; }
     // GX-INDIR-ZIP (19.11, test: "Klasör indirilmiyor ... toplu indirme kısmı olsa güzel olur"): kip 'zip' = "Download all" in the
     // explorer: one numbered ZIP from the server, no folder dialog, no permission prompt (works in any browser)
@@ -6876,15 +6882,16 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     let dir = null, zip = false, kk = null;
     if (zipKip) zip = true;
     else if (bicim === 'klasor') {
-      if (_dtSiraliPicking) return;
+      if (_dtSiraliPicking) { sessiz('another folder step is open', 'Gaia is still opening a folder. Press again in a moment.'); return; }
       const bag = dtSiraliCanFolder() ? dtKkAl(id) : null;
       if (kip === 'oto' && !bag) return;
       if (!bag && kip !== 'burada' && dtKkPaylas() && dtKkSecDurumu(raw, bicim)) return;   // the folder is with a colleague: ask or download here
       if (bag) {
         // KAYIT-KLASOR: the record's own folder; no place is asked. Asks for write access once (a small prompt) when needed.
-        _dtSiraliPicking = true;
+        // test 11 N2: a background sync (oto) no longer holds the press lock while it checks its permission, so a press is never refused for it
+        if (basis) _dtSiraliPicking = true;
         let ok = false;
-        try { ok = await dtKkIzin(bag.h, kip !== 'oto'); } finally { _dtSiraliPicking = false; }
+        try { ok = await dtKkIzin(bag.h, kip !== 'oto'); } finally { if (basis) _dtSiraliPicking = false; }
         if (!ok) {
           if (kip === 'oto') return;
           const s0 = { raw: raw, etiket: dtIslerEtiket(raw), st: 'error', bicim: bicim, k: 0, n: 0, skipped: [], skippedCount: 0, klasor: dtSiraliAd(bag.ad), kk: bag, msg: '' };
@@ -7084,7 +7091,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     // a folder the person dropped and Gaia has not organized yet: show what was found, rename only after "Organize"
     if (s.kk && s.kk.kaynak === 'birak' && !s.kk.duzen && !s.onay && p.tasi.length) {
       s.st = 'ask'; s.dir = null; s.yaz = false;
-      s.plan = { var: p.sonuc.filter(x => x.tur === 'var').length, tasi: p.tasi.length, yeni: p.yeni.length, olur: p.tasiOlur, bos: p.tasiOlur ? (p.bos || []).length : 0 };
+      s.plan = { var: p.sonuc.filter(x => x.tur === 'var').length, tasi: p.tasi.length, yeni: p.yeni.length, olur: p.tasiOlur, bos: p.tasiOlur ? (p.bos || []).length : 0, kopya: (p.kopya || []).length };
       s.exp = Date.now() + 14 * 60000;   // the list's links work for 15 min; after that "Klasör" starts again
       dtSiraliPaint(id);
       if (!dtIslerOn()) showWakeToast('Klasör: ' + s.plan.var + ' of ' + s.n + ' files found in ' + s.klasor + '. Press Organize on the row to put them in office order.', 'success');
@@ -7376,8 +7383,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       const kart = tur === 'birak'
         ? { title: 'Adding your folders', line: 'Gaia adds these folders, but cannot keep them in office order on this computer: they are on a network place that websites may not open (a D$ share, a server name with Turkish letters, a Remote Desktop drive). Share the folder as \\\\SERVER\\EKSPERTIZ to keep them in order.' }
         : tur === 'klasor'
-          ? { title: 'Place not chosen', line: 'If Chrome said it cannot open that folder because it contains system files, you picked the Desktop or Documents folder itself, or a network place that websites may not open. Pick or make a folder inside it, or get the files as one download.', altLabel: 'Download as one file' }
-          : { title: 'Folders not added', line: 'If Chrome said it cannot open that folder because it contains system files, you picked the Desktop or Documents folder itself, or a network place that websites may not open. Pick a folder inside it, or choose it another way: the files are added the same.', altLabel: 'Choose another way' };
+          ? { title: 'Place not chosen', uyari: true, line: 'If Chrome said it cannot open that folder because it contains system files, you picked the Desktop or Documents folder itself, or a network place that websites may not open. Pick or make a folder inside it, or get the files as one download.', altLabel: 'Download as one file' }
+          : { title: 'Folders not added', uyari: true, line: 'If Chrome said it cannot open that folder because it contains system files, you picked the Desktop or Documents folder itself, or a network place that websites may not open. Pick a folder inside it, or choose it another way: the files are added the same.', altLabel: 'Choose another way' };
       dtIslerSet('kk-ag:' + tur, Object.assign({ sub: '', state: 'done', k: 0, n: 0, href: '', msg: '', onRetry: null, anaLabel: '', onAna: null }, kart, { onAlt: typeof alt === 'function' && kart.altLabel ? alt : null, altLabel: typeof alt === 'function' ? (kart.altLabel || '') : '' }));
     } catch (e) {}
   }
@@ -7590,7 +7597,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const ad = dtSiraliAd(f && f.name) || ('Evrak ' + (i + 1));
     let parca = String((f && f.klasor) || '').split(/[\/\\]+/).map(dtSiraliAd).filter(Boolean).slice(0, 3);
     const v = (varsayilan && typeof varsayilan === 'object') ? ((f && f.foto === true) ? varsayilan.foto : varsayilan.evrak) : varsayilan;
-    if (!parca.length && v) parca = [v];
+    // FOTO-KOK (15.12 Saltuk: "ekspertiz fotoğrafları klasörde değil, direkt iki klasörün yanında olacak"): the company layout says
+    // kok (the record folder's top, on purpose): no default Evraklar / Fotoğraflar folder for this file
+    if (!parca.length && v && !(f && f.kok === true)) parca = [v];
     return { parca, ad, yol: parca.concat(ad).join('/') };
   }
   // the default sub folder of a record folder: an evrak / evraklar folder already there (its own spelling), else "Evraklar".
@@ -7643,7 +7652,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     try { boy = parseInt(r.headers && typeof r.headers.get === 'function' ? r.headers.get('content-length') : '', 10); } catch (e) {}
     if (boy >= 0) {
       const aday = c.yerel.filter(y => serbest(y) && y.boy === boy && dtKkUzantiUyar(y.ad, hedef.ad));
-      if (!aday.length) { kes(); return { tur: 'yeni' }; }
+      if (!aday.length) { kes(); return { tur: 'yeni', boy }; }
       const yerinde = aday.find(y => y.yol.toLowerCase() === hedef.yol.toLowerCase());
       if (yerinde) { kes(); return al(yerinde); }   // same name, same size: an earlier Klasör wrote it
       if (aday.length === 1 && boy >= DT_KK_OZET_ALT && dtKkUzanti(aday[0].ad) && dtKkUzanti(aday[0].ad) === dtKkUzanti(hedef.ad)) { kes(); return al(aday[0]); }   // B12: size alone only for the same type
@@ -7660,7 +7669,58 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (!y.oz) { try { y.oz = await dtKkOzet(await y.f.arrayBuffer()); } catch (e) { y.oz = '-'; } }
       if (oz && y.oz === oz && serbest(y)) return al(y);
     }
-    return { tur: 'yeni', buf: buf.byteLength <= DT_KK_TAMPON_MAX ? buf : null };
+    return { tur: 'yeni', boy: buf.byteLength, buf: buf.byteLength <= DT_KK_TAMPON_MAX ? buf : null };
+  }
+  // KK-OZGUN (16.12, KARLA: "hepsini isimlendirmesi lazım", "aynı evrakları DİĞER diye kopyalıyor"): the form makes a big photo smaller
+  // before it uploads it, so Gaia's copy is not the folder's photo byte for byte. It was not found: the folder's photo kept its own name
+  // and Gaia's smaller copy was written next to it under the office name ("DİĞER (n)" when the claim gave it no type). A listed photo
+  // whose name in Gaia (f.ozgun, the uploaded file's name) is the name of exactly one free photo here, that photo larger, is that photo.
+  // A copy Gaia wrote earlier (it matched Gaia's bytes, it has another name) beside that original goes: the original gets the office
+  // name and the copy is removed (p.kopya). → how many photos were paired
+  function dtKkOzgunEsle(c, sonuc) {
+    const fotoUz = (a) => /^(jpg|png|webp)$/.test(dtKkUzanti(a));
+    const adK = (a) => String(a || '').normalize('NFC').toLocaleLowerCase('tr').trim();
+    const ozgun = (f) => { const a = String((f && f.ozgun) || '').split(/[\/\\]/).pop(); return a && fotoUz(a) ? adK(a) : ''; };
+    const kac = new Map();
+    sonuc.forEach(x => { const o = ozgun(x.f); if (o) kac.set(o, (kac.get(o) || 0) + 1); });
+    const aday = (o, boy) => {
+      const l = c.yerel.filter(y => !c.alinan.has(y) && adK(y.ad) === o && !(boy >= 0 && !(y.boy > boy)));
+      return l.length === 1 ? l[0] : null;
+    };
+    let n = 0;
+    const kopya = [];
+    for (const x of sonuc) {
+      const o = ozgun(x.f);
+      if (!o || kac.get(o) !== 1) continue;   // two listed photos of one name: which is which is not known
+      if (x.tur === 'yeni') {
+        const y = aday(o, Number.isFinite(x.boy) ? x.boy : -1);
+        if (!y) continue;
+        c.alinan.add(y);
+        x.tur = 'var'; x.y = y; x.buf = null; x.ozgun = true; n++;
+      } else if (x.tur === 'var' && x.y && adK(x.y.ad) !== o && fotoUz(x.y.ad)) {
+        const y = aday(o, x.y.boy);
+        if (!y) continue;
+        c.alinan.add(y);   // the copy stays taken: it is not one of the person's files that stay
+        kopya.push(x.y);
+        x.kopya = x.y; x.y = y; x.ozgun = true; n++;
+      }
+    }
+    c.kopya = kopya;
+    return n;
+  }
+  // KK-OZGUN: Gaia's earlier copies of photos whose original is here (the original takes the office name) → how many were removed
+  async function dtKkKopyaSil(c, l) {
+    let n = 0;
+    for (const y of (l || [])) {
+      try {
+        let d = c.root;
+        for (const a of (y.parca || [])) d = await d.getDirectoryHandle(a);
+        await d.removeEntry(y.ad);
+        c.dolu.delete(y.yol.toLowerCase());
+        n++;
+      } catch (e) {}
+    }
+    return n;
   }
   // phase A: which listed files are there already (k counts the found ones). → { c, sonuc, tasi, yeni, tasiOlur } | { hata } | { iptal }
   async function dtKkBak(id, bicim, s, root, files) {
@@ -7682,6 +7742,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       }
     }));
     if (!canli()) return { iptal: true };
+    try { const eslenen = sonuc.filter(x => x.tur === 'yeni').length; if (dtKkOzgunEsle(c, sonuc)) { s.k += eslenen - sonuc.filter(x => x.tur === 'yeni').length; dtSiraliPaint(id); } } catch (e) { c.kopya = []; }   // KK-OZGUN
     // in place: the office order name, or its " (2)" form while a file of the person's own holds that name (it would only come back)
     const kalan = new Set(yerel.filter(y => !c.alinan.has(y)).map(y => y.yol.toLowerCase()));   // files that stay as they are
     sonuc.forEach(x => { if (x.tur === 'var' && x.y.yol.toLowerCase() === x.hedef.yol.toLowerCase()) kalan.add(x.y.yol.toLowerCase()); });
@@ -7695,9 +7756,14 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     };
     // B12 (Ömer 08.12: .json / .txt / .zip became "DİĞER (n)", one lost its extension): files that are not documents are never renamed,
     // and a file never gets a name of another type (or none)
-    const tasi = sonuc.filter(x => x.tur === 'var' && !yerinde(x) && !dtKkDokunma(x.y.ad) && dtKkUzanti(x.y.ad) === dtKkUzanti(x.hedef.ad));
+    const tasiBul = () => sonuc.filter(x => x.tur === 'var' && !yerinde(x) && !dtKkDokunma(x.y.ad) && dtKkUzanti(x.y.ad) === dtKkUzanti(x.hedef.ad));
+    let tasi = tasiBul();
     const yeni = sonuc.filter(x => x.tur === 'yeni');
-    return { c, sonuc, tasi, yeni, tasiOlur: tasi.length > 0 && tasi.every(x => x.y.h && typeof x.y.h.move === 'function'), bos: dtKkBosaKalan(yerel, tasi, yeni) };
+    const tasiOlur = tasi.length > 0 && tasi.every(x => x.y.h && typeof x.y.h.move === 'function');
+    // KK-OZGUN: a copy goes only when its original is renamed in its place (else the found file is the copy, as before)
+    const kopya = tasiOlur ? (c.kopya || []).filter(k => tasi.some(x => x.kopya === k)) : [];
+    if (!tasiOlur && sonuc.some(x => x.kopya)) { sonuc.forEach(x => { if (x.kopya) { c.alinan.delete(x.y); x.y = x.kopya; x.kopya = null; } }); tasi = tasiBul(); }
+    return { c, sonuc, tasi, yeni, tasiOlur, kopya, bos: dtKkBosaKalan(yerel, tasi, yeni) };
   }
   // 09.12-B (Ömer: "düzenleme sıfırdan yeni bir düzen kurmalı; boşalan klasörler silinmeli, bu önceden gösterilip onaylanmalı"): the sub
   // folders the moves leave with no file at all (outermost ones only; the record's folder itself never). Shown in the Organize plan,
@@ -7813,6 +7879,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (s.kk && s.kk.koru) { /* KLASOR-BAGLA: a linked folder keeps the person's names (found files are only counted) */ }
     else if (p.tasi.length && p.tasiOlur) {
       p.c.gunluk = async () => { if (s.kk) { s.kk.geri = geri; await dtKkKaydet(id, s.kk); } };
+      if ((p.kopya || []).length) { try { s.kopyaSilindi = await dtKkKopyaSil(p.c, p.kopya); } catch (e) {} }   // KK-OZGUN
       const t = await dtKkTasi(p.c, p.tasi, geri);
       s.tasindi = t.yerinde; s.olmadi = t.olmadi; s.olmadiNeden = t.neden || '';
       if (t.yerinde && (p.bos || []).length) { try { s.bosSilindi = await dtKkBosTemizle(p.c.root, p.bos); } catch (e) {} }   // 09.12-B
@@ -7842,6 +7909,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       + (s.onarildi ? ', ' + dtKkSay(s.onarildi, 'data file') + (s.onarildi === 1 ? ' got its' : ' got their') + ' own name back' : '')   // ONAR
       + (s.adsiz ? ', ' + s.adsiz + ' kept their names (this browser cannot rename)' : '')
       + (s.olmadi ? ', ' + dtKkSay(s.olmadi, 'file') + ' could not be renamed (' + dtKkTasiNeden(s.olmadiNeden) + ')' : '')
+      + (s.kopyaSilindi ? ', ' + dtKkSay(s.kopyaSilindi, 'duplicate photo') + ' removed (the original took its name)' : '')   // KK-OZGUN
       + (s.bosSilindi ? ', ' + dtKkSay(s.bosSilindi, 'emptied folder') + ' removed' : '') + ' in ' + s.klasor + atla;   // 09.12-B
   }
   // 09.12-B (Ömer: "klasördeki ad ile portaldaki ad farklı, neden iki ad olduğu açık olmalı"): under the Organize card, one line
@@ -7858,7 +7926,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const p = s.plan || { var: 0, tasi: 0, yeni: 0, olur: true };
     return p.var + ' of ' + s.n + ' files found in ' + s.klasor + '. Organize ' + (p.olur ? 'gives ' + dtKkSay(p.tasi, 'file') + ' the office order name' : 'cannot rename in this browser, it only adds the missing ones')
       + (p.yeni ? ' and adds ' + p.yeni + ' missing' : '') + (p.olur && p.bos ? ', and removes ' + dtKkSay(p.bos, 'emptied folder') : '')   // 09.12-B
-      + (p.olur && p.bos ? '. No file is deleted; Undo puts the old names and folders back.' : '. Nothing is deleted; Undo puts the old names back.');
+      + (p.olur && p.kopya ? ', and removes ' + dtKkSay(p.kopya, 'duplicate photo') + ' Gaia wrote earlier (the original is kept)' : '')   // KK-OZGUN
+      + (p.olur && p.kopya ? '. Undo puts the old names back.' : p.olur && p.bos ? '. No file is deleted; Undo puts the old names and folders back.' : '. Nothing is deleted; Undo puts the old names back.');
   }
   // --- Undo: the logged moves backwards; a name taken in the meantime gets " (2)"
   async function dtKkDosya(root, yol) {
@@ -11281,6 +11350,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // to connect): it counts as running (the panel does not fold itself, "Clear all" keeps it).
   const _dtIsler = new Map();   // id → job (+ tk0 / kk0: first progress seen, for the time left; at: when it was added)
   let _dtIslerKaynak = null, _dtIslerKaynakT = 0, _dtIslerKapali = false;
+  let _dtIslerBasili = 0, _dtIslerBekleyen = false, _dtIslerBasOrtu = false;   // GX-ISLER-BAS (15.12)
   // GX-ISLER-KATLA (13.11): when nothing is running any more the panel folds itself to the small "Activity · 1 ready" pill
   // after a few seconds (it sat over the record form's Document folder); opened by hand it stays open until the person folds it (K2).
   let _dtIslerElle = false, _dtIslerKatlaT = null;
@@ -11352,14 +11422,49 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (!b) return;
       if (b.getAttribute('data-is-act') === 'clear') { dtIslerTemizle(); return; }   // GX-ISLER-TEMIZLE
       const card = b.closest('.gx-is-card'), id = card && card.getAttribute('data-is-id'), j = id && _dtIsler.get(id);
-      if (!j) return;
       const act = b.getAttribute('data-is-act');
+      // GX-ISLER-BAS (15.12, Ömer: "[GX-YER] bir şey çıkmıyor, Yeri değiştir tıklanamıyor gibi"): every card press says itself
+      try { console.info('[GX-ISLER] press', act, id, j ? (act === 'alt' ? typeof j.onAlt : act === 'ana' ? typeof j.onAna : 'ok') : 'no job'); } catch (e) {}
+      if (!j) { dtIslerCiz(); return; }
       if (act === 'hide') { _dtIslerGizli.set(id, j.state); _dtIsler.delete(id); dtIslerCiz(); }
-      else if (act === 'alt' && typeof j.onAlt === 'function') { try { j.onAlt(); } catch (e) {} j.altLabel = ''; j.onAlt = null; dtIslerCiz(); }
+      else if (act === 'alt' && typeof j.onAlt !== 'function') { j.altLabel = ''; dtIslerCiz(); }   // a button left from an older drawing
+      else if (act === 'alt' && typeof j.onAlt === 'function') { try { j.onAlt(); } catch (e) { try { console.warn('[GX-ISLER] card button failed', id, e); } catch (e2) {} } j.altLabel = ''; j.onAlt = null; dtIslerCiz(); }
       else if (act === 'ana' && typeof j.onAna === 'function') { dtIslerKaynak(b); const f = j.onAna, kg = card.querySelector('.gx-is-kod'), deger = kg ? String(kg.value || '') : ''; j.anaLabel = ''; j.onAna = null; try { f(deger); } catch (e) {} dtIslerCiz(); }
       else if (act === 'retry' && typeof j.onRetry === 'function') { dtIslerKaynak(b); try { j.onRetry(); } catch (e) {} }
     });
+    // GX-ISLER-BAS: a card is not drawn again while the pointer is down on the panel (a card replaced between down and up gets no
+    // click: the press seemed to do nothing); the drawing waits for the release
+    r.addEventListener('pointerdown', () => { _dtIslerBasili = Date.now(); }, true);
     document.body.appendChild(r);
+    if (!_dtIslerBasOrtu) {
+      _dtIslerBasOrtu = true;
+      const birak = () => { if (!_dtIslerBasili) return; _dtIslerBasili = 0; setTimeout(() => { if (_dtIslerBekleyen) { _dtIslerBekleyen = false; dtIslerCiz(); } }, 0); };
+      document.addEventListener('pointerup', birak, true);
+      document.addEventListener('pointercancel', birak, true);
+      // GX-ISLER-BAS: something of the page (a floating group, another element's layer) lying over a card button took the press: the
+      // button under it is found by the point and pressed (the press still counts as the person's own, so the folder dialog opens);
+      // the covering element's own click that follows is swallowed once. The console names what covered it.
+      let yut = 0;
+      document.addEventListener('pointerdown', (ev) => {
+        try {
+          const kok = document.getElementById('gx-isler');
+          if (!kok || kok.hidden || (ev.target && kok.contains(ev.target)) || (ev.button !== undefined && ev.button !== 0)) return;
+          const x = ev.clientX, y = ev.clientY;
+          const b = Array.from(kok.querySelectorAll('.gx-is-card [data-is-act], .gx-is-card a.gx-is-btn')).find((e) => { const q = e.getBoundingClientRect(); return q.width && x >= q.left && x <= q.right && y >= q.top && y <= q.bottom; });
+          if (!b) return;
+          const t = ev.target, ad = t ? (t.tagName || '') + (t.id ? '#' + t.id : '') + (t.className && typeof t.className === 'string' ? '.' + t.className.trim().split(/\s+/).slice(0, 3).join('.') : '') : '?';
+          try { console.warn('[GX-ISLER] a page element covers the card button, pressing it:', ad); } catch (e) {}
+          ev.preventDefault(); ev.stopPropagation(); yut = Date.now();
+          b.click();
+        } catch (e) {}
+      }, true);
+      document.addEventListener('click', (ev) => {
+        if (!yut || Date.now() - yut > 1500) return;
+        const kok = document.getElementById('gx-isler');
+        if (kok && ev.target && kok.contains(ev.target)) return;
+        yut = 0; ev.preventDefault(); ev.stopPropagation();
+      }, true);
+    }
     return r;
   }
   // GX-ISLER-TEMIZLE: every finished / failed card goes, like its own ×; running and waiting jobs stay. Returns how many went.
@@ -11399,7 +11504,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (st === 'done' && j.anaLabel && typeof j.onAna === 'function') act += `<button class="gx-is-btn is-primary" type="button" data-is-act="ana">${escapeHtml(j.anaLabel)}</button>`;   // KAYIT-KLASOR
     if (st === 'done' && j.altLabel && typeof j.onAlt === 'function') act += `<button class="gx-is-btn" type="button" data-is-act="alt">${escapeHtml(j.altLabel)}</button>`;
     const x = st === 'done' || st === 'error' ? '<button class="gx-is-x" type="button" data-is-act="hide" aria-label="Hide">&times;</button>' : '';
-    return `<div class="gx-is-card is-${st}" role="listitem" data-is-id="${escapeHtml(id)}" aria-busy="${st === 'working' || st === 'queued' ? 'true' : 'false'}">`
+    return `<div class="gx-is-card is-${st}${j.uyari ? ' is-uyari' : ''}" role="listitem" data-is-id="${escapeHtml(id)}" aria-busy="${st === 'working' || st === 'queued' ? 'true' : 'false'}">`
       + `<div class="gx-is-top"><span class="gx-is-dot" aria-hidden="true"></span><span class="gx-is-title">${escapeHtml(j.title || 'Job')}</span>`
       + (j.sub ? `<span class="gx-is-sub">${escapeHtml(j.sub)}</span>` : '') + x + '</div>'
       + `<div class="gx-is-line">${escapeHtml(line)}${kalan ? ' <span class="gx-is-left">· ' + escapeHtml(kalan) + '</span>' : ''}</div>`
@@ -11410,6 +11515,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   function dtIslerCiz() {
     try {
       if (!dtIslerOn() || !document.body) return;
+      if (_dtIslerBasili && Date.now() - _dtIslerBasili < 3000) { _dtIslerBekleyen = true; return; }   // GX-ISLER-BAS: drawn after the release (a lost release: 3 s)
       let r = document.getElementById('gx-isler');
       if (!_dtIsler.size) { if (r) r.hidden = true; return; }
       r = dtIslerRoot(); r.hidden = false;
@@ -11539,7 +11645,28 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         // KAYIT-KLASOR: "Undo" while the folder has logged renames; else "Change place" forgets the record's folder (and the place)
         // (14.12 Ömer test 10 N2: "Yeri değiştir'e basınca hiçbir pencere açılmadı") the press opens the folder dialog at once and saves
         // the file there; the dialog is the first await (nothing is awaited before it), so it stays inside the press
-        const yerUnut = (_dtSiraliYer || s.kk) ? () => { if (s.kk) dtKkUnut(id); _dtSiraliYer = null; dtSiraliYerYaz(null); _dtSirali.delete(dtSiraliKey(id, b)); dtSiraliStart(s.raw, b); } : null;
+        // (15.12 Ömer test 11 + WhatsApp: "Yer değiştir butonu çalışmıyor, düzeltememiş") the folder dialog is now the very first thing the
+        // press does (synchronously, before any other step can use up or lose the click); only a picked place forgets the old one and saves
+        // there. Every step says itself in the console ([GX-YER]).
+        const yerUnut = (_dtSiraliYer || s.kk) ? () => {
+          try { console.info('[GX-YER] Change place pressed'); } catch (e) {}
+          let p = null;
+          try { p = window.showDirectoryPicker({ id: 'gaia-evrak', mode: 'readwrite', startIn: 'downloads' }); }
+          catch (e) { try { console.warn('[GX-YER] the folder dialog could not open', e && e.name, e && e.message); } catch (e2) {} }
+          if (!p || typeof p.then !== 'function') { showWakeToast('Chrome did not open the folder dialog. Press Klasör on the row to pick a place.', 'error'); return; }
+          p.then((dir) => {
+            try { console.info('[GX-YER] new place picked', dir && dir.name); } catch (e) {}
+            try { if (s.kk) dtKkUnut(id); } catch (e) { try { console.warn('[GX-YER] forget the old folder', e); } catch (e2) {} }
+            _dtSiraliYer = dir; dtSiraliYerYaz(dir);
+            _dtSirali.delete(dtSiraliKey(id, b));
+            dtSiraliStart(s.raw, b);
+          }, (e) => {
+            try { console.info('[GX-YER] no new place', e && e.name); } catch (e2) {}
+            if (e && e.name === 'AbortError') { try { dtKkAgYardim('klasor', () => dtSiraliStart(s.raw, b, 'zip')); } catch (e3) {} }
+            else showWakeToast('Chrome did not open the folder dialog. Press Klasör on the row to pick a place.', 'error');
+            dtSiraliPaint(id);
+          });
+        } : null;
         dtIslerSet(key, { title, sub, state: 'done', k: s.n, n: s.n, line: dtKkOzetMetni(s, true), not: s.tasindi ? DT_KK_AD_NOT : '', href: '', onRetry: retry, msg: '',
           altLabel: s.geri ? 'Undo' : yerUnut ? 'Change place' : '', onAlt: s.geri ? () => dtKkGeriAl(id) : yerUnut });
       } else {
@@ -14570,6 +14697,12 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     // Liste (a dosyaliste id), stage_id = the page's Surec (a dosya_stages id): #bubble-options and the plugin globals carry
     // only these two, and the server resolves the table from either (a list → its rows by membership, a stage → its rows).
     const screen = pick(config.screen_id, ag.screen_id);
+    // GX-SCREEN-HOLD (16.12): /app's config carries a "screen_id" key that stays EMPTY until a workspace is chosen (Bubble's
+    // Group is-sureci state). The list / stage fallbacks below (#bubble-options, plugin globals) then held another
+    // workspace's list: the table painted its rows first (16.12 screen recording: 506 rows, then the right Inbox). An empty
+    // screen_id key now means "no screen yet": the table waits quietly for the screen; the shell (app-rail readCtx, same rule)
+    // sees no table either, so its OPEN-FIRST opens the person's first workspace. Pages without the key are unchanged.
+    if (!screen && config && Object.prototype.hasOwnProperty.call(config, 'screen_id')) return { screen: '', list: '', stage: '', any: false, key: '||', hold: true };
     let list = pick(config.list_id, ag.list_id), stage = pick(config.stage_id, ag.stage_id);
     if (!list && !stage) { try { const sl = _readBubbleOptionsStageList(); list = sl.list_id; stage = sl.stage_id; } catch (e) {} }
     if (!list && !stage) { try { list = String(window.__GAD_LIST_ID__ || '').trim(); stage = String(window.__GAD_STAGE_ID__ || '').trim(); } catch (e) {} }
@@ -15982,7 +16115,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     try {
       if (!scr.any) {   // wait for the screen id: config screen_id / list_id / stage_id, #bubble-options, plugin globals
         setTableData([], columns);
-        aynaSetStatus('waiting');
+        aynaSetStatus(scr.hold ? '' : 'waiting');   // GX-SCREEN-HOLD: no workspace chosen yet, the shell's bar says so
         const until = Date.now() + AYNA.screenWaitMs;
         while (!scr.any && Date.now() < until) {
           await new Promise(res => setTimeout(res, 400));
@@ -15991,6 +16124,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         }
         if (seq !== AYNA.seq) return;
         if (!scr.any) {
+          if (scr.hold) { aynaSetStatus(''); log('[AYNA] no workspace chosen yet (empty screen_id)'); return; }   // GX-SCREEN-HOLD: not an error
           const fb = Array.isArray(config.data) ? config.data : [];
           AYNA.last = { error: 'no-screen', message: 'no screen id on this page (put screen_id, or list_id / stage_id, in the table config)', fallback: fb.length };
           if (fb.length) setTableData(fb, columns);
