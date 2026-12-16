@@ -14570,6 +14570,12 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     // Liste (a dosyaliste id), stage_id = the page's Surec (a dosya_stages id): #bubble-options and the plugin globals carry
     // only these two, and the server resolves the table from either (a list → its rows by membership, a stage → its rows).
     const screen = pick(config.screen_id, ag.screen_id);
+    // GX-SCREEN-HOLD (16.12): /app's config carries a "screen_id" key that stays EMPTY until a workspace is chosen (Bubble's
+    // Group is-sureci state). The list / stage fallbacks below (#bubble-options, plugin globals) then held another
+    // workspace's list: the table painted its rows first (16.12 screen recording: 506 rows, then the right Inbox). An empty
+    // screen_id key now means "no screen yet": the table waits quietly for the screen; the shell (app-rail readCtx, same rule)
+    // sees no table either, so its OPEN-FIRST opens the person's first workspace. Pages without the key are unchanged.
+    if (!screen && config && Object.prototype.hasOwnProperty.call(config, 'screen_id')) return { screen: '', list: '', stage: '', any: false, key: '||', hold: true };
     let list = pick(config.list_id, ag.list_id), stage = pick(config.stage_id, ag.stage_id);
     if (!list && !stage) { try { const sl = _readBubbleOptionsStageList(); list = sl.list_id; stage = sl.stage_id; } catch (e) {} }
     if (!list && !stage) { try { list = String(window.__GAD_LIST_ID__ || '').trim(); stage = String(window.__GAD_STAGE_ID__ || '').trim(); } catch (e) {} }
@@ -15982,7 +15988,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     try {
       if (!scr.any) {   // wait for the screen id: config screen_id / list_id / stage_id, #bubble-options, plugin globals
         setTableData([], columns);
-        aynaSetStatus('waiting');
+        aynaSetStatus(scr.hold ? '' : 'waiting');   // GX-SCREEN-HOLD: no workspace chosen yet, the shell's bar says so
         const until = Date.now() + AYNA.screenWaitMs;
         while (!scr.any && Date.now() < until) {
           await new Promise(res => setTimeout(res, 400));
@@ -15991,6 +15997,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         }
         if (seq !== AYNA.seq) return;
         if (!scr.any) {
+          if (scr.hold) { aynaSetStatus(''); log('[AYNA] no workspace chosen yet (empty screen_id)'); return; }   // GX-SCREEN-HOLD: not an error
           const fb = Array.isArray(config.data) ? config.data : [];
           AYNA.last = { error: 'no-screen', message: 'no screen id on this page (put screen_id, or list_id / stage_id, in the table config)', fallback: fb.length };
           if (fb.length) setTableData(fb, columns);

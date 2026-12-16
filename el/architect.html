@@ -54340,15 +54340,20 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (!isObj(ag)) { ag = {}; }
     function pick(a, b) { var x = trimId(a); return x || trimId(b); }
     var screen = pick(cfg.screen_id, ag.screen_id);
-    var list = pick(cfg.list_id, ag.list_id), stage = pick(cfg.stage_id, ag.stage_id);
+    // GX-SCREEN-HOLD (16.12): an EMPTY screen_id key in /app's config = no workspace chosen yet. The list / stage fallbacks
+    // (#bubble-options, plugin globals) held another workspace's list, so the shell took it for an open table and OPEN-FIRST
+    // stood down (the table drew those rows; with the table's own hold the page stayed on "Select a workspace"). Same rule
+    // as the table (tablev2 aynaScreenOf): no fallback, no key, OPEN-FIRST opens the first workspace.
+    var hold = !screen && Object.prototype.hasOwnProperty.call(cfg, 'screen_id');
+    var list = hold ? '' : pick(cfg.list_id, ag.list_id), stage = hold ? '' : pick(cfg.stage_id, ag.stage_id);
     var src = (list || stage) ? 'cfg' : '';
-    if (!list && !stage) {
+    if (!list && !stage && !hold) {
       var ids = null;
       try { ids = octo.page.ids(); } catch (e1) { ids = null; }
       if (ids) { list = trimId(ids.list_id); stage = trimId(ids.stage_id); }
       if (list || stage) { src = 'opts'; }
     }
-    if (!list && !stage) {
+    if (!list && !stage && !hold) {
       try { list = trimId(W.__GAD_LIST_ID__); stage = trimId(W.__GAD_STAGE_ID__); } catch (e2) { list = ''; stage = ''; }
       if (list || stage) { src = 'gad'; }
     }
