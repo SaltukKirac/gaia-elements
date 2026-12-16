@@ -530,14 +530,33 @@
       var tw = D.getElementById('dynamic-table-wrapper'), b = tw && tw.getClientRects().length ? tw.getBoundingClientRect() : null;
       return b ? Math.round(b.left) + ',' + Math.round(b.top) + ',' + Math.round(b.width) : '-';
     }
+    // tablonun sagindaki (ve ustundeki) gorunur dugum: kaymaya ne sebep oldu
+    function nbAt(x, y) {
+      try {
+        if (x < 0 || y < 0 || x >= W.innerWidth || y >= W.innerHeight) return '';
+        var el = D.elementFromPoint(x, y), out = '';
+        for (var i = 0; el && i < 6 && !out; i++, el = el.parentElement) {
+          var g = el.getAttribute && el.getAttribute('data-gx-el');
+          if (g) out = 'el:' + g;
+          else if (el.id) out = '#' + String(el.id).slice(0, 30);
+          else if (typeof el.className === 'string' && /octo|gx|gad|dt-/.test(el.className)) out = '.' + el.className.split(/\s+/).filter(function (c) { return /octo|gx|gad|dt-/.test(c); })[0];
+        }
+        return out || '?';
+      } catch (e) { return ''; }
+    }
+    function nb() {
+      var tw = D.getElementById('dynamic-table-wrapper'), b = tw && tw.getClientRects().length ? tw.getBoundingClientRect() : null;
+      if (!b) return '';
+      return ' R=' + nbAt(Math.round(b.right) + 30, Math.round(b.top) + 120) + ' T=' + nbAt(Math.round(b.left) + 60, Math.round(b.top) - 20);
+    }
     function veilTrace(why) {
       var nl = api.navlog && api.navlog.add;
       if (!nl) return;
-      nl('VEIL ' + why + ' ' + Math.round(now() - t0) + 'ms ' + shellState(), 'tw=' + twKey());
+      nl('VEIL ' + why + ' ' + Math.round(now() - t0) + 'ms ' + shellState(), 'tw=' + twKey() + nb());
       var last = twKey(), n = 0, tc = now();
       var iv = setInterval(function () {
         var k = twKey();
-        if (k !== last && n < 8) { n++; nl('SHIFT +' + Math.round(now() - tc) + 'ms ' + shellState(), 'tw=' + k); last = k; }
+        if (k !== last && n < 8) { n++; nl('SHIFT +' + Math.round(now() - tc) + 'ms ' + shellState(), 'tw=' + k + nb()); last = k; }
         if (now() - tc > 12000) clearInterval(iv);
       }, 100);
     }
@@ -610,6 +629,15 @@
       if (!m) return 2;
       return m[2] ? 1 : 0;
     }
+    var zeroSince = 0;
+    function noSheets() {
+      var o = W.octo, R = o && o._rail, M = R && R.M, n = -1;
+      if (!M || !M.armed) { zeroSince = 0; return false; }
+      try { var d = o._wsbar && o._wsbar.diag ? o._wsbar.diag() : null; n = d && d.chrome ? d.chrome.sheets : -1; } catch (e) { n = -1; }
+      if (n !== 0) { zeroSince = 0; return false; }
+      if (!zeroSince) zeroSince = now();
+      return now() - zeroSince >= 2500;
+    }
     function shellSettled() {
       var o = W.octo, R = o && o._rail, M = R && R.M;
       if (!M || !M.armed || M.yielded) return true;   // bu sayfada kabuk rayi yok
@@ -630,12 +658,23 @@
     }
     if (!settle) { setTimeout(function () { close('fixed'); }, VEIL_MS); return; }
     api.appVeil.settle = true;
+    api.appVeil.state = function () { return { ready: ready(), owner: owner(), screen: screenSet(), shell: shellSettled(), ticks: sTicks, key: sKey, t: Math.round(now() - t0) }; };
     var sTicks = 0, sKey = '';
-    W.addEventListener('gx:el-mounted', function () { sTicks = 0; sKey = ''; });   // Bubble grubu yeniden cizdi: bastan say
+    // Bubble grubu yeniden cizdi (tablo / architect yeniden kuruldu): bastan say. prompt-builder misafirde ~0,4 sn'de bir
+    // yeniden kuruluyor (16.12), duzeni etkilemiyor: sayaci sifirlamaz.
+    W.addEventListener('gx:el-mounted', function (e) { var n = e && e.detail && e.detail.name; if (n === 'table' || n === 'architect') { sTicks = 0; sKey = ''; } });
     var sp = setInterval(function () {
       if (closed) { clearInterval(sp); return; }
       var r = ready();
-      if (r === 2) { close('settle-no-table'); return; }
+      if (r === 2) {
+        // Tablo kurulu ama gizli. Misafir / baskasinin sayfasi: son hal. Oturum sahibi: Bubble tabloyu calisma alani secilince
+        // gosterir (Saltuk 16.12 kaydi: 0,8 sn'de burada kalkiyordu); yalniz menude hic calisma alani yoksa (yeni kullanici,
+        // kabuk kurulduktan sonra 2,5 sn boyunca 0) son hal.
+        var ow = owner();
+        if (ow === 0) { close('settle-no-table'); return; }
+        if (ow === 1 && noSheets()) { close('settle-no-sheets'); return; }
+        sTicks = 0; sKey = ''; return;
+      }
       if (r !== 1 || !shellSettled()) { sTicks = 0; sKey = ''; return; }
       var tw = D.getElementById('dynamic-table-wrapper'), b = tw && tw.getClientRects().length ? tw.getBoundingClientRect() : null;
       var key = b ? Math.round(b.left) + ',' + Math.round(b.top) + ',' + Math.round(b.width) : '-';
