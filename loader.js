@@ -433,10 +433,11 @@
       }).join('\n');
     };
     api.navlog.clear = function () { wr([]); };
+    api.navlog.add = function (k, to) { try { add({ k: String(k), to: String(to || ''), s: [] }); } catch (e) { /* ignore */ } };
     if (!/^\/(version-test\/)?app(\/|$)/.test(location.pathname || '')) return;
     var ne = null;
     try { ne = performance.getEntriesByType('navigation')[0]; } catch (e) { ne = null; }
-    add({ k: 'LOAD(' + (ne && ne.type ? ne.type : '?') + ')', to: short(location.href), s: [] });
+    add({ k: 'LOAD(' + (ne && ne.type ? ne.type : '?') + ') ch=' + channel, to: short(location.href), s: [] });
     try {
       if (W.navigation && W.navigation.addEventListener) {
         W.navigation.addEventListener('navigate', function (e) {
@@ -505,10 +506,40 @@
       if (closed) return; closed = true;
       clearInterval(rot); if (poll) clearInterval(poll);
       api.appVeil.closedAt = Math.round(now() - t0); api.appVeil.why = why;
+      veilTrace(why);
       if (!v) return;
       v.classList.add('done');
       setTimeout(function () { v.classList.add('out'); }, 260);
       setTimeout(function () { if (v.parentNode) v.parentNode.removeChild(v); }, 600);
+    }
+    // VEIL-IZ (16.12.2026, Saltuk: "ortu 2-3 sn bekledi, yine tablonun duzelmesini gordum"): ortu kalkarken kabugun durumu ve
+    // sonraki 12 sn'de tablo kutusunun her kaymasi navlog'a yazilir (copy(__gxEl.navlog())). Sayfayi degistirmez.
+    function shellState() {
+      var o = W.octo, R = o && o._rail, M = R && R.M, d = null, c = null, out = [];
+      try { d = o && o._wsbar && o._wsbar.diag ? o._wsbar.diag() : null; } catch (e) { d = null; }
+      try { c = R && R.readCtx ? R.readCtx() : null; } catch (e) { c = null; }
+      out.push('ready=' + ready());
+      out.push('rail=' + (M ? (M.armed ? 'a' : '-') + (M.mounted ? 'm' : '-') + (M.yielded ? 'y' : '-') : 'none'));
+      try { if (R && R.home) out.push('home'); } catch (e) { /* ignore */ }
+      if (d) { out.push('pre=' + d.pre); var dk = d.wsh && d.wsh.dock; if (dk) out.push('dock=' + (dk.want ? 'w' : '-') + (dk.on ? 'o' : '-')); }
+      out.push('ctx=' + (c && c.key ? String(c.key).slice(0, 12) : '-'));
+      try { out.push('own=' + owner() + ' scr=' + screenSet()); } catch (e) { /* ignore */ }
+      return out.join(' ');
+    }
+    function twKey() {
+      var tw = D.getElementById('dynamic-table-wrapper'), b = tw && tw.getClientRects().length ? tw.getBoundingClientRect() : null;
+      return b ? Math.round(b.left) + ',' + Math.round(b.top) + ',' + Math.round(b.width) : '-';
+    }
+    function veilTrace(why) {
+      var nl = api.navlog && api.navlog.add;
+      if (!nl) return;
+      nl('VEIL ' + why + ' ' + Math.round(now() - t0) + 'ms ' + shellState(), 'tw=' + twKey());
+      var last = twKey(), n = 0, tc = now();
+      var iv = setInterval(function () {
+        var k = twKey();
+        if (k !== last && n < 8) { n++; nl('SHIFT +' + Math.round(now() - tc) + 'ms ' + shellState(), 'tw=' + k); last = k; }
+        if (now() - tc > 12000) clearInterval(iv);
+      }, 100);
     }
     function pending() {
       return D.querySelectorAll('[data-gx-el]:not([data-gx-auto]):not([data-gx-state]),[data-gx-el][data-gx-state="loading"]:not([data-gx-auto])').length;
@@ -561,13 +592,35 @@
     // kurulu (ya da bu sayfada ray yok / Start yuzeyi) + sol dok isteniyorsa yerinde + tablo kutusu 5 tur (750 ms) kimildamadi.
     // SETTLE_MAX yalniz emniyet: sinyal hic gelmezse kullanici ortunun altinda kalmasin. Simdilik yalniz deneme kanallarinda (main disi) ya da localStorage gx_app_veil = 'settle'.
     var SETTLE_MAX = 15000, settle = channel !== 'main' || f === 'settle';
+    // Sayfa kimin: 1 = oturum sahibi kendi /app/<id> sayfasinda, 0 = misafir / baskasinin sayfasi, -1 = henuz belli degil
+    // (Bubble /app -> /app/<id> adresini ~1,5 sn'de yazar).
+    function owner() {
+      try {
+        var pg = W.octo && W.octo.page; if (!pg || !pg.pageUser || !pg.ids) return -1;
+        var pu = String(pg.pageUser() || ''), u = String((pg.ids() || {}).user_id || '');
+        if (!pu || !u) return -1;
+        return pu === u ? 1 : 0;
+      } catch (e) { return -1; }
+    }
+    // Tablo ayarinda ekran: 1 = secili, 0 = bos (Bubble calisma alanini henuz secmedi), 2 = ayarda screen_id yok (eski kurulum).
+    function screenSet() {
+      var L = D.querySelectorAll('#bubble-table-config'), el = L.length ? L[L.length - 1] : null;
+      if (!el) return 2;
+      var t = String(el.textContent || ''), m = /"screen_id"\s*:\s*(null|"([^"]*)")/.exec(t);
+      if (!m) return 2;
+      return m[2] ? 1 : 0;
+    }
     function shellSettled() {
       var o = W.octo, R = o && o._rail, M = R && R.M;
       if (!M || !M.armed || M.yielded) return true;   // bu sayfada kabuk rayi yok
       try { if (R.home) return true; } catch (e) { /* ignore */ }   // tablosuz Start yuzeyi (son hal)
+      var own = owner();
+      if (own < 0) return false;
+      // Oturum sahibi: Bubble ilk calisma alanini secip grubu yeniden cizene kadar (tablo / form ikinci kez kurulur) bekle.
+      if (own === 1 && api.mounted.table && screenSet() === 0) return false;
       var d = null;
       try { d = o._wsbar && o._wsbar.diag ? o._wsbar.diag() : null; } catch (e) { d = null; }
-      if (d && d.pre === 'guest') return true;   // misafir: ray kurulmaz, ekrandaki son hal
+      if (own === 0 && d && d.pre === 'guest') return true;   // misafir: ray kurulmaz, ekrandaki son hal
       if (!M.mounted) return false;
       try {
         var dk = d && d.wsh && d.wsh.dock;
@@ -578,6 +631,7 @@
     if (!settle) { setTimeout(function () { close('fixed'); }, VEIL_MS); return; }
     api.appVeil.settle = true;
     var sTicks = 0, sKey = '';
+    W.addEventListener('gx:el-mounted', function () { sTicks = 0; sKey = ''; });   // Bubble grubu yeniden cizdi: bastan say
     var sp = setInterval(function () {
       if (closed) { clearInterval(sp); return; }
       var r = ready();
