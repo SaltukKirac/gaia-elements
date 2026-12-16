@@ -406,10 +406,10 @@
   // APP-VEIL (16.12.2026, Saltuk: "app'te ilk giriste sayfa yuklenene kadar workspace alani 2-3 sn bos gorunuyor"):
   // /app acilisinda bos calisma alani yerine logodan canlanan dalga + ne oldugunu soyleyen cumle (gaia-ux ilke 1).
   // Kalkar: sayfadaki Gaia elementleri kurulup (yuklenen placeholder kalmayinca) tablo satiri ya da bos durum karti
-  // cizilince; tablo yoksa architect / templates-button kurulunca; en cok VEIL_MAX_MS. html'e baglanir (TR-ORTU body'yi gizler).
+  // cizilince; tablo yoksa architect / templates-button kurulunca; 16.12'den beri sabit VEIL_MS (3 sn). html'e baglanir (TR-ORTU body'yi gizler).
   // Ilk surum (16.12) yalniz dev kanalindaydi; ayni gun herkese acildi (loader kanaldan bagimsiz @main'den gelir).
   // Elle ac: localStorage gx_app_veil = '1'; kapat: '0' ya da window.__gxNoAppVeil = true. 16.12.2026'dan beri herkese acik.
-  var VEIL_MAX_MS = 8000;
+  var VEIL_MS = 3000;   // 16.12.2026 Saltuk: sabit 3 sn (kendi ve baska hesaplarda denedi); hazir sinyali yalniz tani (readyAt)
   (function appVeil() {
     var v, msgEl, srEl, rot, t0 = now(), closed = false, k = 0, poll = null, sawEl = false, okTicks = 0;
     function flag() { try { return localStorage.getItem('gx_app_veil'); } catch (e) { return null; } }
@@ -487,21 +487,29 @@
       msgEl = v.querySelector('.v-msg'); srEl = v.querySelector('.v-sr');
       D.documentElement.appendChild(v);
       say(MSG[0]);
-      rot = setInterval(function () { k = Math.min(k + 1, MSG.length - 1); say(MSG[k]); if (k === MSG.length - 1) clearInterval(rot); }, 1800);
+      rot = setInterval(function () { k = Math.min(k + 1, MSG.length - 1); say(MSG[k]); if (k === MSG.length - 1) clearInterval(rot); }, 1000);
     } catch (e) { close('error'); return; }
     W.addEventListener('gx:el-mounted', function (e) {
       var n = e && e.detail && e.detail.name;
       if (n === 'table' || n === 'architect' || n === 'templates-button' || n === 'form') sawEl = true;
     });
+    // Ayni sekmede 15 sn icinde yeniden yukleme (misafir / yeni calisma alani 2-5 kez yonlenir): sabit 3 sn bastan
+    // baslamasin, sayfa hazir olunca kalksin (yine en cok VEIL_MS). Ilk acilista hazir sinyali yalniz tani.
+    var again = false;
+    try { var p0 = +sessionStorage.getItem('gx_veil_t0') || 0; again = !!p0 && Date.now() - p0 < 15000; if (!again) sessionStorage.setItem('gx_veil_t0', String(Date.now())); } catch (e) { /* ignore */ }
+    api.appVeil.again = again;
+    // Tani: sayfa ne zaman hazir oldu (__gxEl.appVeil.readyAt, ms; 'no-table' = tablo gizli).
     poll = setInterval(function () {
       if (closed) return;
-      if (now() - t0 > VEIL_MAX_MS) { close('timeout'); return; }
       var r = ready();
       okTicks = r ? okTicks + 1 : 0;
-      // hazir: 2 x 150 ms ust uste (ilk cizim bitsin); tablo gizli: 5 x 150 ms (Bubble grubu gec acilirsa erken kalkmasin)
-      if (okTicks >= (r === 2 ? 5 : 2)) close(r === 2 ? 'ready-no-table' : 'ready');
+      if (okTicks >= (r === 2 ? 5 : 2)) {
+        api.appVeil.readyAt = Math.round(now() - t0); api.appVeil.readyKind = r === 2 ? 'no-table' : 'ready';
+        clearInterval(poll); poll = null;
+        if (again) close('ready-again');
+      }
     }, 150);
-    setTimeout(function () { close('timeout'); }, VEIL_MAX_MS + 500);
+    setTimeout(function () { close('fixed'); }, VEIL_MS);
   })();
 
   installShims();
