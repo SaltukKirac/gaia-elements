@@ -4914,6 +4914,232 @@
         });
       }
 
+      // === ZIP-AC (15.12.2026, Saltuk: "bazen eklenen klasör içinde zip dosyaları olabiliyor, bunları unzip yapabilirsek") ===
+      // Klasörden ya da bırakmayla gelen .zip yüklenmeden ÖNCE burada açılır; içindeki her dosya kayda ayrı evrak / fotoğraf olarak gider
+      // (claim hattı, evrak düzeni, Klasör listesi onları olağan dosya görür). Bütün klasör yolları buradan geçer: formun klasör bırakma /
+      // "Choose a folder"u, tablonun Folders / kök senkronu (BULK, bdf_bulkStep), Evrak bırakma ve klasör izleme (bdf_klasorTeslimAl).
+      // Kütüphane yok: zip'in dizini okunur, veri tarayıcının DecompressionStream('deflate-raw')'ı ile açılır (stored / deflate; zip64 de).
+      // Ad: iç klasörler düzleşir (klasör yüklemesi de düz liste; kayıt klasöründe Evraklar / Fotoğraflar ayrımı sunucunun sınıflamasından
+      // gelir), dosya kendi adıyla gider; aynı ad başka bir dosyada varsa "<zip adı> - <ad>". UTF-8 bayrağı olmayan adlar Türkçe Windows'un
+      // kod sayfasıyla (CP857) okunur.
+      // Güvenlik: dosya sayısı, toplam / tek dosya açılmış boyutu ve sıkıştırma oranı sınırlı (zip bombası; bildirilen boyuta güvenilmez,
+      // açarken sayılır); "..", mutlak yol ve sürücü harfli adlar reddedilir; şifreli girdi ve başka sıkıştırma atlanır; iç içe zip en çok
+      // 1 seviye açılır (daha derini olduğu gibi gider); gizli / sistem dosyaları (__MACOSX, .DS_Store, Thumbs.db, desktop.ini, ~$) atlanır.
+      // Bir girdi atlanırsa (gizli dosya / klasör girdisi hariç) zip'in kendisi de yüklenir: hiçbir şey kaybolmaz. Okunamayan zip olduğu
+      // gibi gider. Çıkan dosyalar (ve yerinde bırakılan zip'in kopyası) bir daha açılmaz (bdfZipIc); aynı zip yeniden gelirse (Try again)
+      // önceki sonucu alır (bdfZipSonuc). Kapatma: window.__gxNoZipAc = true.
+      const BDF_ZIP = { dosya: 1000, toplam: 500 * 1024 * 1024, tek: 200 * 1024 * 1024, oran: 1000, derinlik: 1, zipEnCok: 2 * 1024 * 1024 * 1024 };
+      const BDF_CP857 = ["ÇüéâäàåçêëèïîıÄÅ", "ÉæÆôöòûùİÖÜø£ØŞş", "áíóúñÑĞğ¿®¬½¼¡«»", "░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐",
+        "└┴┬├─┼ãÃ╚╔╩╦╠═╬¤", "ºªÊËÈ€ÍÎÏ┘┌█▄¦Ì▀", "ÓßÔÒõÕµ_×ÚÛÙìÿ¯´", "­±_¾¶§÷¸°¨·¹³²■ "].join("");
+      const bdfZipIc = new WeakSet();       // açılmaz: zip'ten çıkan dosyalar, yerinde bırakılan zip kopyaları
+      const bdfZipKopya = new WeakSet();    // yerinde bırakılan zip kopyaları (sayımda içerik sayılmaz)
+      const bdfZipSonuc = new WeakMap();    // asıl zip -> { files, notlar } (aynı dosya ikinci kez gelince yeniden açılmaz)
+
+      function bdf_zipMi(f) {
+        return Boolean(f) && !window.__gxNoZipAc && /\.zip$/i.test(String(f.name || "")) && !bdfZipIc.has(f);
+      }
+
+      function bdf_zipAd(bytes, utf8) {
+        if (utf8) return new TextDecoder("utf-8").decode(bytes);
+        try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch (_) { }
+        let s = "";
+        for (let i = 0; i < bytes.length; i++) s += bytes[i] < 128 ? String.fromCharCode(bytes[i]) : BDF_CP857.charAt(bytes[i] - 128);
+        return s;
+      }
+
+      function bdf_zipTur(ad) {
+        const e = String((/\.([a-z0-9]+)$/i.exec(String(ad || "")) || [])[1] || "").toLowerCase();
+        return ({
+          pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp",
+          bmp: "image/bmp", tif: "image/tiff", tiff: "image/tiff", heic: "image/heic", heif: "image/heif", txt: "text/plain",
+          csv: "text/csv", xml: "application/xml", json: "application/json", zip: "application/zip", mp4: "video/mp4", mov: "video/quicktime",
+          doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        })[e] || "";
+      }
+
+      // .zip dosyası -> Promise<[{ ad, flag, method, csize, usize, off, tarih }]> (merkez dizini; zip değilse / bozuksa hata)
+      async function bdf_zipDizin(file) {
+        const size = Number(file && file.size) || 0;
+        if (size < 22) throw new Error("not a zip");
+        const kuyrukBoy = Math.min(size, 22 + 65535 + 20);
+        const kuyruk = new DataView(await file.slice(size - kuyrukBoy, size).arrayBuffer());
+        let e = -1;
+        for (let i = kuyrukBoy - 22; i >= 0; i--) { if (kuyruk.getUint32(i, true) === 0x06054b50) { e = i; break; } }
+        if (e < 0) throw new Error("not a zip");
+        let adet = kuyruk.getUint16(e + 10, true), cdBoy = kuyruk.getUint32(e + 12, true), cdOff = kuyruk.getUint32(e + 16, true);
+        if ((adet === 0xffff || cdBoy === 0xffffffff || cdOff === 0xffffffff) && e >= 20 && kuyruk.getUint32(e - 20, true) === 0x07064b50) {
+          const z64 = Number(kuyruk.getBigUint64(e - 12, true));
+          const d = new DataView(await file.slice(z64, z64 + 56).arrayBuffer());
+          if (d.byteLength < 56 || d.getUint32(0, true) !== 0x06064b50) throw new Error("bad zip64");
+          adet = Number(d.getBigUint64(32, true)); cdBoy = Number(d.getBigUint64(40, true)); cdOff = Number(d.getBigUint64(48, true));
+        }
+        if (cdOff + cdBoy > size || cdBoy > 64 * 1024 * 1024) throw new Error("bad directory");
+        const u8 = new Uint8Array(await file.slice(cdOff, cdOff + cdBoy).arrayBuffer());
+        const cd = new DataView(u8.buffer);
+        const out = [];
+        let p = 0;
+        while (p + 46 <= u8.length && out.length < adet) {
+          if (cd.getUint32(p, true) !== 0x02014b50) break;
+          const flag = cd.getUint16(p + 8, true), method = cd.getUint16(p + 10, true);
+          const saat = cd.getUint16(p + 12, true), gun = cd.getUint16(p + 14, true);
+          let csize = cd.getUint32(p + 20, true), usize = cd.getUint32(p + 24, true), off = cd.getUint32(p + 42, true);
+          const nL = cd.getUint16(p + 28, true), xL = cd.getUint16(p + 30, true), cL = cd.getUint16(p + 32, true);
+          let ad = bdf_zipAd(u8.subarray(p + 46, p + 46 + nL), (flag & 0x800) !== 0);
+          let x = p + 46 + nL;
+          const xSon = Math.min(u8.length, x + xL);
+          while (x + 4 <= xSon) {   // ekler: 0x0001 zip64 boyutları, 0x7075 Info-ZIP Unicode yol
+            const id = cd.getUint16(x, true), n = cd.getUint16(x + 2, true), v = x + 4;
+            if (v + n > xSon) break;
+            if (id === 0x0001) {
+              let q = v;
+              if (usize === 0xffffffff && q + 8 <= v + n) { usize = Number(cd.getBigUint64(q, true)); q += 8; }
+              if (csize === 0xffffffff && q + 8 <= v + n) { csize = Number(cd.getBigUint64(q, true)); q += 8; }
+              if (off === 0xffffffff && q + 8 <= v + n) { off = Number(cd.getBigUint64(q, true)); q += 8; }
+            } else if (id === 0x7075 && n > 5 && u8[v] === 1) {
+              try { ad = new TextDecoder("utf-8", { fatal: true }).decode(u8.subarray(v + 5, v + n)); } catch (_) { }
+            }
+            x = v + n;
+          }
+          let tarih = new Date(((gun >> 9) & 0x7f) + 1980, ((gun >> 5) & 0xf) - 1, gun & 0x1f, saat >> 11, (saat >> 5) & 0x3f, (saat & 0x1f) * 2).getTime();
+          if (!Number.isFinite(tarih)) tarih = Date.now();
+          out.push({ ad, flag, method, csize, usize, off, tarih });
+          p += 46 + nL + xL + cL;
+        }
+        return out;
+      }
+
+      // bir girdinin içeriği -> Promise<Blob>; açılan bayt bildirilen boyutu geçerse (yalan söyleyen zip) hemen kesilir
+      async function bdf_zipGirdiAc(file, g) {
+        const lh = new DataView(await file.slice(g.off, g.off + 30).arrayBuffer());
+        if (lh.byteLength < 30 || lh.getUint32(0, true) !== 0x04034b50) throw new Error("bad entry");
+        const bas = g.off + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
+        const ham = file.slice(bas, bas + g.csize);
+        if (ham.size !== g.csize) throw new Error("short entry");
+        if (g.method === 0) {
+          if (g.csize !== g.usize) throw new Error("bad size");
+          return ham;
+        }
+        const okuyucu = ham.stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+        const parcalar = [];
+        let n = 0;
+        try {
+          for (;;) {
+            const r = await okuyucu.read();
+            if (r.done) break;
+            n += r.value.byteLength;
+            if (n > g.usize) throw new Error("size lie");
+            parcalar.push(r.value);
+          }
+        } catch (e) {
+          try { okuyucu.cancel(); } catch (_) { }
+          throw e;
+        }
+        if (n !== g.usize) throw new Error("bad size");
+        return new Blob(parcalar);
+      }
+
+      function bdf_zipBosAd(ad, adlar, kok) {
+        let isim = ad;
+        if (!adlar.has(isim.toLowerCase())) return isim;
+        isim = `${kok} - ${ad}`;
+        const m = /^(.*?)(\.[^.]*)?$/.exec(isim);
+        for (let k = 2; adlar.has(isim.toLowerCase()); k++) isim = `${m[1]} (${k})${m[2] || ""}`;
+        return isim;
+      }
+
+      // bir zip -> Promise<[File]> (içindekiler; bir girdi atlandıysa sonda zip'in kendisi de)
+      function bdf_zipOlduguGibi(zip) {
+        const kopya = new File([zip], String(zip.name || "archive.zip"), { type: zip.type || "application/zip", lastModified: Number(zip.lastModified) || Date.now() });
+        bdfZipIc.add(kopya);
+        bdfZipKopya.add(kopya);
+        return kopya;
+      }
+
+      async function bdf_zipBirAc(zip, derinlik, butce, adlar, notlar) {
+        const zad = String((zip && zip.name) || "archive.zip");
+        const kok = zad.replace(/\.zip$/i, "") || "archive";
+        let girdiler = null;
+        try {
+          if (Number(zip.size) > BDF_ZIP.zipEnCok) throw new Error("too big");
+          girdiler = await bdf_zipDizin(zip);
+        } catch (_) {
+          notlar.push(`${zad} could not be opened; it was added as it is.`);
+          return [bdf_zipOlduguGibi(zip)];
+        }
+        const cikan = [];
+        const atlanan = {};
+        let eksik = false, derin = 0;
+        const atla = (neden) => { atlanan[neden] = (atlanan[neden] || 0) + 1; eksik = true; };
+        for (const g of girdiler) {
+          const yol = String(g.ad || "").replace(/\\/g, "/");
+          if (!yol || yol.endsWith("/")) continue;   // klasör girdisi
+          const parca = yol.split("/").filter(Boolean);
+          if (yol.charAt(0) === "/" || /^[a-zA-Z]:/.test(yol) || parca.some((s) => s === ".." || s === ".")) { atla("unsafe name"); continue; }
+          if (!parca.length || parca.some((s) => s === "__MACOSX" || bdf_isFolderJunkName(s))) continue;   // gizli / sistem dosyası
+          if (g.flag & 1) { atla("password protected"); continue; }
+          if (g.method !== 0 && g.method !== 8) { atla("unsupported compression"); continue; }
+          if (butce.dosya <= 0) { atla("over the file limit"); continue; }
+          if (g.usize > BDF_ZIP.tek || g.usize > butce.bayt || (g.usize > 1024 * 1024 && g.usize > g.csize * BDF_ZIP.oran)) { atla("too large"); continue; }
+          let blob = null;
+          try { blob = await bdf_zipGirdiAc(zip, g); } catch (_) { atla("damaged"); continue; }
+          butce.dosya -= 1;
+          butce.bayt -= blob.size;
+          const ad = parca[parca.length - 1];
+          const isim = bdf_zipBosAd(ad, adlar, kok);
+          adlar.add(isim.toLowerCase());
+          const dosya = new File([blob], isim, { type: bdf_zipTur(isim) || blob.type || "", lastModified: g.tarih });
+          if (/\.zip$/i.test(isim)) {
+            if (derinlik < BDF_ZIP.derinlik) { cikan.push(...(await bdf_zipBirAc(dosya, derinlik + 1, butce, adlar, notlar))); continue; }
+            derin += 1;
+          }
+          bdfZipIc.add(dosya);
+          cikan.push(dosya);
+        }
+        const neden = Object.keys(atlanan);
+        if (neden.length) notlar.push(`${zad}: ${neden.map((k) => `${atlanan[k]} ${k}`).join(", ")}; the .zip itself was added too.`);
+        if (derin) notlar.push(`${zad}: ${derin} .zip inside a .zip ${derin === 1 ? "was" : "were"} added as ${derin === 1 ? "it is" : "they are"}.`);
+        if (!cikan.length && !eksik) notlar.push(`${zad} has no files inside.`);
+        if (eksik) cikan.push(bdf_zipOlduguGibi(zip));
+        return cikan;
+      }
+
+      // dosyalar -> Promise<{ files, notlar, acilan, cikan }>: .zip'ler yerinde içindekilere açılır, öteki dosyalar sırasıyla kalır
+      async function bdf_zipAc(files) {
+        const list = Array.from(files || []);
+        const sonuc = { files: list, notlar: [], acilan: 0, cikan: 0 };
+        if (window.__gxNoZipAc || !list.some(bdf_zipMi)) return sonuc;
+        if (typeof DecompressionStream !== "function") {
+          sonuc.notlar.push("This browser cannot open .zip files; they were added as they are.");
+          return sonuc;
+        }
+        const butce = { dosya: BDF_ZIP.dosya, bayt: BDF_ZIP.toplam };
+        const adlar = new Set(list.filter((f) => !bdf_zipMi(f)).map((f) => String((f && f.name) || "").toLowerCase()));
+        const out = [];
+        for (const f of list) {
+          if (!bdf_zipMi(f)) { out.push(f); continue; }
+          let ic = null;
+          const onceki = bdfZipSonuc.get(f);
+          if (onceki) { ic = onceki.files; sonuc.notlar.push(...onceki.notlar); }
+          else {
+            const notlar = [];
+            try { ic = await bdf_zipBirAc(f, 0, butce, adlar, notlar); } catch (e) { console.warn("[ZIP-AC]", e); ic = [bdf_zipOlduguGibi(f)]; }
+            bdfZipSonuc.set(f, { files: ic, notlar });
+            sonuc.notlar.push(...notlar);
+          }
+          const yeni = ic.filter((x) => !bdfZipKopya.has(x));
+          if (yeni.length) { sonuc.acilan += 1; sonuc.cikan += yeni.length; }
+          out.push(...ic);
+        }
+        sonuc.files = out;
+        if (sonuc.acilan) {
+          sonuc.notlar.unshift(`Opened ${sonuc.acilan} .zip file${sonuc.acilan === 1 ? "" : "s"}: ${sonuc.cikan} file${sonuc.cikan === 1 ? "" : "s"} inside.`);
+        }
+        console.log("[ZIP-AC]", { zip: list.length - list.filter((f) => !/\.zip$/i.test(String((f && f.name) || ""))).length, acilan: sonuc.acilan, cikan: sonuc.cikan, notlar: sonuc.notlar.length });
+        return sonuc;
+      }
+      window.__gxZipAc = bdf_zipAc;
+
       // === UPLOAD-WAIT (22.10.2026): yükleme sürerken aksiyon / Save beklemeye alınır, bitince kendiliğinden sürer ===
       // Eskiden aksiyon hemen gönderiliyordu: Dropzone'da yüklenmekte olan ya da adresi Bubble'dan forma henüz gelmemiş
       // dosyalar (bdf_setUploaderUrls) claim'e girmiyordu. Bekleme iki parça: (1) Dropzone'da sırada / yüklenen dosya
@@ -7015,6 +7241,20 @@
           }
           if (!why && now - job.readySince < BDF_BULK_STABLE_MS) return;
           if (!why && G.bg && now - Math.max(Number(G.userRowAt || 0), Number(G.userFormAt || 0)) < BDF_BULK_BG_IDLE_MS) { job.readySince = 0; return; }
+          // ZIP-AC: klasörün .zip'leri sayım ve sınırdan ÖNCE açılır (beklenen dosya sayısı = içindekiler); açılırken sıra bekler
+          if (!why && !job.zipHazir) {
+            if (!job.files.some(bdf_zipMi)) { job.zipHazir = true; }
+            else {
+              if (!job.zipSoz) {
+                job.zipSoz = true;
+                job.note = "Opening .zip files...";
+                bdf_zipAc(job.files).then((z) => { job.files = z.files; job.zipNot = z.notlar.join(" "); })
+                  .catch((e) => console.warn("[BULK] zip", e))
+                  .then(() => { job.zipHazir = true; job.note = ""; job.lastMove = Date.now(); });
+              }
+              return;
+            }
+          }
           if (!why) {
             const target = bdf_bulkTarget();
             const max = Math.max(1, Number(target.max()) || 1);
@@ -7038,6 +7278,7 @@
             job.names = usable.map((f) => String(f.name || ""));
             if (dropped) job.note = `${dropped} file${dropped === 1 ? "" : "s"} of an unsupported type left out.`;
             if (fazla) job.note = `A record takes up to ${max} files: the first ${max} went in (documents first, then photos), ${fazla} left out.` + (dropped ? ` ${dropped} of an unsupported type left out too.` : "");
+            if (job.zipNot) job.note = (job.note ? job.note + " " : "") + job.zipNot;
             job.up = 0;
             job.lastMove = now;
             job.st = "upload";
@@ -16291,6 +16532,21 @@
             }
             return;
           }
+          // ZIP-AC: .zip'ler sayımdan önce açılır (n = içindekiler); açılırken teslim bekler, süresi açılış bitince yeniden başlar
+          if (!t.zipHazir) {
+            if (!t.files.some(bdf_zipMi)) t.zipHazir = true;
+            else {
+              if (!t.zipSoz) {
+                t.zipSoz = true;
+                try { if (t.auto && typeof t.rapor === "function") t.rapor({ st: "upload", k: 0, n: t.files.length }); } catch (_) { }
+                bdf_zipAc(t.files).then((z) => {
+                  t.files = z.files;
+                  if (z.notlar.length) bdf_showToast(z.notlar.join(" "), "info");
+                }).catch((e) => console.warn("[KLASOR] zip", e)).then(() => { t.zipHazir = true; t.at = Date.now(); });
+              }
+              return;
+            }
+          }
           window.__gxKlasorTeslim = null;
           const n = t.files.length;
           if (t.auto) {
@@ -20365,6 +20621,14 @@
                   report(false, "read");
                   return;
                 }
+                // ZIP-AC: klasördeki .zip'ler yüklenmeden açılır (toplu sıra ve evrak bırakma önceden açtı: orada değişiklik yok)
+                let zipNot = "";
+                if (picked.files.some(bdf_zipMi)) {
+                  bdf_showToast("Opening .zip files...", "info");
+                  const z = await bdf_zipAc(picked.files);
+                  picked = Object.assign({}, picked, { files: z.files });
+                  zipNot = z.notlar.join(" ");
+                }
                 const usable = picked.files.filter((f) => bdf_fileMatchesAccept(f, accept));
                 const skipped = picked.files.length - usable.length;
                 if (!usable.length) {
@@ -20381,6 +20645,7 @@
                   let msg = `Adding ${count}${from}.`;
                   if (skipped) msg += ` ${skipped} skipped (unsupported type).`;
                   if (picked.truncated) msg += ` Only the first ${BDF_FOLDER_MAX_SCAN} files were read.`;
+                  if (zipNot) msg += ` ${zipNot}`;
                   return msg;
                 };
                 console.log("[BDF] folder files", { field: field.key, folders: picked.folders, count: usable.length, skipped, truncated: picked.truncated });
@@ -20412,7 +20677,9 @@
               // drop'a ulaşmaz (onlar klasörü 0 baytlık bozuk dosya sanır). Yalnız dosya bırakmaları eskisi gibi akar.
               control.addEventListener("drop", (event) => {
                 const entries = bdf_takeDropEntries(event.dataTransfer);
-                if (!entries.some((entry) => entry && entry.isDirectory)) return;
+                // ZIP-AC: bırakılan .zip dosyası da klasör gibi bu yoldan gider (içi açılıp yüklenir); kapalıyken Bubble'a kalır
+                const zipVar = !window.__gxNoZipAc && entries.some((entry) => entry && entry.isFile && /\.zip$/i.test(String(entry.name || "")));
+                if (!zipVar && !entries.some((entry) => entry && entry.isDirectory)) return;
                 event.preventDefault();
                 event.stopPropagation();
                 event.stopImmediatePropagation();
