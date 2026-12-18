@@ -2213,8 +2213,15 @@
                 const tkCache = window.__TOOLKITS_CACHE__ || [];
 
                 // Cache boşsa fetch tetikle
+                // GX-TK-TEK: sayfa başına 20 sn'de en fazla bir istek. Misafirde istek 401 alır, Bubble oturumu yenileyip
+                // sayfayı yeniden çizer, bu element yeniden kurulur ve yeniden sorardı (15 sn'de ~30 "session expired"
+                // uyarısı). Liste gelince Architect _pbRerenderPalette ile paleti zaten yeniler.
                 if (tkCache.length === 0 && typeof window.bubble_fn_gaia_toolkits === 'function') {
-                    window.bubble_fn_gaia_toolkits({ output1: '', output2: '', output3: '' });
+                    var _gxTkNow = Date.now();
+                    if (!window.__gxTkAskAt || _gxTkNow - window.__gxTkAskAt > 20000) {
+                        window.__gxTkAskAt = _gxTkNow;
+                        window.bubble_fn_gaia_toolkits({ output1: '', output2: '', output3: '' });
+                    }
                 }
 
                 // Yükleniyor — emoji gösterme, spinner göster
