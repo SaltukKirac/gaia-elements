@@ -48219,6 +48219,10 @@ html.gx-auth-open #gaia-drawer-backdrop { visibility: hidden !important; pointer
 /* Classic menu: Bubble menusu sol kenarda cekmece (kendi z'si 1504), bar altta; menuyu kapatan ok gizli
    (kapatilirsa Done sonrasi gorunmez kalirdi). */
 html[data-octo-ws-classic="1"] #sideMenu, html[data-octo-ws-classic="1"] .baUfaHw { box-shadow: 12px 0 40px rgba(15, 23, 42, .18) !important; }
+/* KLASIK-OPAK (17.12, Saltuk: "sol alttan menuye tiklayip klasik menuye gectigimde ekran bu sekilde kaliyor"): kurucu Bubble
+   menusunu her genislikte opacity 0 yapti (ACIL-MOB); masaustu Classic menude menu gorunur (visibility) ama saydam kaliyordu,
+   ekranda yalniz perde. Telefon kuralindaki gibi (data-octo-ws-m) masaustunde de opacity geri gelir. */
+html[data-octo-ws-classic="1"] #sideMenu, html[data-octo-ws-classic="1"] .baUfaHw { opacity: 1 !important; }
 html[data-octo-ws-classic="1"] .baVaPed0 { display: none !important; }
 /* Rayin Menu dugmesi kipte yok: Classic menu onun yerini alir. */
 html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
@@ -54834,6 +54838,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var c = readCtx();
     M.seen = c;
     trace('tick:' + (c.key ? 'k' : '-'));
+    // GX-ACILIS-IZ (17.12): baglamin ilk gelisi navlog'a (ray ancak bundan sonra kurulur).
+    if (c.key && !M.izKey) { M.izKey = 1; try { var gn = W.__gxEl && W.__gxEl.navlog && W.__gxEl.navlog.add; if (typeof gn === 'function') { gn('RAIL ctx', ''); } } catch (eIz) { /* yut */ } }
     if (!c.key) {
       if (M.mounted) { unmount(); }
       // os5: dev kanalinda kullanici sayfasinda (tablo yok) Home yuzeyi; zorlama cipi Home ile birlesir.
@@ -54869,8 +54875,13 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     homeSync(false);
     // 07.10: kimlik gec okunursa (tablo baglami yokken) anahtarsiz dal ctxWait ile yeniden bakar; eski homeMaybe /
     // homePending (adres id'si tablo olabilir bekleme yolu) emekli.
-    if ((M.data || M.wsErr) && !M.nf && findWrapper()) { mount(); }
+    if ((M.data || M.wsErr || railEarly()) && !M.nf && findWrapper()) { mount(); }
   }
+  // RAIL-ERKEN (17.12, Saltuk: "ilk acilan ust barin sonradan sola kaymasi"; GX-ACILIS-IZ kaydi: baglam +8,7 sn, kurulum +10,6 sn):
+  // masaustunde ray baglam gelince os_workspace cevabini beklemeden kurulur (serit, hucre; Workspace cubugu bant ve dock'u ayni
+  // anda acar). Kartlar veri gelince cizilir (cardVisible veri ister), bos ray genislik almaz. not_found gelirse ray eskisi gibi
+  // kaldirilir. Harness dikisi: window.__OCTO_RAIL_EARLY = false eski davranis (veri ya da hata gelince kurulum).
+  function railEarly() { return W.__OCTO_RAIL_EARLY !== false && !!M.loadAt && !M.nf && !isPhone(); }
 
   // ------------------------------------------------------------- ortu (2.3)
   function yieldTable() {
@@ -54930,6 +54941,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       onWsErr(err);
     });
     paintSoon();
+    if (railEarly() && !M.mounted && !M.yielded) { kick(0); }   // RAIL-ERKEN: kurulum bir sonraki tikte, veri beklenmez
   }
 
   // Teshis: son os_workspace sonucunun kodu ve suresi (yalniz kod + ms; icerik yok).
@@ -55217,8 +55229,11 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (h > 0) { row.style.minHeight = Math.round(h) + 'px'; }
     M.row = row; M.cell = cell; M.hold = hold; M.wrapper = w; M.variant = 'a';
     trace('mount:a');
+    if (!M.izMount) { M.izMount = 1; try { var gm = W.__gxEl && W.__gxEl.navlog && W.__gxEl.navlog.add; if (typeof gm === 'function') { gm('RAIL mount', ''); } } catch (eIz2) { /* yut */ } }   // GX-ACILIS-IZ
     finishMount();
     M.vTimer = setTimeout(checkVariant, T.variantCheck);
+    // BANT-ESZAMAN (17.12): Workspace cubugu bant / dock kararini gozlemcinin 250 + 400 ms tikini beklemeden ayni turda verir.
+    try { octo.bus.emit('octo:rail-mount', { variant: 'a' }); } catch (eBm) { /* yut */ }
   }
   function finishMount() {
     M.lastErr = '';
@@ -70250,7 +70265,20 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   function isConn(n) { try { return !!n && (n.isConnected === true || D.documentElement.contains(n)); } catch (e) { return false; } }
   function rm(n) { try { if (n && n.parentNode) { n.parentNode.removeChild(n); } } catch (e) { /* yut */ } }
   function now() { try { return W.performance.now(); } catch (e) { return Date.now(); } }
-  function trace(ev) { S.trace.push(ev); if (S.trace.length > 40) { S.trace.shift(); } }
+  function trace(ev) { S.trace.push(ev); if (S.trace.length > 40) { S.trace.shift(); } if (/^(mount|first|wsh:|dock)/.test(ev)) { nlog(ev); } }
+  // GX-ACILIS-IZ (17.12, Saltuk: "ilk acilan ust barin sonradan sola kaymasi"): acilisin ilk 20 sn'sinde kurulum, OPEN-FIRST ve
+  // dock adimlari loader navlog'una saat damgasiyla yazilir (copy(__gxEl.navlog())). Yalniz yazar, sayfayi degistirmez.
+  function nlog(k) {
+    try { var g = W.__gxEl, n = g && g.navlog && g.navlog.add; if (typeof n === 'function' && (!S.bootAt || now() - S.bootAt < 20000)) { n('WS ' + k, ''); } } catch (e) { /* yut */ }
+  }
+  // OPEN-FIRST'u bekleten ilk neden (firstBusy ile ayni sira); yalniz iz icin.
+  function firstWhy() {
+    if (archFront()) { return 'arch'; }
+    if (S.landing) { return 'landing'; } if (S.waiters.length > 0) { return 'waiter'; } if (S.menu) { return 'menu'; } if (S.zoom) { return 'zoom'; }
+    if (S.classic) { return 'classic'; } if (wseHold()) { return 'wse'; } if (railHome()) { return 'home'; } if (setupDue()) { return 'setup'; }
+    if (firstHold()) { return 'hold'; } if (!pageUserNow()) { return 'nouser'; } if (viewingAs()) { return 'as'; } if (now() - S.ours < T.ours) { return 'ours'; }
+    return '';
+  }
   function ssGet(k) { try { return W.sessionStorage.getItem(k); } catch (e) { return null; } }
   function ssSet(k, v) { try { W.sessionStorage.setItem(k, v); } catch (e) { /* yut */ } }
   function ssDel(k) { try { W.sessionStorage.removeItem(k); } catch (e) { /* yut */ } }
@@ -73754,6 +73782,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var L = freshSetup(), bare = bareEntry();
     if (!L && !bare) { return; }
     var busy = firstBusy() || s.sheet >= 0;
+    var fw = busy ? (firstWhy() || 'sheet') : (s.sheets.length ? 'free' : 'nolist');   // GX-ACILIS-IZ
+    if (fw !== S.firstWhyLast) { S.firstWhyLast = fw; nlog('first?' + fw + ' n=' + s.sheets.length); }
     if (busy) { S.firstFree = 0; } else if (!S.firstFree) { S.firstFree = now(); }
     var ready = L ? (L.done > 0 || (L.n0 >= 0 && s.sheets.length > L.n0)) : s.sheets.length > 0;
     // Penceresi kapanan kurulumun onayi hic gelmedi (Bubble yazamadi): kurulumsuz gibi ilk satir, sayfa bos kalmaz.
@@ -77218,6 +77248,22 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   try {
     Object.defineProperty(octo, '_wsbar', { value: api, writable: false, enumerable: false, configurable: true });
   } catch (e) { /* yut */ }
+  // BANT-ESZAMAN (17.12, GX-ACILIS-IZ kaydi: ray +10,6 sn kuruldu, bant + dock +11,2 sn): ray kurulunca tik hemen; kip ve dock
+  // rayla ayni turda acilir (gozlemcinin 250 + 400 ms beklemesi ara bir duzen ciziyordu).
+  try {
+    // Mikro gorevde: rayin montaj cagrisinin icinden degil, ama tarayici boyamadan once.
+    var railNow = function () {
+      if (!S.armed || S.mob) { return; }
+      if (S.moTimer) { try { clearTimeout(S.moTimer); } catch (e1) { /* yut */ } S.moTimer = null; }
+      S.sig = '';
+      try { tick(); } catch (e2) { logErr(e2); }
+      flush();
+      later('settle', tick, T.settle);
+    };
+    octo.bus.on('octo:rail-mount', function () {
+      try { Promise.resolve().then(railNow); } catch (e4) { setTimeout(railNow, 0); }
+    });
+  } catch (e3) { /* yut */ }
 
   boot();
 })();
