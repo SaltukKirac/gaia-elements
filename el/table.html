@@ -10164,10 +10164,14 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   // çıkmadı, boş tabloda hiç çıkmadı): no process is needed. Where a new record lands is the server's (Save only: like the form's Save
   // only; Claim Hazırla: the create screen's Claim step). An empty table loads no rows (no AYNA.stats): the page's own screen / process /
   // list ids then go, and the server reads the table from them.
+  // AJAN-YER (22.12 Ömer: başka bilgisayarda Tüm kayıtlar açıkken kart "Tüm kayıtlar'ı açın"da kalıyordu, burada rev 136 çalışıyordu):
+  // the mirror being down returned null before the page's own screen ids were read. The mirror's screen is used when it is up;
+  // the page's own ids always count (the server reads the table from them).
+  let _dtAjanNeden = '';
   function dtAjanEkran() {
     try {
-      if (!aynaAlive()) return null;
-      const s = AYNA.srvScreen && AYNA.srvScreen.key === AYNA.screenKey ? AYNA.srvScreen.screen : null;
+      const canli = aynaAlive();
+      const s = canli && AYNA.srvScreen && AYNA.srvScreen.key === AYNA.screenKey ? AYNA.srvScreen.screen : null;
       if (s && AYNA.stats && AYNA.stats.table && AYNA.stats.table.id) {
         return { tablo: String(AYNA.stats.table.id), tabloAd: String(AYNA.stats.table.name || ''), surec: String(s.stage || ''), liste: String(s.list || ''), ekran: DT_BUBBLE_ID.test(String(s.id || '')) ? String(s.id) : '', ad: String(s.name || ''), kind: String(s.kind || '') };
       }
@@ -10176,8 +10180,10 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       const sc = aynaScreenOf(cfg || {});
       const id = (v) => (DT_BUBBLE_ID.test(String(v || '')) ? String(v) : '');
       const ek = { tablo: '', tabloAd: '', surec: id(sc.stage), liste: id(sc.list), ekran: id(sc.screen), ad: '', kind: '' };
-      return ek.surec || ek.liste || ek.ekran ? ek : null;
-    } catch (e) { return null; }
+      if (ek.surec || ek.liste || ek.ekran) return ek;
+      _dtAjanNeden = (canli ? 'ayna açık, sunucu ekranı yok' : 'ayna kapalı') + '; sayfa yapılandırması ' + (cfg ? 'ekran / süreç / liste kimliği taşımıyor' : 'okunamadı');
+      return null;
+    } catch (e) { _dtAjanNeden = 'hata: ' + String((e && e.message) || e).slice(0, 80); return null; }
   }
   // (11.12 Ömer test 7: "bir değişiklik yok") All records IS the table's 'Arama' screen (StatikTuru Arama = every row): only the new record form is refused
   function dtAjanYerOk(ek) { return Boolean(ek && (ek.tablo || ek.ekran || ek.surec || ek.liste) && ek.kind !== 'YeniKayıt'); }
@@ -10190,6 +10196,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (!dtAjanYerOk(ek)) {
       if (Date.now() - _dtAjanIlk > 20000 && _dtAjanDurum !== 'yer') {
         _dtAjanDurum = 'yer';
+        try { console.warn('[GX-AJAN-YER] bağlama yeri bulunamadı: ' + (ek && ek.kind === 'YeniKayıt' ? 'yeni kayıt formu açık' : (_dtAjanNeden || 'bilinmiyor'))); } catch (e) {}
         dtAjanKart({ title: 'Connect the Gaia program?', state: 'done', line: 'Open All records of the table the new records should go to. The connect card then shows here.' });
       }
       return;
