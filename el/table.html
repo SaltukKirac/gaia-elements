@@ -1675,7 +1675,7 @@
 /* GX-FILL (12.10): "Fill on portal" — always visible on a row that has a claim package; dim when the extension is missing */
 #dynamic-table-wrapper .dt-row-fill {
   height: 24px;
-  margin-right: 4px;
+  margin-right: 6px;
   padding: 0 9px;
   border: 1px solid var(--gx-primary, #6366f1);
   border-radius: 999px;
@@ -3271,6 +3271,7 @@
 #dynamic-table-wrapper .dt-claim-retry[aria-busy="true"] { opacity: .6; cursor: progress; }
 /* GX-GIRIS (15.12): ready to enter / missing / entered, in the Claim cell and as a strip above the grid (a sign + words, never colour alone) */
 #dynamic-table-wrapper .dt-giris { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; vertical-align: middle; }
+#dynamic-table-wrapper .dt-row-fill + .dt-giris { max-width: calc(100% - 52px); }   /* GX-FILL-SOL: shorten beside Fill, never wrap under it */
 #dynamic-table-wrapper .dt-giris-pill { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 9px; font-size: 12px; font-weight: 600; line-height: 22px; border-radius: 999px; }
 #dynamic-table-wrapper .dt-giris-pill--hazir { color: #fff; background: #15803d; flex: none; }
 #dynamic-table-wrapper .dt-giris-pill--eksik { color: #92400e; background: #fef3c7; }
@@ -6433,6 +6434,13 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const tip = on ? (reg ? 'Register this browser' : 'Fill on portal') : 'Install the Gaia Bridge extension';
     return `<button class="dt-row-fill${reg ? ' dt-row-reg' : ''}${on ? '' : ' is-off'}" type="button" aria-label="${tip}" title="${tip}" aria-disabled="${on ? 'false' : 'true'}">${reg ? 'Register' : 'Fill'}</button>`;
   }
+  /* GX-FILL-SOL (23.12, Saltuk: "Fill tuşunu sadece en sola, claim hazır kısmının yanına, daha erişilir yere koyalım"): Fill is the first
+     thing in the Claim cell, before the state, and no longer at the far right end of the row. Only a screen without a Claim column
+     keeps it in the actions column. */
+  function dtFillInClaim() {
+    try { return (state._mountedCols || []).some(c => c && !c.__uiOnly && dtNormKey(c.id || '') === 'claim'); } catch (e) { return false; }
+  }
+  const DT_FILL_W = 52;   // the pill + its margin
   // GX-CIHAZ (12.10): "Register this browser". The extension makes / keeps this browser's key pair and hands only the public line
   // (window event "gaiaBridgeCihaz" {requestId} → "gaiaBridgeCihazResult" {requestId, ok, kid, satir, ad, error?}); the server op
   // mirror_cihaz_kaydet appends it to the caller's OWN expert row (it picks the row; nothing here names one). The line never
@@ -6528,7 +6536,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   /* GX-FILL-ARKA (13.11, Saltuk: "evrak yükleme genelde ilk yapılan işlem değil, önce kapak falan dolduruyorlar; önce eklentiye geçip
      arkadan eklemeye devam etmesi daha sağlıklı"): an extension that marks <html data-gaia-bridge-arka> answers as soon as the case is in
      it and keeps downloading the documents in the background (4 at a time, ones it already has are skipped); its upload window and upload
-     steps wait for them. The request then carries arkaPlan instead of tamBekle, and the dialog shows the live count. */
+     steps wait for them. The request then carries arkaPlan instead of tamBekle. */
   function dtBridgeArkaOk() { try { return !!(document.documentElement && document.documentElement.dataset && document.documentElement.dataset.gaiaBridgeArka); } catch (e) { return false; } }
   function dtFillEvrakTam(res) {
     const ev = res && res.gaia && res.gaia.evrak;
@@ -6595,8 +6603,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         if (!yes) return;
         res = await dtFillSend(p, true);
       }
-      if (res && res.ok && dtBridgeArkaOk() && res.gaia && res.gaia.evrak && res.gaia.evrak.suruyor) dtFillDoneModal(res, true);   // GX-FILL-ARKA: the case is in, documents follow
-      else if (res && res.ok && dtFillEvrakTam(res)) dtFillDoneModal(res);   // GX-FILL-OK (02.11, Ömer): a dialog the expert closes with Tamam, not a passing toast; GX-FILL-TAM: only when every document is in the extension
+      if (res && res.ok && ((dtBridgeArkaOk() && res.gaia && res.gaia.evrak && res.gaia.evrak.suruyor) || dtFillEvrakTam(res))) dtFillDoneToast(res);   // GX-FILL-TOAST; GX-FILL-ARKA: the case is in, documents may follow
       else if (res && res.ok) dtFillEvrakEksik(res);
       else if (dtFillNeedsRegister(res)) dtOfferRegister(res);   // GX-CIHAZ: the package is not for this browser yet
       else showWakeToast((res && res.error) ? String(res.error) : 'The extension could not take this claim.', 'error');
@@ -6607,7 +6614,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     }
   }
   let _dtFillIlerlemeOff = null;
-  // GX-FILL-TAM: the case is in the extension but not every document is. No "Write for real" dialog: say what is missing.
+  // GX-FILL-TAM: the case is in the extension but not every document is. No "loaded" toast: say what is missing.
   function dtFillEvrakEksik(res) {
     const ev = (res && res.gaia && res.gaia.evrak) || {};
     const a = Number(ev.alinan) || 0, t = Number(ev.toplam) || 0;
@@ -6626,55 +6633,30 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (n) { if (h) n.textContent = 'Alınamayan: ' + h; else n.remove(); }
     } catch (e) {}
   }
-  /* GX-FILL-OK (02.11, Ömer: "Fill'e basınca claim'in eklentiye yüklenip yüklenmediğini kullanıcı anlayamıyor. Dosya eklentiye
-     yüklenince pop-up çıksın: 'Dosyanız yüklenmiştir. Lütfen Write for real'e tıklayınız'; kullanıcı Tamam'a basarak kapatsın").
-     The extension answered ok (the case is prepared in it). The dialog closes only with its button (no backdrop click, no
-     Escape), so the step is not missed; the extension's own popup makes "▶ Write for real" pulse until it is pressed.
-     Turkish on purpose (Ömer's wording for the office). The documents note the extension returns stays as a second line. */
-  function dtFillDoneModal(res, arka) {
-    const body = '<p class="dt-fill-ok-main"></p><p class="dt-fill-ok-note"></p>';
-    const modal = openWakeModal('Eklentiye yüklendi', body, [
-      { label: 'Tamam', primary: true, onClick: () => closeWakeModal() }
-    ]);
-    if (!modal) { showWakeToast('Dosyanız yüklenmiştir. Lütfen Write for real\'e tıklayınız.', 'success'); return; }
-    try {
-      const m = modal.querySelector('.dt-fill-ok-main'); if (m) m.textContent = 'Dosyanız yüklenmiştir. Lütfen Write for real\'e tıklayınız.';
-      const n = modal.querySelector('.dt-fill-ok-note');
-      if (n && arka) dtFillArkaIzle(res, n);   // GX-FILL-ARKA
-      else if (n) { if (res && res.gaiaNotu) n.textContent = String(res.gaiaNotu).trim(); else n.remove(); }
-      const bd = modal.parentElement;
-      if (bd) {   // only Tamam closes it (capture runs before the shared backdrop / Escape handlers)
-        bd.addEventListener('click', e => { if (e.target === bd) e.stopImmediatePropagation(); }, true);
-        bd.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
-      }
-      const ok = modal.querySelector('.dt-wake-primary'); if (ok) setTimeout(() => { try { ok.focus(); } catch (e) {} }, 0);
-    } catch (e) {}
+  /* GX-FILL-TOAST (23.12, Saltuk: "evraklar yükleniyor / tamam uyarısı kafa karıştırıyor; Fill dediğimde eklentinin dolduğuna geçici bir
+     pop-up yeterli"): a passing toast; it replaces GX-FILL-OK (02.11, Ömer: a dialog closed only with Tamam), retired on purpose. Documents keep coming in the background without a word; only a
+     download that ended with documents missing is said. An extension that prepares the case with writing on answers yaz: true; an older
+     one still waits for "Write for real", so the toast names that step (else the portal is only checked and nothing is written). */
+  function dtFillDoneToast(res) {
+    const ad = res && res.dosya ? String(res.dosya).slice(0, 80) : '';
+    showWakeToast((ad ? ad + ': eklentiye yüklendi. ' : 'Dosya eklentiye yüklendi. ')
+      + (res && res.yaz === true ? 'Portalda "Bu sayfayı doldur"a basın.' : 'Eklentide Write for real\'e basın, sonra portalda "Bu sayfayı doldur"a basın.'), 'success');
+    if (res && res.gaia && res.gaia.evrak && res.gaia.evrak.suruyor) dtFillArkaIzle();
   }
-  // GX-FILL-ARKA: the dialog's second line counts the documents still coming into the extension; when the last one is in it says so (and a
-  // short toast says it if the dialog was already closed). Listens at most 10 min.
-  function dtFillArkaIzle(res, note) {
-    const ev = (res && res.gaia && res.gaia.evrak) || {};
-    const yaz = (a, t) => {
-      if (!note || !note.isConnected) return;
-      note.textContent = a >= t ? t + '/' + t + ' evrak eklentide ✓'
-        : 'Evrak arka planda eklentiye aktarılıyor: ' + a + '/' + t + '. Kapak ve öbür sayfaları doldurmaya başlayabilirsiniz; evrak yükleme sırası gelince hazır olur.';
-    };
-    yaz(Number(ev.alinan) || 0, Number(ev.toplam) || 0);
-    let bitti = false, saat = null;
-    const kapat = () => { bitti = true; window.removeEventListener('gaiaBridgeEvrakIlerleme', on); clearTimeout(saat); };
+  // GX-FILL-ARKA: documents still coming into the extension after its answer. Silent unless some could not be taken. Listens at most 10 min.
+  let _dtFillArkaKapat = null;
+  function dtFillArkaIzle() {
+    if (_dtFillArkaKapat) _dtFillArkaKapat();   // a second Fill: one listener, one message
+    let saat = null;
     const on = e => {
-      if (bitti) return;
       let d = null; try { d = typeof e.detail === 'string' ? JSON.parse(e.detail) : (e.detail || {}); } catch (x) { d = null; }
       const a = Number(d && d.alinan) || 0, t = Number(d && d.toplam) || 0;
       if (!t) return;
-      if (d.bitti && a < t) {   // the download ended without every document: say so, the expert presses Fill again (the ones in are not re-downloaded)
-        const m = a + '/' + t + ' evrak eklentide; ' + (t - a) + ' evrak alınamadı. Fill düğmesine yeniden basın.';
-        if (note.isConnected) note.textContent = m; else showWakeToast(m, 'error');
-        kapat(); return;
-      }
-      yaz(a, t);
-      if (a >= t) { if (!note.isConnected) showWakeToast(t + '/' + t + ' evrak eklentide.', 'success'); kapat(); }
+      if (a >= t) { kapat(); return; }
+      if (d.bitti) { kapat(); showWakeToast(a + '/' + t + ' evrak eklentide; ' + (t - a) + ' evrak alınamadı. Fill düğmesine yeniden basın.', 'error'); }
     };
+    const kapat = () => { window.removeEventListener('gaiaBridgeEvrakIlerleme', on); clearTimeout(saat); if (_dtFillArkaKapat === kapat) _dtFillArkaKapat = null; };
+    _dtFillArkaKapat = kapat;
     window.addEventListener('gaiaBridgeEvrakIlerleme', on);
     saat = setTimeout(kapat, 600000);
   }
@@ -12832,11 +12814,18 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       // GX-GIRIS: the row's first cell carries the state's edge; the Claim cell says it in words
       td.classList.remove('dt-giris-satir--hazir', 'dt-giris-satir--eksik', 'dt-giris-satir--girildi');
       const claimCell = dtNormKey(c.id || '') === 'claim';
+      let fillW = 0;
+      if (claimCell) {   // GX-FILL-SOL
+        try {
+          const p = instance.toPhysicalRow(row), dr = state.displayRows[p], h = dtFillButtonHtml(dtFillState(dr ? state.rawRows[dr.__sourceIndex] : null));
+          if (h) { td.insertAdjacentHTML('beforeend', h); fillW = DT_FILL_W; }
+        } catch (e) {}
+      }
       if (colIndex === 0 || claimCell) {
         try {
           const p = instance.toPhysicalRow(row), dr = state.displayRows[p], raw = dr ? state.rawRows[dr.__sourceIndex] : null, g = raw ? dtGirisOf(raw) : null;
           if (g && colIndex === 0) td.classList.add('dt-giris-satir--' + g.st);
-          if (g && claimCell) { dtRenderGiris(td, raw, g, (instance.getColWidth(colIndex) || 0) < 225); return; }
+          if (g && claimCell) { dtRenderGiris(td, raw, g, (instance.getColWidth(colIndex) || 0) - fillW < 225); return; }
         } catch (e) {}
       }
       if (value === undefined || value === null || (typeof value === 'string' && !value.trim())) {
@@ -13062,6 +13051,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     els.container.addEventListener('click', handleCellLinkClick, true);
     // GX-FILL: "Fill on portal" (the package goes to the extension; the row is not opened, and the press does not select it)
     els.container.addEventListener('mousedown', event => { const b = event.target && event.target.closest ? event.target.closest('.dt-row-fill') : null; if (b) event.stopPropagation(); }, true);
+    els.container.addEventListener('dblclick', event => { const b = event.target && event.target.closest ? event.target.closest('.dt-row-fill') : null; if (b) { event.stopPropagation(); event.preventDefault(); } }, true);   // GX-FILL-SOL: two quick presses do not open the record
     dtSiraliAttach(els.container);   // GX-SIRALI: PDF / Klasör pills (the press does not select or open the row)
     dtGezAttach(els.container);      // GX-GEZGIN: the folder icon at the start of a row opens the document browser
     // GX-GIRIS: the entered mark (the press does not select the row, two quick clicks do not open the record)
@@ -13435,8 +13425,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       ws.sort((a, b) => a - b);
       const body = ws.length ? ws[Math.min(ws.length - 1, Math.floor(ws.length * 0.9))] + (chip ? 40 : 28) : 0;
       let enCok = DT_AUTO_W_MAX; try { if (dtMobilSiki()) enCok = DT_AUTO_W_MAX_DAR; } catch (e) {}   // MOBIL-SIKI
-      let giris = 0; try { if (dtNormKey(col.id) === 'claim' && (state.rawRows || []).some(r => dtGirisOf(r))) giris = dtElseT(300, 272); } catch (e) {}   // GX-GIRIS: the state in words + the mark
-      const w = Math.max(DT_AUTO_W_MIN, Math.min(enCok, Math.max(head, body, giris)));
+      let giris = 0; try { if (dtNormKey(col.id) === 'claim' && (state.rawRows || []).some(r => dtGirisOf(r))) giris = dtElseT(300, 272) + DT_FILL_W; } catch (e) {}   // GX-GIRIS: the state in words + the mark
+      let fill = 0; try { if (dtNormKey(col.id) === 'claim' && dtTableHasClaimField()) { fill = DT_FILL_W; enCok += DT_FILL_W; } } catch (e) {}   // GX-FILL-SOL
+      const w = Math.max(DT_AUTO_W_MIN, Math.min(enCok, Math.max(head, body + fill, giris, fill && 190)));
       const prev = cache[col.id] || 0;
       return (cache[col.id] = Math.max(prev, w));
     } catch (e) { return col.width; }
@@ -13685,9 +13676,9 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
             readOnly: true,
             width: col.width,
             renderer: (instance, td, visualRow) => {
-              // GX-FILL: "Fill on portal" before "Open record" on a row with a claim package (or one that may have it)
+              // GX-FILL: "Fill on portal" before "Open record", only on a screen without a Claim column (GX-FILL-SOL)
               let fill = '', sirali = '';
-              try { const p = instance.toPhysicalRow(visualRow), dr = state.displayRows[p], raw = dr ? state.rawRows[dr.__sourceIndex] : null; fill = dtFillButtonHtml(dtFillState(raw)); sirali = dtSiraliHtml(raw); } catch (e) { fill = ''; sirali = ''; }   // GX-SIRALI: PDF / Klasör after Fill
+              try { const p = instance.toPhysicalRow(visualRow), dr = state.displayRows[p], raw = dr ? state.rawRows[dr.__sourceIndex] : null; fill = dtFillInClaim() ? '' : dtFillButtonHtml(dtFillState(raw)); sirali = dtSiraliHtml(raw); } catch (e) { fill = ''; sirali = ''; }   // GX-SIRALI: PDF / Klasör after Fill
               td.innerHTML = fill + sirali + `<button class="dt-row-open" type="button" aria-label="Open record" title="Open record">${ROW_OPEN_SVG}</button>`;
             }
           };
