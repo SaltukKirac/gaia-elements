@@ -5301,8 +5301,11 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   function dtGirisAsk(fields) {
     try {
       if (!dtGirisOn() || !Array.isArray(fields) || !fields.length || !dtGirisClaimCol(fields)) return fields;
-      const have = new Set(fields.map(dtNormKey));
-      return fields.concat(DT_GIRIS_FIELDS.filter(f => !have.has(dtNormKey(f))));
+      // GIRIS-200 (23.12, "Giriş yapıldı" clicks looked unsaved): the server answers only the first 200 fields of a request. At
+      // the end of a 226-column screen Kapak was cut off: the mark was saved in Gaia, yet the next refresh showed the row as not entered.
+      // The rule's fields go FIRST, in the screen's own spelling.
+      const kural = new Set(DT_GIRIS_FIELDS.map(f => dtNormKey(f))), have = new Set(fields.map(f => dtNormKey(f)));
+      return fields.filter(f => kural.has(dtNormKey(f))).concat(DT_GIRIS_FIELDS.filter(f => !have.has(dtNormKey(f))), fields.filter(f => !kural.has(dtNormKey(f))));
     } catch (e) { return fields; }
   }
   // every file in the package is a final report (an old case: its own report went in, nothing else)
@@ -5359,9 +5362,16 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     td.title = dtGirisTip(g);
     td.appendChild(box);
   }
+  // a screen without a User column never learns who is signed in; the person's own page address has the name: /app/<name>-<user id>
+  function dtGirisAdres(yol) {
+    try {
+      const m = /\/app\/([^\/]+)-\d{13}x\d{6,}\/?$/.exec(decodeURIComponent(String(yol || '')));
+      return m ? m[1].replace(/[-_\s]+/g, ' ').replace(/[·"\\]/g, '').trim().slice(0, 40) : '';
+    } catch (e) { return ''; }
+  }
   function dtGirisDamga() {
     const d = new Date(dtNow());
-    let who = ''; try { who = state.meId ? String(dtUserName(state.meId) || '').trim() : ''; } catch (e) { who = ''; }
+    let who = ''; try { who = (state.meId ? String(dtUserName(state.meId) || '').trim() : '') || dtGirisAdres(location.pathname); } catch (e) { who = ''; }
     return 'Girildi · ' + gxPad(d.getDate()) + '.' + gxPad(d.getMonth() + 1) + '.' + d.getFullYear() + ' ' + gxPad(d.getHours()) + ':' + gxPad(d.getMinutes()) + (who ? ' · ' + who : '');
   }
   // next: the text to store ('' clears). The Durum item writes nothing: it makes the write stop when the record is not the one on
