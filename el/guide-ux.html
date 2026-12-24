@@ -21,6 +21,13 @@
           one left for the general template list after 12 s); how-to guides keep the answer first, the card second;
        9. "Agent templates" / "Start building" in the menu open the list filtered to the app of the guide or app page
           (only on click, the links themselves stay /templates).
+     v3 (24.12.2026, guides get real search traffic; Saltuk asked for a simulation that wins customers):
+      10. GUIDE-SIM: for guides whose template has a scenario in SIMS, a short "Watch it run" animation sits right under the
+          quick answer: the sample meeting notes fly into a draft app page (decisions, owned tasks, one flagged "No owner"),
+          then the template button. It plays once when it scrolls into view, stops off screen, shows the end state when the
+          reader asks for reduced motion, and keeps its height from the start (no shift). Where it sits, the early card is
+          not added (one button, not two). Events: guide_sim_play, guide_sim_complete, guide_cta_click cta 'sim'.
+          Sample data only; nothing is written anywhere. Copy map: raporlar/ux-demo/guide-simulasyon/ESLEME.md.
      Record missing: noindex + a JS redirect for the slugs that have a successor, otherwise a "no longer here" card with a
      way back to the guides. The real fix is a 301 in Bubble (founder list); this keeps people and Google off a blank page.
      Copy is short and literal (gaia-ux); it adds no claim about the product. -->
@@ -68,12 +75,105 @@ html.gxu-on .gx-guide .g-nav{display:none!important}
 .gxu-moved a.gxu-pri:hover{background:#4f46e5}
 .gxu-moved a.gxu-sec{border:1px solid #e2e8f0;color:#0f172a;background:#fff}
 .gxu-moved a:focus-visible{outline:2px solid #6366f1;outline-offset:2px}
+/* v3 GUIDE-SIM (24.12.2026): "Watch it run" simulation under the quick answer, for guides whose template has a scenario (SIMS below).
+   Everything under .gxs; the app screen is a redrawn look, not a copy or screenshot of the third-party product. */
+.gxs{--p:#6366f1;--pd:#4f46e5;--tint:#eef2ff;--ink:#0f172a;--sec:#475569;--mut:#64748b;--line:#e2e8f0;
+  /* yalniz cizilen uygulama ekraninin icinde: ucuncu taraf uygulamanin kendi tonlari */
+  --cb:#0c66e4;--cbt:#e9f2ff;--cink:#172b4d;--csub:#44546f;--cline:#dcdfe4;--cg:#1f845a;--cgb:#dcfff1;--cy:#a54800;--cyb:#fff7d6;
+  --e:cubic-bezier(.22,1,.36,1);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);margin:8px auto 34px;max-width:780px;text-align:left}
+.gxs *{box-sizing:border-box}
+.gxs-hd{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.gxs-eye{font-size:13px;font-weight:600;color:var(--pd);display:inline-flex;align-items:center;gap:7px;margin:0}
+.gxs-eye i{width:7px;height:7px;border-radius:50%;background:var(--p);animation:gxsPulse 2s var(--e) infinite}
+.gxs .gxs-t{font-size:22px;line-height:1.25;font-weight:700;margin:0;letter-spacing:-.01em;flex-basis:100%}
+.gxs-stage{position:relative;border-radius:18px;padding:18px;background:radial-gradient(120% 90% at 0% 0%,#eef2ff 0%,#f5f3ff 45%,#f8fafc 100%);border:1px solid #e6e8f5;overflow:hidden}
+.gxs-grid{display:grid;grid-template-columns:minmax(0,.78fr) minmax(0,1.22fr);gap:16px;align-items:start}
+/* notlar karti */
+.gxs-notes{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 13px;box-shadow:0 6px 18px -10px rgba(15,23,42,.18)}
+.gxs-nh{display:flex;align-items:center;gap:8px;margin:0 0 9px}
+.gxs-av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#f1f5f9;color:var(--sec);font-size:11px;font-weight:700;flex:0 0 auto}
+.gxs-nh b{font-size:13px;line-height:1.2;display:block}
+.gxs-nh small{font-size:11.5px;color:var(--mut)}
+.gxs-q{font-size:13px;line-height:1.5;color:var(--sec);margin:0 0 6px;padding:6px 9px;border-radius:9px;background:#f8fafc;opacity:0;transform:translateY(6px);transition:opacity .45s var(--e),transform .45s var(--e)}
+.gxs-q.in{opacity:1;transform:none}
+.gxs-q mark{background:transparent;color:inherit;border-radius:4px;padding:1px 3px;margin:0 -3px;transition:background .4s,color .4s}
+.gxs-q mark.hit{background:rgba(99,102,241,.16);color:var(--pd)}
+.gxs-q mark.gap{background:var(--cyb);color:var(--cy)}
+/* ucan ifade */
+.gxs-fly{position:absolute;z-index:5;left:0;top:0;font-size:12px;font-weight:600;color:var(--pd);background:#fff;border:1px solid #c7d2fe;border-radius:999px;padding:3px 9px;white-space:nowrap;box-shadow:0 6px 16px -6px rgba(79,70,229,.45);pointer-events:none}
+.gxs-fly.gap{color:var(--cy);border-color:#f5d58a;box-shadow:0 6px 16px -6px rgba(165,72,0,.35)}
+/* uygulama ekrani */
+.gxs-app{background:#fff;border:1px solid var(--cline);border-radius:12px;box-shadow:0 18px 40px -18px rgba(23,43,77,.35);overflow:hidden;font-family:Inter,system-ui,sans-serif;color:var(--cink)}
+.gxs-top{display:flex;align-items:center;gap:8px;height:38px;padding:0 12px;border-bottom:1px solid var(--cline)}
+.gxs-lg{width:18px;height:18px;border-radius:4px;background:var(--cb);display:grid;place-items:center;flex:0 0 auto;overflow:hidden}
+.gxs-lg img{width:18px;height:18px;display:block;background:#fff}
+.gxs-lg span{color:#fff;font-size:11px;font-weight:700}
+.gxs-top b{font-size:13px;font-weight:600}
+.gxs-crumb{font-size:12px;color:var(--csub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.gxs-dots{margin-left:auto;display:flex;gap:4px}.gxs-dots i{width:6px;height:6px;border-radius:50%;background:#dfe1e6}
+.gxs-pg{padding:16px 18px 14px;min-height:352px;position:relative}
+.gxs-ttl{display:flex;align-items:flex-start;gap:10px;margin:0 0 6px}
+.gxs-ttl h3{flex:1;margin:0;font-size:19px;line-height:1.25;font-weight:650;letter-spacing:-.01em}
+.gxs-loz{flex:0 0 auto;min-width:96px;text-align:center;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;border-radius:3px;padding:2px 6px;background:#f1f2f4;color:var(--csub);transition:background .35s,color .35s}
+.gxs-loz.warn{background:var(--cyb);color:var(--cy)}
+.gxs-by{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--csub);margin:0 0 12px}
+.gxs-by .gxs-av{width:20px;height:20px;font-size:9.5px;background:var(--tint);color:var(--pd)}
+.gxs-tags{display:flex;gap:5px;flex-wrap:wrap;margin-left:auto}
+.gxs-tag{font-size:11px;color:var(--cb);background:var(--cbt);border-radius:3px;padding:1px 6px;opacity:0;transform:scale(.85);transition:opacity .35s var(--e),transform .35s var(--e)}
+.gxs-tag.in{opacity:1;transform:none}
+.gxs-h{font-size:13.5px;font-weight:650;margin:0 0 6px;color:var(--cink)}
+.gxs-blk{margin:0 0 12px}
+.gxs-line{height:8px;border-radius:4px;background:#f1f2f4;margin:0 0 6px;position:relative;overflow:hidden}
+.gxs-line:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.9),transparent);transform:translateX(-100%);animation:gxsSh 1.3s linear infinite}
+.gxs-sum{font-size:13px;line-height:1.5;color:var(--cink);margin:0;display:none}
+.gxs.s-sum .gxs-sum{display:block}.gxs.s-sum .gxs-sumsk{display:none}
+.gxs-dec{display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.35;padding:5px 8px;border-radius:6px;background:var(--cgb);margin:0 0 5px;opacity:0;transform:translateX(-8px);transition:opacity .4s var(--e),transform .4s var(--e)}
+.gxs-dec.in{opacity:1;transform:none}
+.gxs-dec svg{width:15px;height:15px;flex:0 0 auto;color:var(--cg)}
+.gxs-task{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;line-height:1.35;padding:4px 2px;margin:0 0 3px;opacity:0;transform:translateX(-8px);transition:opacity .4s var(--e),transform .4s var(--e)}
+.gxs-task.in{opacity:1;transform:none}
+.gxs-cb{width:15px;height:15px;border:2px solid #8590a2;border-radius:3px;flex:0 0 auto}
+.gxs-men{font-size:12px;font-weight:600;color:var(--cb);background:var(--cbt);border-radius:999px;padding:1px 7px}
+.gxs-date{font-size:12px;color:var(--csub);background:#f1f2f4;border-radius:3px;padding:1px 6px}
+.gxs-no{font-size:12px;font-weight:600;color:var(--cy);background:var(--cyb);border-radius:3px;padding:1px 6px;position:relative}
+.gxs-task.flag .gxs-no:after{content:"";position:absolute;inset:-3px;border-radius:5px;border:2px solid #f5c04a;opacity:0;animation:gxsRing 1.6s var(--e) 2}
+/* durum hapi ve bildirim */
+.gxs-pw{display:flex;justify-content:center;margin:12px 0 0}
+.gxs-pill{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:#fff;background:rgba(15,23,42,.86);border-radius:999px;padding:7px 13px 7px 10px;white-space:nowrap;box-shadow:0 10px 24px -10px rgba(15,23,42,.6);transition:background .35s}
+.gxs-sp{width:13px;height:13px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:gxsRot .7s linear infinite}
+.gxs-ck{display:none;width:14px;height:14px;color:#86efac}
+.gxs.fin .gxs-sp{display:none}.gxs.fin .gxs-ck{display:block}
+.gxs.fin .gxs-pill{background:rgba(15,23,42,.92)}
+.gxs-cta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0 6px}
+.gxs a.gxs-btn,.gxs a.gxs-btn:visited,.gxs a.gxs-btn:hover{color:#fff!important;text-decoration:none!important}
+.gxs-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:11px 22px;border-radius:999px;background:var(--pd);color:#fff;font-size:15.5px;font-weight:600;box-shadow:0 1px 2px rgba(79,70,229,.3),0 8px 20px -8px rgba(79,70,229,.55);transition:background .2s,transform .2s}
+.gxs-btn:hover{background:#4338ca;transform:translateY(-1px)}
+.gxs-rp{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:0;background:none;color:var(--pd);font:600 15px/1 Inter,system-ui,sans-serif;cursor:pointer;border-radius:999px}
+.gxs-rp:hover{background:var(--tint)}.gxs-rp svg{width:16px;height:16px}
+.gxs-btn:focus-visible,.gxs-rp:focus-visible{outline:2px solid var(--pd);outline-offset:2px}
+.gxs-tr{font-size:13px;color:var(--mut);margin:0;line-height:1.5}
+@keyframes gxsRot{to{transform:rotate(360deg)}}
+@keyframes gxsSh{to{transform:translateX(100%)}}
+@keyframes gxsRing{0%{opacity:.9;transform:scale(.9)}100%{opacity:0;transform:scale(1.35)}}
+@keyframes gxsPulse{0%{box-shadow:0 0 0 0 rgba(99,102,241,.45)}70%{box-shadow:0 0 0 7px rgba(99,102,241,0)}100%{box-shadow:0 0 0 0 rgba(99,102,241,0)}}
+@media (max-width:640px){
+  .gxs .gxs-t{font-size:20px}
+  .gxs-stage{padding:12px;border-radius:16px}
+  .gxs-grid{grid-template-columns:1fr;gap:12px}
+  .gxs-notes{padding:10px 11px}
+  .gxs-q{font-size:12.5px;padding:5px 8px;margin:0 0 5px}
+  .gxs-pg{padding:14px}
+  .gxs-ttl h3{font-size:17px}
+  .gxs-tags{margin-left:0;flex-basis:100%}
+  .gxs-btn{width:100%;text-align:center;line-height:1.35}
+}
+@media (prefers-reduced-motion:reduce){.gxs *{transition:none!important;animation:none!important}}
 </style>
 <script>
 (function (W, D) {
   'use strict';
   if (W.__gxGuideUx) return;
-  var G = W.__gxGuideUx = { v: 2, did: [] };
+  var G = W.__gxGuideUx = { v: 3, did: [] };
   function note(s) { try { G.did.push(s); } catch (e) {} }
 
   // ---- where are we: /guides/<slug> or /apps/<slug> (optionally under /version-test)
@@ -136,7 +236,7 @@ html.gxu-on .gx-guide .g-nav{display:none!important}
       var href = a.getAttribute('href') || '';
       var tm = /^(?:https?:\/\/(?:www\.)?gaiasphere\.io)?(?:\/version-test)?\/templates\/([a-z0-9\-]+)/i.exec(href);
       if (!tm) return;
-      var cta = a.closest('.gxu-top') ? 'top' : a.closest('.gxu-cta') ? 'early' : a.closest('.g-qa') ? 'quick_answer' : a.closest('.g-band') ? 'band' :
+      var cta = a.closest('.gxs') ? 'sim' : a.closest('.gxu-top') ? 'top' : a.closest('.gxu-cta') ? 'early' : a.closest('.g-qa') ? 'quick_answer' : a.closest('.g-band') ? 'band' :
         (a.closest('li') && a.closest('ul') ? 'list' : 'inline');
       track('guide_cta_click', { surface: KIND, guide_slug: SLUG, cta: cta, target_slug: tm[1], transport_type: 'beacon' });
     } catch (err) {}
@@ -201,7 +301,118 @@ html.gxu-on .gx-guide .g-nav{display:none!important}
   function isPhone() { try { return W.matchMedia && W.matchMedia('(max-width:640px)').matches; } catch (e) { return false; } }
   function narrow() { try { return W.matchMedia && W.matchMedia('(max-width:1079.98px)').matches; } catch (e) { return false; } }
 
-  var done = { base: false, cta: false, toc: false, copy: false };
+
+  // ---- 10) GUIDE-SIM: one scenario per template (the band's target). Sample data from the template's own example record.
+  //          In notes: m = goes to a decision, o = to an owned task, g = to the task with no owner.
+  var SIMS = {
+    'meeting-notes-to-confluence': {
+      app: 'Confluence', logo: 'confluence', crumb: 'Product / Meeting notes',
+      head: 'Your raw notes become this page',
+      src: 'Q3 Roadmap Planning', srcSub: 'Raw notes, 4 lines', av: 'PE',
+      notes: ['Lock <m>payments for Q3</m>, slip <m>reporting to Q4</m>.', '<o>Priya owns the payments spec</o>, draft by the 19th.',
+        'Someone should <g>scope the data migration</g>. Open for now.', '<m>No new Q3 scope</m> after this week.'],
+      title: '2026-07-08 Q3 Roadmap Planning', by: 'Product and Engineering', tags: ['meeting-notes', 'q3-roadmap'],
+      sum: 'Payments is in for Q3, reporting moves to Q4, and Q3 scope is frozen.',
+      dec: ['Payments ships in Q3', 'Reporting moves to Q4', 'No new Q3 scope after this week'],
+      task: [{ t: 'Draft the payments spec', who: '@Priya', due: 'Jul 19' }, { t: 'Scope the data migration', flag: true }],
+      live: ['Reading the notes', 'Finding the decisions', 'Checking every task has an owner', 'Draft saved. You publish.'],
+      trust: 'Sample meeting. Nothing is written to your Confluence. The page is a draft until you publish it.'
+    }
+  };
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function buildSim(S, btn) {
+    var sec = D.createElement('section');
+    sec.className = 'gxs'; sec.setAttribute('aria-labelledby', 'gxs-t');
+    var DI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 22 12 12 22 2 12z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>';
+    var RP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
+    var CK = '<svg class="gxs-ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+    sec.innerHTML =
+      '<div class="gxs-hd"><p class="gxs-eye"><i aria-hidden="true"></i>Watch it run</p><p class="gxs-t" id="gxs-t">' + esc(S.head) + '</p></div>' +
+      '<div class="gxs-stage" data-k="stage"><div class="gxs-grid">' +
+        '<div class="gxs-notes" aria-label="Sample notes"><div class="gxs-nh"><span class="gxs-av" aria-hidden="true">' + esc(S.av) + '</span><div><b>' + esc(S.src) + '</b><small>' + esc(S.srcSub) + '</small></div></div>' +
+          S.notes.map(function (x) { return '<p class="gxs-q">' + esc(x).replace(/&lt;(m|o|g)&gt;(.*?)&lt;\/\1&gt;/g, '<mark data-t="$1">$2</mark>') + '</p>'; }).join('') + '</div>' +
+        '<div class="gxs-app" aria-label="' + esc('Draft page in ' + S.app) + '"><div class="gxs-top"><span class="gxs-lg" aria-hidden="true"><img alt="" src="https://logos.composio.dev/api/' + esc(S.logo) + '"><span>' + esc(S.app.charAt(0)) + '</span></span>' +
+          '<b>' + esc(S.app) + '</b><span class="gxs-crumb">' + esc(S.crumb) + '</span><span class="gxs-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>' +
+          '<div class="gxs-pg"><div class="gxs-ttl"><h3>' + esc(S.title) + '</h3><span class="gxs-loz" data-k="loz">Drafting</span></div>' +
+          '<div class="gxs-by"><span class="gxs-av" aria-hidden="true">' + esc(S.av) + '</span>' + esc(S.by) + '<span class="gxs-tags">' + S.tags.map(function (t) { return '<span class="gxs-tag">' + esc(t) + '</span>'; }).join('') + '</span></div>' +
+          '<div class="gxs-blk"><p class="gxs-h">Summary</p><div class="gxs-sumsk"><div class="gxs-line"></div><div class="gxs-line" style="width:72%"></div></div><p class="gxs-sum">' + esc(S.sum) + '</p></div>' +
+          '<div class="gxs-blk"><p class="gxs-h">Decisions</p>' + S.dec.map(function (d) { return '<div class="gxs-dec">' + DI + '<span>' + esc(d) + '</span></div>'; }).join('') + '</div>' +
+          '<div class="gxs-blk"><p class="gxs-h">Action items</p>' + S.task.map(function (k) {
+            return '<div class="gxs-task' + (k.flag ? ' flag' : '') + '"><span class="gxs-cb" aria-hidden="true"></span><span>' + esc(k.t) + '</span>' +
+              (k.flag ? '<span class="gxs-no">No owner</span>' : '<span class="gxs-men">' + esc(k.who) + '</span><span class="gxs-date">' + esc(k.due) + '</span>') + '</div>';
+          }).join('') + '</div></div></div>' +
+      '</div><div class="gxs-pw"><div class="gxs-pill"><span class="gxs-sp" aria-hidden="true"></span>' + CK + '<span role="status" data-k="live">' + esc(S.live[0]) + '</span></div></div></div>' +
+      '<div class="gxs-cta"><a class="gxs-btn"></a><button type="button" class="gxs-rp" data-k="replay">' + RP + 'Play again</button></div>' +
+      '<p class="gxs-tr">' + esc(S.trust) + '</p>';
+    var a = sec.querySelector('.gxs-btn'); a.setAttribute('href', btn.getAttribute('href')); a.textContent = (btn.textContent || '').trim();
+    var im = sec.querySelector('.gxs-lg img'); im.onerror = function () { try { im.parentNode.removeChild(im); } catch (e) {} };
+    return sec;
+  }
+  function runSim(R, S, target) {
+    var $ = function (k) { return R.querySelector('[data-k="' + k + '"]'); };
+    var all = function (q) { return Array.prototype.slice.call(R.querySelectorAll(q)); };
+    var reduce = false; try { reduce = !!(W.matchMedia && W.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) {}
+    var timers = [], running = false, played = false, pg = R.querySelector('.gxs-pg');
+    function at(ms, fn) { timers.push(setTimeout(fn, ms)); }
+    function live(i) { $('live').textContent = S.live[i]; }
+    function loz(t, c) { var e = $('loz'); e.textContent = t; e.className = 'gxs-loz' + (c ? ' ' + c : ''); }
+    function fly(mark, to, done) {
+      var st = $('stage');
+      if (!st.animate || reduce) { done(); return; }
+      var sr = st.getBoundingClientRect(), a = mark.getBoundingClientRect(), b = to.getBoundingClientRect();
+      var f = D.createElement('span'); f.className = 'gxs-fly' + (mark.getAttribute('data-t') === 'g' ? ' gap' : '');
+      f.textContent = mark.textContent; st.appendChild(f);
+      var x0 = a.left - sr.left, y0 = a.top - sr.top - 3, x1 = b.left - sr.left + 22, y1 = b.top - sr.top + 2;
+      var an = f.animate([
+        { transform: 'translate(' + x0 + 'px,' + y0 + 'px) scale(1)', opacity: 0 },
+        { transform: 'translate(' + x0 + 'px,' + (y0 - 6) + 'px) scale(1.04)', opacity: 1, offset: 0.15 },
+        { transform: 'translate(' + ((x0 + x1) / 2) + 'px,' + (Math.min(y0, y1) - 24) + 'px) scale(1)', opacity: 1, offset: 0.6 },
+        { transform: 'translate(' + x1 + 'px,' + y1 + 'px) scale(.92)', opacity: 0 }
+      ], { duration: 760, easing: 'cubic-bezier(.22,1,.36,1)' });
+      an.onfinish = function () { if (f.parentNode) f.parentNode.removeChild(f); done(); };
+    }
+    function reset() {
+      timers.forEach(clearTimeout); timers = []; all('.gxs-fly').forEach(function (f) { f.parentNode.removeChild(f); });
+      R.classList.remove('fin', 's-sum'); all('.gxs-q,.gxs-dec,.gxs-task,.gxs-tag').forEach(function (e) { e.classList.remove('in'); });
+      all('.gxs-q mark').forEach(function (m) { m.classList.remove('hit', 'gap'); }); loz('Drafting'); live(0);
+    }
+    function finalState() {
+      reset(); all('.gxs-q,.gxs-dec,.gxs-task,.gxs-tag').forEach(function (e) { e.classList.add('in'); });
+      all('.gxs-q mark').forEach(function (m) { m.classList.add(m.getAttribute('data-t') === 'g' ? 'gap' : 'hit'); });
+      R.classList.add('s-sum', 'fin'); loz('Needs review', 'warn'); live(3);
+    }
+    function play() {
+      reset(); running = true; played = true; track('guide_sim_play', { guide_slug: SLUG, target_slug: target });
+      var t = 250, decs = all('.gxs-dec'), tasks = all('.gxs-task');
+      all('.gxs-q').forEach(function (q) { at(t, function () { q.classList.add('in'); }); t += 420; });
+      t += 250; at(t, function () { live(1); });
+      all('.gxs-q mark[data-t="m"]').forEach(function (m, i) {
+        at(t, function () { m.classList.add('hit'); if (decs[i]) fly(m, decs[i], function () { decs[i].classList.add('in'); }); }); t += 620;
+      });
+      t += 500; at(t, function () { R.classList.add('s-sum'); });
+      t += 600; at(t, function () { live(2); });
+      var o = R.querySelector('mark[data-t="o"]'), g = R.querySelector('mark[data-t="g"]');
+      if (o && tasks[0]) { at(t, function () { o.classList.add('hit'); fly(o, tasks[0], function () { tasks[0].classList.add('in'); }); }); t += 900; }
+      if (g && tasks[1]) { at(t, function () { g.classList.add('gap'); fly(g, tasks[1], function () { tasks[1].classList.add('in'); loz('Needs review', 'warn'); }); }); t += 1300; }
+      all('.gxs-tag').forEach(function (e) { at(t, function () { e.classList.add('in'); }); t += 180; });
+      t += 500; at(t, function () { live(3); R.classList.add('fin'); running = false; track('guide_sim_complete', { guide_slug: SLUG, target_slug: target }); });
+    }
+    // the page area keeps the end state's height from the start: nothing below it moves while it plays
+    function lock() { if (running) return; var keep = R.classList.contains('fin'); pg.style.minHeight = ''; finalState(); pg.style.minHeight = pg.offsetHeight + 'px'; if (!keep && !reduce) reset(); }
+    lock(); var rz; W.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(lock, 200); });
+    $('replay').addEventListener('click', function () { if (reduce) finalState(); else play(); });
+    if (reduce) return;
+    if ('IntersectionObserver' in W) {
+      new W.IntersectionObserver(function (es) {
+        es.forEach(function (e) {
+          if (e.isIntersecting && e.intersectionRatio > 0.45) { if (!played && !running) play(); }
+          else if (running && e.intersectionRatio < 0.2) { reset(); running = false; played = false; }
+        });
+      }, { threshold: [0, 0.2, 0.45, 0.9] }).observe($('stage'));
+    } else { finalState(); }
+  }
+
+  var done = { base: false, cta: false, toc: false, copy: false, sim: false };
   function apply() {
     var g = D.querySelector('.gx-guide');
     if (!g) return false;
@@ -211,6 +422,27 @@ html.gxu-on .gx-guide .g-nav{display:none!important}
     if (!done.toc) {
       var toc = D.getElementById('gxTocIn');
       if (toc) { done.toc = true; if (narrow()) note('toc_folded'); }
+    }
+
+    // 10) simulation under the quick answer (or before the first section) when the band's template has a scenario;
+    //     it carries the same button, so the early card is not added there
+    if (!done.sim) {
+      var sb = g.querySelector('.g-band a.g-btn[href*="/templates/"]');
+      var sm = sb ? /\/templates\/([a-z0-9\-]+)/i.exec(sb.getAttribute('href') || '') : null;
+      var S = sm ? SIMS[sm[1].toLowerCase()] : null;
+      if (!sb) { if (n > 12) done.sim = true; }
+      else if (!S || g.querySelector('.gxs')) { done.sim = true; }
+      else {
+        var qa = g.querySelector('.g-qa-wrap'), h0 = null, h2s = g.querySelectorAll('.g-art h2');
+        for (var hi = 0; hi < h2s.length; hi++) { if (!h2s[hi].closest('#gxTocIn')) { h0 = h2s[hi]; break; } }
+        if (qa || h0) {
+          done.sim = true; done.cta = true;
+          var box = buildSim(S, sb);
+          if (qa) qa.parentNode.insertBefore(box, qa.nextSibling); else h0.parentNode.insertBefore(box, h0);
+          runSim(box, S, sm[1].toLowerCase());
+          note('sim');
+        }
+      }
     }
 
     // 4) early template card = the band's own title, line and button, placed before the second section
@@ -272,7 +504,7 @@ html.gxu-on .gx-guide .g-nav{display:none!important}
         note('copy');
       }
     }
-    return done.base && done.cta && done.toc && done.copy;
+    return done.base && done.cta && done.toc && done.copy && done.sim;
   }
 
   // Bubble draws the body after load; the TOC comes a beat later. v2: the observer runs before that paint, so the card is
