@@ -2446,6 +2446,12 @@
     letter-spacing: 0.5px;
   }
 
+  .auth-panel-step.is-last {
+    font-size: 13.5px;
+    letter-spacing: 0;
+    color: #4f46e5;
+  }
+
   .auth-panel-desc {
     font-size: 13.5px;
     color: #475569;
@@ -9537,7 +9543,12 @@
         || ((app || '').charAt(0).toUpperCase() + (app || '').slice(1));
       if (titleEl) titleEl.textContent = `${appLabel} Connection`;
       // UI dili kuralı: arayüz DAİMA İngilizce (eskiden "N / M entegrasyon" yazıyordu).
-      if (stepEl) stepEl.textContent = `${idx} / ${total} integration${Number(total) === 1 ? '' : 's'}`;
+      // GX-TEK-TIK (25.12): tek uygulamada "1 / 1 integration" bitmis gibi okunuyordu; adres gelince "bir adim kaldi" denir.
+      if (stepEl) {
+        const _one = Number(total) === 1;
+        stepEl.textContent = _one ? (authUrl ? 'One step left' : '') : `${idx} / ${total} integrations`;
+        stepEl.classList.toggle('is-last', _one);
+      }
 
       const ctaBtn = document.getElementById('auth-panel-cta-btn');
       if (authUrl) {
@@ -9573,10 +9584,15 @@
       try { authState._gxaPendingSlug = app || ''; if (app) gxaTrack('app_connect_start', {app: String(app).toLowerCase()}); } catch(_e){}
       // Otomatik açma yok — kullanıcı butona bassın (browser popup blocker bypass)
       showAuthPanel(app, idx, total, url);
+      // GX-TEK-TIK (25.12): Drive / E-tablo sekmesinde kisi "bagla" dugmesine zaten basti (app-files dial). Tarayici o dokunusu hala
+      // sayiyorsa Google penceresi ikinci bir dugme istemeden acilir; saymiyorsa (adres gec geldi) dugme ve "One step left" kalir.
+      const _tek = window.__gxAuthTek, _dokunus = navigator.userActivation;
+      window.__gxAuthTek = null;
+      if (_tek && _tek.app === String(app || '').toLowerCase() && Date.now() - _tek.at < 30000 && _dokunus && _dokunus.isActive) window.gaiaOpenAuthPopup(true);
     }
 
-    // Yeni sekmede aç
-    window.gaiaOpenAuthPopup = function () {
+    // Yeni sekmede aç (kendi: GX-TEK-TIK, kisi bu paneldeki dugmeye basmadan)
+    window.gaiaOpenAuthPopup = function (kendi) {
       // currentAuthUrl boşsa node'dan tekrar oku
       if (!currentAuthUrl) {
         const node = document.getElementById('gaia-auth-check-result');
@@ -9606,6 +9622,7 @@
       const checkingEl = document.getElementById('auth-panel-checking');
 
       if (!popup || popup.closed || typeof popup.closed === 'undefined') {
+        if (kendi === true) return; // GX-TEK-TIK: tarayici izin vermedi, paneldeki dugme yerinde duruyor
         // Popup bloklandı — fallback: "Yeni Sekmede Aç" linkini göster
         const linkEl = document.getElementById('auth-panel-link');
         if (linkEl) { linkEl.href = currentAuthUrl; linkEl.style.display = 'flex'; }
@@ -9737,6 +9754,7 @@
     window.gaiaAuthCheckDone = _triggerConnectionCheck;
 
     function closeAuthPanel() {
+      window.__gxAuthTek = null;
       const panel = document.getElementById('gaia-auth-panel');
       if (panel) { panel.classList.add('is-hidden'); try { panel.setAttribute('data-auth', 'closed'); } catch (_da) {} }
       authState.pendingResult = false;
@@ -51192,7 +51210,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   // Yeniden giris bekcisi: blok HTM'ye iki kez girerse ikinci kopya sessizce cikar.
   if (window.octo && window.octo.__loaded) { return; }
 
-  var VERSION = 'octo 2026-12-23.os9e';
+  var VERSION = 'octo 2026-12-25.os9f';
   var SVG_NS = 'http://www.w3.org/2000/svg';
 
   var K_STATE = 'octo.v1';
@@ -55724,9 +55742,15 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   function connect(S, tk) {
     S.note = null; S.swap = 0; S.bad = ''; S.busy = ''; S.wait = { tk: tk };
     try { delete W.connectedAccountIdCache[tk]; } catch (e) { /* nothing kept */ }   // the page remembers the connection that is gone and would take it for the new one: its window would close at once
-    clearPanel();
-    C.startConnect(tk, poll);
+    dial(tk);
     show();
+  }
+  // The person has said "connect" here already: the page's panel opens Google's window by itself as soon as it has the address. When the browser
+  // does not allow that any more (the address took too long), the panel keeps its button and says that one step is left.
+  function dial(tk) {
+    clearPanel();
+    W.__gxAuthTek = { app: tk, at: Date.now() };
+    C.startConnect(tk, poll);
   }
   // The page has one connection panel and opens no other while it is up: an app that was refused before, one whose connection only the server
   // has seen so far, or one that was left open where nobody can see it, would answer instead of the app that is asked for now.
@@ -55777,12 +55801,15 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       if (C.conn(DRIVE) === true) { connected(DRIVE); } else if (V.k === 'sheet' && C.conn(SHEETS) === true) { connected(SHEETS); }
     }, function () { /* the button is still there */ });
   }
-  function connected(tk) {
-    var moved1 = MOVE, both = moved1 && tk === DRIVE && C.conn(SHEETS) === true;
-    MOVE = false; CUT = '';
+  function unknow(tk) {   // what was read with the connection before is not taken for the next one
     ACC.email = ''; ACC.team = false; FORGET = true; NTH++;
     try { octo.cache.del('files|'); } catch (e) { /* nothing kept */ }
     if (tk === DRIVE) { BOOKS = {}; BORDER = []; LIES = {}; } else { for (var id in BOOKS) { if (own(BOOKS, id)) { BOOKS[id].via = ''; } } }
+  }
+  function connected(tk) {
+    var moved1 = MOVE, both = moved1 && tk === DRIVE && C.conn(SHEETS) === true;
+    MOVE = false; CUT = '';
+    unknow(tk);
     ['drive', 'sheet'].forEach(function (k) {
       var S = tv(k);
       if (!S) { return; }
@@ -55806,9 +55833,26 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   // Another account, or the same one with every box ticked: Google asks only after the old connection is gone. The server looks up what is
   // connected: the live page keeps no list, and the old connection would answer for the new one at once.
   function again(S, tk) {
+    unlink(S, tk, 'swap', 'again', function () { if (alive(S)) { S.pane = ''; S.gone = ''; connect(S, tk); } });
+  }
+  // The connection goes and nothing comes in its place: the files of that account leave the screen, in both tabs.
+  function unhook(S, tk) {
+    unlink(S, tk, 'leave', 'leave-yes', function () {
+      unknow(tk);
+      ['drive', 'sheet'].forEach(function (k) {
+        var X = tv(k);
+        if (X) { goPlace(X, k === 'sheet' ? 'books' : 'latest'); X.L = {}; X.seen = X.gone = X.after = X.bad = ''; X.swap = 0; X.hello = false; }
+      });
+      if (!alive(S)) { return; }
+      S.note = say('ok', [tk === SHEETS ? 'Google Sheets is disconnected' : 'Google Drive is disconnected']);
+      if (V && V.S === S) { want(off(S) ? 'connect:' + DRIVE : 'about'); }
+      show();
+    });
+  }
+  function unlink(S, tk, busy, retry, then) {
     var ids = connIds(tk);
     if (S.busy) { return; }
-    S.busy = 'swap'; S.note = null; show();   // the reason stays in the pane until Google opens: the pressed button belongs to it
+    S.busy = busy; S.note = null; show();   // the reason stays in the pane until Google opens: the pressed button belongs to it
     octo.request('os_conn_disconnect', { toolkit: tk, all: true }, { retry: false, timeoutMs: 20000, cacheKey: 'os_conn_disconnect|' + (++SEQ) }).then(function (d) {
       if (d && d.still_connected === true) { stuck({ code: 'provider_error' }); } else { freed(); }
     }, function (e) { if (str(e && e.code) === 'not_found') { freed(); } else { stuck(e); } });
@@ -55816,7 +55860,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       S.busy = ''; S.after = ''; MOVE = false;
       if (V) { V.toldBad = ''; }   // also the second time the reason comes into sight
       if (S.pane || codeOf(e) === 'not_allowed') { sour(S, e, ''); return; }
-      S.note = say('warn', [wrong(codeOf(e)) + '.'], 'again', tk, 'Try again');   // asked from the note line: the way to it stays
+      S.note = say('warn', [wrong(codeOf(e)) + '.'], retry, tk, 'Try again');   // asked from the note line: the way to it stays
       if (alive(S)) { show(); }
     }
     function freed() {
@@ -55828,7 +55872,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
         if (left.length && now() - t0 < T.gone) { setTimeout(look1, 300); return; }
         var d = C.data(); if (d && isObj(d.connected)) { d.connected[tk] = false; }
         S.busy = '';
-        if (alive(S)) { S.pane = ''; S.gone = ''; connect(S, tk); }
+        then();
       })();
     }
   }
@@ -56317,7 +56361,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (o.text) { put(k, all(el('div', 'octo-tabs-w-say-p'), o.text.map(function (x) { return x.r != null ? soft(raw('span'), x.r) : el('span', '', x); }))); }
     if (o.steps) { put(k, all(el('ol', 'octo-tabs-w-say-l'), o.steps.map(function (x, i) { return put(el('li'), attr(el('span', 'octo-tabs-w-num', String(i + 1)), { 'aria-hidden': 'true' }), el('span', '', x)); }))); }
     if (o.acts) { put(k, all(el('div', 'octo-tabs-w-say-a'), o.acts)); }
-    if (o.hint) { put(k, put(el('div', 'octo-tabs-w-say-h'), ico('info', 18), el('span', '', o.hint))); }
+    (o.hints || []).forEach(function (x) { put(k, put(el('div', 'octo-tabs-w-say-h'), ico(x[0], 18), el('span', '', x[1]))); });
     if (o.trust) { put(k, promise(o.trust)); }
     if (typeof o.title === 'string') { tell(o.title); }
     return put(el('div', 'octo-tabs-w-say' + (o.page ? ' is-page' : '')), k);
@@ -56350,7 +56394,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     part('content', 'off|' + S.k + '|' + (l ? str(l.name) : ''), function () {
       V.grid = null;
       return moment({ page: 1, tiles: (drive ? ['folder', 'sheet', 'doc', 'pdf', 'image'] : ['sheet']).map(function (x) { return tile(x); }), title: drive ? 'See your Drive files here' : 'Open your spreadsheets here',
-        text: l && str(l.name) ? ['Gaia works in', { r: str(l.name) }] : [drive ? 'Folders, sheets, documents, PDFs, photos' : 'Google Sheets and Excel files'], acts: [b('is-main is-big', 'Connect Google Drive', 'connect', '', DRIVE)], hint: 'Tick every box in Google',
+        text: l && str(l.name) ? ['Gaia works in', { r: str(l.name) }] : [drive ? 'Folders, sheets, documents, PDFs, photos' : 'Google Sheets and Excel files'], acts: [b('is-main is-big', 'Connect Google Drive', 'connect', '', DRIVE)], hints: [drive ? null : ['folder', 'Your spreadsheets come from Drive'], ['info', 'Tick every box in Google']].filter(Boolean),
         trust: [['lock', 'Looking never changes a file'], l ? null : ['link', 'You can limit Gaia later']].filter(Boolean) });
     });
   }
@@ -56866,10 +56910,13 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
         if (f && size(f.size)) { body.push(fact('Size', val(size(f.size), true))); }
         if (f && f.read_only === true) { body.push(fact('Your access', val('View only', true))); }
         put(who, el('div', 'octo-tabs-w-sec-t', 'Google account'), ACC.email ? soft(raw('div', 'octo-tabs-w-sec-p'), ACC.email) : el('div', 'octo-tabs-w-sec-p', 'Connected'));
-        if (S.swap) {
+        if (S.swap === 2) {
+          put(who, promise([['check', 'Your files stay in Google'], ['plug', 'Gaia no longer sees them'], ['people', 'Your assistants lose access too'], two ? ['sheet', 'Google Sheets stays connected'] : null].filter(Boolean)), put(el('div', 'octo-tabs-w-acts'), busyBtn(S, 'leave', 'is-main', tk === SHEETS ? 'Disconnect Google Sheets' : 'Disconnect Google Drive', 'Disconnecting', 'leave-yes', tk), S.busy ? null : b('', 'Cancel', 'leave-no')));
+          who.querySelector('.octo-tabs-w-say-l').style.padding = '12px 0 0';
+        } else if (S.swap) {
           put(who, promise([['check', 'Your files stay in Google'], ['plug', 'This account disconnects first'], two ? ['sheet', 'Google Sheets keeps its account'] : ['people', 'Gaia uses the new account']]), put(el('div', 'octo-tabs-w-acts'), busyBtn(S, 'swap', 'is-main', 'Choose another account', 'Opening Google', 'swap-yes', tk), S.busy ? null : b('', 'Cancel', 'swap-no')));
           who.querySelector('.octo-tabs-w-say-l').style.padding = '12px 0 0';
-        } else if (mine) { put(who, put(el('div', 'octo-tabs-w-acts'), b('is-line', 'Use another account', 'swap'))); }
+        } else if (mine) { put(who, put(el('div', 'octo-tabs-w-acts'), b('is-line', 'Use another account', 'swap'), b('', 'Remove connection', 'leave'))); }
         body.push(who, sorry(S));
         return { body: body, foot: chip && !V.phone ? [b('is-line is-grow', chip.l, 'work', chip.on ? 'link' : 'plus', 'pane')] : null };
       } };
@@ -57121,11 +57168,14 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     google: function (S) { var O = S.open; if (V.phone && S.pane === 'about') { setTimeout(function () { if (alive(S) && S.pane === 'about') { S.pane = ''; show(); } }, 0); } if (O && O.type === 'book') { O.edit = now(); if (O.B.t[O.tab]) { S.note = say('info', ['Opened in Google.', 'Your changes show up here.']); } } },
     connect: function (S, tk) { if (S.pane === 'work' || S.pane === 'new') { S.after = S.pane; } connect(S, tk); },
     again: function (S, tk) { if (S.pane === 'work' || S.pane === 'new') { S.after = S.pane; } again(S, tk); },
-    window: function (S) { var X = C.M.conn; if (X) { S.wait = { tk: X.tk }; clearPanel(); C.startConnect(X.tk, poll); } },
+    window: function (S) { var X = C.M.conn; if (X) { S.wait = { tk: X.tk }; dial(X.tk); } },
     cancel: function () { quit(false); },
     swap: function (S) { S.pane = 'about'; S.swap = 1; S.bad = ''; want('swap-yes:' + (viaSheets(S) ? SHEETS : DRIVE)); tell('This account disconnects first'); },
     'swap-no': function (S) { S.swap = 0; S.bad = ''; want('swap'); },
     'swap-yes': function (S, tk) { MOVE = true; again(S, tk); },
+    leave: function (S) { S.pane = 'about'; S.swap = 2; S.bad = ''; want('leave-yes:' + (viaSheets(S) ? SHEETS : DRIVE)); tell('Gaia no longer sees them'); },
+    'leave-no': function (S) { S.swap = 0; S.bad = ''; want('leave'); },
+    'leave-yes': function (S, tk) { unhook(S, tk); },
     pick: function (S, id) { S.form.pick = id; },
     change: function (S) { S.form = { change: 1 }; },
     excel: function (S, id) { var f = fileById(S, id); if (f) { openFile(S, f); S.form = {}; S.pane = 'work'; want('pane'); } },
@@ -76112,8 +76162,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       var b = all[i];
       var want = TILE_STATE[b.getAttribute('data-state') || ''] ? tileLabel(b) : '';
       if (want) {
-        if (b.getAttribute('aria-label') !== want) { b.setAttribute('aria-label', want); }
-        b.setAttribute('data-wsh-al', '1');
+        // Yazilan etiketle karsilastirilir, ekrandakiyle degil: Turkce katman onu cevirir, geri yazmak ikisini yaristirirdi.
+        if (b.getAttribute('data-wsh-al') !== want || !b.getAttribute('aria-label')) { b.setAttribute('aria-label', want); b.setAttribute('data-wsh-al', want); }
       } else if (b.getAttribute('data-wsh-al')) { b.removeAttribute('aria-label'); b.removeAttribute('data-wsh-al'); }
     }
   }
