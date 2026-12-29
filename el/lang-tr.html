@@ -241,6 +241,8 @@
       if (!k) return;
       var mod = D.getElementById('gaia-automation-module');
       if (!mod || mod.classList.contains('is-hidden')) return;
+      var gs = D.getElementById('gaia-panel-templates');
+      if (gs && gs.classList.contains('gx-start-on')) return;   // GX-START (30.12): Start opens the table itself when the person says so; the new table appears behind it before that
       var b = mod.querySelector('.module-close-mobile');
       if (b) b.click();
     }
@@ -290,6 +292,14 @@
     'Search...': 'Ara...',
     'Workspaces': 'Çalışma alanları',
     'Choose workspace': 'Çalışma alanı seç',
+    // GX-START (29.12): bos hesabin karti, tablo menusu, kurulum sonu, hesap karti
+    'No workspace yet': 'Henüz çalışma alanı yok',
+    'Start with your files': 'Dosyalarınızla başlayın',
+    'Add Excel or documents': 'Excel ya da evrak ekle',
+    'Try it on your own files': 'Kendi dosyalarınızda deneyin',
+    'Your agent is ready': 'Ajanınız hazır',
+    'Sign up or log in right here, then your Google files open.': 'Buradan kaydolun ya da giriş yapın, ardından Google dosyalarınız açılır.',
+    'Sign up or log in right here. What you gave stays in this browser, and your process continues on its own.': 'Buradan kaydolun ya da giriş yapın. Verdikleriniz bu tarayıcıda durur, süreciniz kaldığı yerden devam eder.',
     'Notifications': 'Bildirimler',
     'Invite': 'Davet et',
     'Rename': 'Yeniden adlandır',
@@ -1612,6 +1622,7 @@
     'Add process': 'Süreç ekle',
     'Classic menu': 'Klasik menü',
     'No records': 'Kayıt yok',
+    'The agent works here when a record comes in': 'Kayıt gelince ajan burada çalışır',
     'Back to my view': 'Görünümüme dön',
     'Find a teammate': 'Ekip arkadaşı bul',
     'Opening editor': 'Düzenleyici açılıyor',
@@ -1980,6 +1991,153 @@
   };
 
   // Parcali cumleler (klavye cipinin iki yani): kelime yalniz ayni ebeveynde isaret metni varsa cevrilir.
+  // GX-START (29.12): Start yuzeyi (octonom/start/gx-start.src.html). Yalniz #gx-start ve #gx-start-pill icinde: 'Orders', 'Steps' gibi kelimeler
+  // baska yerde musterinin tablo ya da asama adi olabilir. Metin orada degisirse burada da degisir (octonom/start/tests/hooks/turkce.test.cjs).
+  var START = {
+    'Give us your files, get your process ready to run': 'Dosyalarınızı verin, süreciniz hazır gelsin',
+    'Give an Excel, your documents or a whole folder. Your process comes back ready to run, with agents already on their steps.': 'Excel dosyanızı, evraklarınızı ya da bütün bir klasörü verin. Süreciniz, ajanları içinde, çalışmaya hazır gelir.',
+    'Now try it on your own work': 'Şimdi kendi işinizde deneyin',
+    'Give it an Excel, documents or a folder. Your agent starts on the first records right away, and the process is built around it.': 'Ona bir Excel, evrak ya da klasör verin. Ajanınız ilk kayıtlarla hemen başlar, süreç de onun çevresinde kurulur.',
+    'Give this process something new': 'Bu sürece yeni bir şey verin',
+    'An Excel, documents or a folder. It goes where it belongs, and we ask you only if something has to change.': 'Bir Excel, evrak ya da klasör. Hepsi yerine yerleşir, yalnız bir şeyin değişmesi gerekirse size sorarız.',
+    'Drop files or a folder here': 'Dosyaları ya da klasörü buraya bırakın',
+    'Give your files here': 'Dosyalarınızı buradan verin',
+    'Excel, CSV, PDF, Word or photos': 'Excel, CSV, PDF, Word ya da fotoğraf',
+    'Choose files': 'Dosya seçin',
+    'Choose a folder': 'Klasör seçin',
+    'Google Sheets': 'Google E-Tabloları',
+    'Pick an Excel or a CSV': 'Bir Excel ya da CSV seçin',
+    'Pick one of your sheets': 'E-tablolarınızdan birini seçin',
+    'Documents': 'Evraklar',
+    'No file at hand? Pick your work': 'Elinizde dosya yok mu? İşinizi seçin',
+    'Orders': 'Siparişler',
+    'Invoices': 'Faturalar',
+    'Purchasing': 'Satın alma',
+    'Sales': 'Satış',
+    'Customers': 'Müşteriler',
+    'Stock': 'Stok',
+    'Hiring': 'İşe alım',
+    'Requests': 'Talepler',
+    'Projects': 'Projeler',
+    'Your new account is being prepared. This takes a moment.': 'Yeni hesabınız hazırlanıyor, birazdan biter.',
+    'Browse templates': 'Şablonlara göz atın',
+    'Later': 'Daha sonra',
+    'Agents only fill in your records. They never message anyone for you.': 'Ajanlar yalnız kayıtlarınızı doldurur. Sizin adınıza kimseye bir şey göndermez.',
+    'This is an old Excel format. Open it in Excel, save it as .xlsx and give it again.': 'Bu eski biçimde bir Excel dosyası. Excel ile açın, .xlsx olarak kaydedin ve yeniden verin.',
+    'This file is locked with a password. Remove the password in Excel and give it again.': 'Bu dosya parolayla kilitli. Parolayı Excel içinde kaldırın ve yeniden verin.',
+    'We could not read this file. Save it as .xlsx or .csv and give it again.': 'Bu dosyayı okuyamadık. .xlsx ya da .csv olarak kaydedin ve yeniden verin.',
+    'This file is too large to read here. Split it, or save only the sheet you need.': 'Bu dosya burada okunamayacak kadar büyük. Bölün ya da yalnız gereken sayfayı kaydedin.',
+    'This browser cannot open Excel files. Update it, or save the file as .csv.': 'Bu tarayıcı Excel dosyalarını açamıyor. Tarayıcıyı güncelleyin ya da dosyayı .csv olarak kaydedin.',
+    'There is no table in this file.': 'Bu dosyada tablo yok.',
+    'Google did not give us this file. Try it again.': 'Google bu dosyayı bize vermedi. Yeniden deneyin.',
+    'You are offline. Everything you gave is still here.': 'İnternet bağlantınız yok. Verdiğiniz her şey burada duruyor.',
+    'That was a lot at once. Wait a minute, then try again.': 'Bir seferde çok fazla oldu. Bir dakika bekleyin, sonra yeniden deneyin.',
+    'This account cannot set up a process right now. Your files are still here.': 'Bu hesap şu anda süreç kuramıyor. Dosyalarınız burada duruyor.',
+    'This took too long. Everything you gave is still here.': 'Bu çok uzun sürdü. Verdiğiniz her şey burada duruyor.',
+    'This did not go through. Everything you gave is still here.': 'İşlem tamamlanamadı. Verdiğiniz her şey burada duruyor.',
+    'Your last files are still going in. Try again in a moment.': 'Son dosyalarınız hâlâ alınıyor. Birazdan yeniden deneyin.',
+    'Some documents did not go up. The rest is in.': 'Bazı evraklar yüklenemedi. Diğerleri alındı.',
+    'Working out your process': 'Süreciniz tasarlanıyor',
+    'Your process is ready': 'Süreciniz hazır',
+    'Everything is in': 'Her şey alındı',
+    'Look at the first results': 'İlk sonuçlara bakın',
+    'Opening your process': 'Süreciniz açılıyor',
+    'Removed': 'Çıkarıldı',
+    'Reading this file': 'Dosya okunuyor',
+    'Document': 'Evrak',
+    'Your documents': 'Evraklarınız',
+    'Your folders': 'Klasörleriniz',
+    'Only the first 60 columns are taken in': 'Yalnız ilk 60 sütun alınıyor',
+    'Reading your files': 'Dosyalarınız okunuyor',
+    'Hand it over': 'Teslim edin',
+    'Show my process': 'Sürecimi göster',
+    'Reading what you gave': 'Verdikleriniz okunuyor',
+    'This is what we read': 'Okuduklarımız bunlar',
+    'We could not use this yet': 'Bunu henüz kullanamadık',
+    'Take out what does not belong, or add more.': 'İlgisiz olanı çıkarın ya da yenisini ekleyin.',
+    'Give another file, or fix this one and give it again.': 'Başka bir dosya verin ya da bunu düzeltip yeniden verin.',
+    'What you gave': 'Verdikleriniz',
+    'Add files': 'Dosya ekle',
+    'Add a folder': 'Klasör ekle',
+    'Starts empty': 'Boş başlar',
+    'This is how your work will move. Agents wait on their steps and start on what you gave.': 'İşiniz böyle ilerleyecek. Ajanlar adımlarında bekliyor, kurulunca verdiklerinizle işe başlayacak.',
+    'This is how your work will move. It starts empty, and agents begin with your first record.': 'İşiniz böyle ilerleyecek. Süreç boş başlar, ajanlar ilk kaydınızla işe koyulur.',
+    'What the agents do': 'Ajanlar ne yapar',
+    'What goes in': 'Sürece neler giriyor',
+    'Is your work something else?': 'İşiniz başka bir şey mi?',
+    'Set it up': 'Süreci kur',
+    'One question first': 'Önce bir soru',
+    'Nothing changes until you answer. Your files are taken in either way.': 'Siz cevap verene kadar hiçbir şey değişmez. Dosyalarınız her durumda alınır.',
+    'Passing on your answer': 'Cevabınız iletiliyor',
+    'Table and columns': 'Tablo ve sütunlar',
+    'Steps': 'Adımlar',
+    'Agents': 'Ajanlar',
+    'Rows': 'Satırlar',
+    'First results': 'İlk sonuçlar',
+    'is working on the first ones': 'ilk kayıtlar üzerinde çalışıyor',
+    'Your files are in': 'Dosyalarınız alındı',
+    'Your files are going in': 'Dosyalarınız alınıyor',
+    'Your agent is getting your files': 'Dosyalarınız ajanınıza veriliyor',
+    'Your process is being set up': 'Süreciniz kuruluyor',
+    'Open it and look at the first results.': 'Açın, ilk sonuçlara bakın.',
+    'Open it now. What is still on its way keeps coming in while you look around.': 'Şimdi açabilirsiniz. Siz göz gezdirirken kalanlar gelmeye devam eder.',
+    'You can open it as soon as the table stands. Keep this page open.': 'Tablo kurulur kurulmaz açabilirsiniz. Bu sayfayı açık tutun.',
+    'Handing over the rest': 'Kalanlar ajanlara veriliyor',
+    'Let agents read the rest': 'Kalanları da ajanlar okusun',
+    'Your process opens by itself when all documents are up.': 'Bütün evraklar yüklenince süreciniz kendiliğinden açılır.',
+    'Open my process': 'Sürecimi aç',
+    'Finish signing in to Google in the window that opened. Your files appear here.': 'Açılan pencerede Google girişinizi tamamlayın. Dosyalarınız burada görünür.',
+    'Google is not connected yet.': 'Google henüz bağlı değil.',
+    'Looking through your files': 'Dosyalarınıza bakılıyor',
+    'No file with this name. Try another word.': 'Bu adda dosya yok. Başka bir kelime deneyin.',
+    'No Excel, CSV or Google Sheet here yet.': 'Burada henüz Excel, CSV ya da e-tablo yok.',
+    'Your files': 'Dosyalarınız',
+    'No file found': 'Dosya bulunamadı',
+    'One question for you': 'Size bir sorumuz var',
+    'We only read the file you pick.': 'Yalnız seçtiğiniz dosyayı okuruz.',
+    'Pick a file from Google Drive': 'Google Drive içinden bir dosya seçin',
+    'Pick a sheet from Google Sheets': 'Google E-Tabloları içinden birini seçin',
+    'We only read the file you pick. Up to 2,000 rows of each sheet are taken in.': 'Yalnız seçtiğiniz dosyayı okuruz. Her sayfadan en çok 2.000 satır alınır.',
+    'Search by name': 'Ada göre arayın',
+    'Your agent is working on the first ones': 'Ajanınız ilk kayıtlar üzerinde çalışıyor',
+    'The agents could not work just now': 'Ajanlar şu anda çalışamadı',
+    'Everything you gave is in. The agents could not work just now.': 'Verdiğiniz her şey alındı. Ajanlar şu anda çalışamadı.',
+    'Open it and look around.': 'Açın, göz gezdirin.',
+    'Table, steps and agents': 'Tablo, adımlar ve ajanlar',
+    'Table and steps': 'Tablo ve adımlar',
+    'Trying again': 'Yeniden deneniyor',
+    'The agents have reached the limit for today. The rest waits.': 'Ajanlar bugünkü sınıra ulaştı. Kalanlar bekliyor.',
+    'The agents have stopped for now. The rest waits.': 'Ajanlar şimdilik durdu. Kalanlar bekliyor.',
+    'Left out': 'Alınmayanlar',
+    '03/04/2026 is read as 3 April': '03/04/2026, 3 Nisan olarak okunuyor',
+    '03/04/2026 is read as March 4': '03/04/2026, 4 Mart olarak okunuyor',
+    '1.500 is read as one thousand five hundred': '1.500, bin beş yüz olarak okunuyor',
+    '1,500 is read as one thousand five hundred': '1,500, bin beş yüz olarak okunuyor',
+    '1.500 is read as one and a half': '1.500, bir buçuk olarak okunuyor',
+    '1,500 is read as one and a half': '1,500, bir buçuk olarak okunuyor',
+    'Almost everything is in': 'Neredeyse hepsi alındı',
+    'Checking the last ones': 'Son kayıtlar denetleniyor'
+  };
+  var START_RX = [   // "412 rows, 9 columns", "3 documents in 2 folders"
+    [/^(?:([\d.,]+) rows?, )?([\d.,]+) columns?$/, function (m) { return (m[1] ? m[1] + ' satır, ' : '') + m[2] + ' sütun'; }],
+    [/^([\d.,]+) documents?(?: in ([\d.,]+) folders?)?$/, function (m) { return (m[2] ? m[2] + ' klasörde ' : '') + m[1] + ' evrak'; }],
+    [/^Only the first ([\d.,]+) (rows|documents) are taken in$/, function (m) { return 'Yalnız ilk ' + m[1] + (m[2] === 'rows' ? ' satır' : ' evrak') + ' alınıyor'; }],
+    [/^([\d.,]+) more workbooks? (?:is|are) left out$/, function (m) { return m[1] + ' çalışma kitabı daha var, alınmıyor'; }],
+    [/^([\d.,]+) sheets? with the same columns become one list$/, function (m) { return 'Aynı sütunlu ' + m[1] + ' sayfa tek listede toplanıyor'; }],
+    [/^([\d.,]+) (row|column)s? hidden in Excel (?:is|are) taken in too$/, function (m) { return 'Excel içinde gizli ' + m[1] + (m[2] === 'row' ? ' satır' : ' sütun') + ' da alınıyor'; }],
+    [/^([\d.,]+) lists? (?:was|were) given twice and goe?s? in once$/, function (m) { return m[1] + ' liste iki kez verilmiş, bir kez alınıyor'; }],
+    [/^([\d.,]+) records? could not be filled in$/, function (m) { return m[1] + ' kayıt doldurulamadı'; }],
+    [/^([\d.,]+) records? needs? a look from you$/, function (m) { return m[1] + ' kayda sizin bakmanız gerekiyor'; }],
+    [/^([\d.,]+) (row|document)s? (?:was|were) in your table already$/, function (m) { return m[1] + (m[2] === 'row' ? ' satır' : ' evrak') + ' tablonuzda zaten vardı'; }],
+    [/^Remove (.+)$/, function (m) { return (m[1] === 'Your documents' ? 'Evraklarınız' : m[1] === 'Your folders' ? 'Klasörleriniz' : m[1]) + ': çıkar'; }],
+    [/^([\d.,]+) files? (?:is|are) over 20 MB and (?:is|are) left out$/, function (m) { return m[1] + ' dosya 20 MB sınırını aşıyor, alınmıyor'; }],
+    [/^([\d.,]+) files? of (?:another kind|other kinds) (?:is|are) left out$/, function (m) { return m[1] + ' dosya başka türde, alınmıyor'; }],
+    [/^([\d.,]+) documents? (?:was|were) too large to keep\. Give (?:it|them) again$/, function (m) { return m[1] + ' evrak saklanamayacak kadar büyüktü. Yeniden verin'; }],
+    [/^([\d.,]+) (sheet|document)s? (?:does|do) not fit this process and (?:is|are) left out$/, function (m) { return m[1] + (m[2] === 'sheet' ? ' sayfa' : ' evrak') + ' bu sürece uymuyor, alınmıyor'; }],
+    [/^([\d.,]+) of ([\d.,]+) (rows|documents) are in$/, function (m) { return m[2] + (m[3] === 'rows' ? ' satırın ' : ' evrakın ') + m[1] + ' tanesi alındı'; }],
+    [/^([\d.,]+) documents? waits? for an agent$/, function (m) { return m[1] + ' evrak ajan bekliyor'; }]
+  ];
+
   var CTX = {
     'Type': [['in the prompt or click', 'yazın ya da'], 'Yeni alan için komut metnine'],
     'Press': [['to add a variable', 'tuşuna basın'], 'Değişken eklemek için'],
@@ -2280,9 +2438,33 @@
     return r;
   }
 
+  // GX-START (30.12): the board of a process Start built speaks Turkish throughout and leaves the names of its steps alone
+  var START_BOARD = { 'Board': 'Pano', 'record': 'kayıt', 'records': 'kayıt', 'New workspace': 'Yeni çalışma alanı', 'Blank workspace': 'Boş çalışma alanı', 'Create blank workspace?': 'Boş çalışma alanı kurulsun mu?', 'Open all': 'Tümünü aç' };
+  // Start stands on the page, a new account's agent is on its way to it, or this browser built a table with it
+  var startIs = false, startGen = -1;
+  function startHere() {
+    if (startIs || startGen === gen) return startIs;
+    startGen = gen;
+    try { startIs = !!(D.getElementById('gx-start') || (window._gxLanding || {}).start || sessionStorage.getItem('gx_start_agent') || localStorage.getItem('gx_start_steps') || localStorage.getItem('gx_start_sheets')); } catch (e) { /* storage closed */ }
+    return startIs;
+  }
+
   function tr(raw, ctxEl, scopeEl) {
     var t = raw.replace(/\s+/g, ' ').trim();
     if (!t || t.length > 600) return null;
+    if (scopeEl && scopeEl.closest && scopeEl.closest('#gx-start, #gx-start-pill')) {   // GX-START
+      if (Object.prototype.hasOwnProperty.call(START, t)) return START[t];
+      for (var s = 0; s < START_RX.length; s++) { var sm = START_RX[s][0].exec(t); if (sm) return START_RX[s][1](sm); }
+    }
+    // GX-START (30.12): the names of the customer's own steps, tables and lists in Bubble's menu and bar (app-wsbar.js SEL.cellName, sheetName, listName).
+    // The shell compares them with the names the server sends: "New" turned into "Yeni" lost its records and looked like the Create step.
+    // Both only in an account that came through Start (startHere): every other customer's Turkish page stays word for word what it was.
+    if (scopeEl && scopeEl.closest && startHere()) {
+      if (t !== 'Create' && scopeEl.closest('.baUmlaV, .baUfaIl, .baUfaJaF')) return null;
+      if (scopeEl.closest('.octo-wsb-card:not([data-kind="create"]) .octo-wsb-cname')) return null;
+      var bw = Object.prototype.hasOwnProperty.call(START_BOARD, t) ? START_BOARD[t] : '', bn = bw ? null : /^(?:Open all ([\d.,]+)|([\d.,]+) records?)$/.exec(t);
+      if ((bw || bn) && inScope(scopeEl)) return bw || (bn[1] ? 'Tümünü aç (' + bn[1] + ')' : bn[2] + ' kayıt');
+    }
     if (Object.prototype.hasOwnProperty.call(T, t)) return T[t];   // test 11 B2 (15.12): whole card sentences are longer than 200, exact ones are translated up to 600
     if (t.length > 200) return null;
     if (scopeEl && scopeEl.tagName === 'OPTION' && scopeEl.parentNode && scopeEl.parentNode.id === 'tmpl-sector-select' && Object.prototype.hasOwnProperty.call(SECT, t)) return SECT[t];   // TMPL-WU: galerinin sektor kutusu, sayilar gelmeden once yalniz adlar
