@@ -15,6 +15,16 @@ html.gxh-aa #gxHome .btn-p{background:#4f46e5}
 html.gxh-aa #gxHome .btn-p:hover{background:#4338ca}
 html.gxh-aa #gxRail.gxr3{--g-ink3:#64748b}
 html.gxh-aa #gxRail.gxr3 .gx3-cta .gx3-bt i{color:var(--g-ink2)}
+/* UXK-REV-HOME focus ring, skip link, rail login name and 44px (runtime; Bubble run.css zeroes :focus outline) */
+html.gxh-aa #gxHome a:focus-visible,html.gxh-aa #gxHome button:focus-visible,html.gxh-aa #gxHome [tabindex]:focus-visible{outline:2px solid #4f46e5;outline-offset:2px}
+html.gxh-aa .gxh-skip{position:absolute;left:8px;top:-200px;z-index:100000;display:inline-flex;align-items:center;min-height:44px;padding:0 16px;background:#fff;color:#4f46e5;font:600 15px/1 Inter,system-ui,sans-serif;border-radius:10px;box-shadow:0 4px 16px rgba(15,23,42,.18);text-decoration:none}
+html.gxh-aa .gxh-skip:focus{top:8px;outline:2px solid #4f46e5;outline-offset:2px}
+html.gxh-aa #gxMain:focus{outline:0}
+@media(max-width:1079.98px){
+html.gxh-aa #gxRail.gxr3 .gx3-foot .gx3-l{min-width:44px;min-height:44px}
+html.gxh-aa #gxRail.gxr3 .gx3-burger{width:44px;height:44px}
+html.gxh-aa #gxRail.gxr3 .gx3-foot .gx3-l .gx3-tx{display:block;position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;flex:none}
+}
 </style>
 <script>
 (function (W, D) {
@@ -22,6 +32,22 @@ html.gxh-aa #gxRail.gxr3 .gx3-cta .gx3-bt i{color:var(--g-ink2)}
   if (W.__gxHomeSeo) return; W.__gxHomeSeo = { v: 1, did: [] };
   if (!/^\/(version-test\/?)?$/.test(location.pathname || '/')) return;
   D.documentElement.classList.add('gxh-aa');   // UXK-AA: contrast rules above, home page only
+  function gxhLand() { // UXK-REV-HOME footer hub links, main landmark, skip link
+    try {
+      var H = D.getElementById('gxHome');
+      if (!H) return false;
+      var fa = H.querySelectorAll('.g-fl a[href="/apps/slack"], .g-fl a[href="/guides/confluence-meeting-notes"]');
+      for (var i = 0; i < fa.length; i++) { var t = fa[i].textContent.trim(); if (t === 'App hubs') fa[i].setAttribute('href', '/apps'); else if (t === 'Guides') fa[i].setAttribute('href', '/guides'); }
+      if (!D.querySelector('main,[role=main]')) {
+        var hero = H.querySelector(':scope > .hero'), ft = H.querySelector(':scope > .g-ft');
+        if (hero && ft) { var M = D.createElement('main'); M.id = 'gxMain'; M.tabIndex = -1; H.insertBefore(M, hero); while (M.nextSibling && M.nextSibling !== ft) M.appendChild(M.nextSibling); }
+      }
+      var tg = D.getElementById('gxMain') || D.querySelector('main,[role=main]');
+      if (tg && D.body && !D.querySelector('.gxh-skip')) { if (!tg.id) tg.id = 'gxMain'; if (!tg.hasAttribute('tabindex')) tg.tabIndex = -1; var sk = D.createElement('a'); sk.className = 'gxh-skip'; sk.href = '#' + tg.id; sk.textContent = 'Skip to main content'; D.body.insertBefore(sk, D.body.firstChild); }
+    } catch (e) { /* never break the home page */ }
+    return true;
+  }
+  if (!gxhLand()) { D.addEventListener('DOMContentLoaded', gxhLand); W.addEventListener('load', gxhLand); } // UXK-REV-HOME retry if #gxHome is not parsed yet
   var T = 'AI Agents for Business Workflow Automation | Gaiasphere';
   var DESC = 'Gaia agents listen to the apps where your work arrives, understand what matters, and take the next step. You set the autonomy level. Start from a template.';
   var OGT = 'Add AI agents to your team | Gaiasphere';

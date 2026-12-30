@@ -34,7 +34,7 @@
      Copy is short and literal (gaia-ux); it adds no claim about the product. -->
 <style id="gxu-css">
 /* classes are set at mount, BEFORE Bubble draws the guide body: every rule below applies on first paint (no layout shift) */
-html.gxu-on .gx-guide .g-nav{display:none!important}
+html.gxu-on:not(.gxu-late) .gx-guide .g-nav{display:none!important} /* UXK-REV-G3: late mode keeps it (no shift) */
 /* v2: #gxToc is position:fixed at the right edge (216 px). The page header shows it when the space beside the ARTICLE is 236 px,
    but the title is wider than the article and ran under it. The column below keeps hero, article and band clear of it. */
 /* .gxu-late: the module came after the page had already been laid out with the link box inside the article (cold cache): it stays so,
@@ -60,8 +60,8 @@ html.gxu-on .gx-guide .g-nav{display:none!important}
 .gx-guide .gxu-copy:hover{color:var(--ink,#0f172a);border-color:#cbd5e1}
 .gx-guide .gxu-copy:focus-visible{outline:2px solid #6366f1;outline-offset:2px}
 @media (max-width:640px){
-  html.gxu-on .gx-guide .g-hero{padding:26px 0 18px}
-  html.gxu-on .gx-guide .g-lockup,html.gxu-on .gx-guide .g-tags{display:none}
+  html.gxu-on:not(.gxu-late) .gx-guide .g-hero{padding:26px 0 18px} /* UXK-REV-G3 */
+  html.gxu-on:not(.gxu-late) .gx-guide .g-lockup,html.gxu-on:not(.gxu-late) .gx-guide .g-tags{display:none} /* UXK-REV-G3 */
   html.gxu-on .gx-guide pre{white-space:pre-wrap;word-break:break-word}
   .gx-guide .gxu-cta .g-btn{display:block;width:100%;text-align:center;border-radius:16px;line-height:1.35}
   .gx-guide .gxu-cta.gxu-top .gxu-cta-s{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
@@ -178,6 +178,29 @@ html.gxu-aa .gx-hub .oc-n{color:#475569}
 html.gxu-aa #gxRail.gxr3{--g-ink3:#64748b}
 html.gxu-aa #gxRail.gxr3 .gx3-cta .gx3-bt i{color:var(--g-ink2)}
 html.gxu-aa #gxToc .t-h,html.gxu-aa #gxTocIn>summary,html.gxu-aa #gxRelA .ra-h,html.gxu-aa #gxRelA .ra-go{color:#64748b}
+/* UXK-REV (30.12.2026, app wide UX review). Additive; each rule names its finding.
+   UXK-REV-G1: visible keyboard focus on every guide and app page control (Bubble run.css sets :focus outline to transparent) */
+html.gxu-aa .gx-guide :is(a,button,summary,pre,[tabindex]:not([tabindex="-1"])):focus-visible,html.gxu-aa .gx-hub :is(a,button,summary,pre,[tabindex]:not([tabindex="-1"])):focus-visible,html.gxu-aa #gxToc a:focus-visible{outline:2px solid #4f46e5;outline-offset:2px}
+/* UXK-REV-G11: prev and next labels, grey #94a3b8 is 2.56, #64748b is 4.76 */
+html.gxu-aa #gxPrevNext .pn-k{color:#64748b}
+html.gxu-aa .gx-guide .g-copy > pre:not([tabindex="-1"]):focus-visible{outline-offset:-2px} /* UXK-REV-G1: the copy box clips overflow, so the ring sits inside */
+/* UXK-REV-G2: the simulation keeps the 22px page gutter on phones and small tablets (it ran edge to edge) */
+@media (max-width:823.98px){html.gxu-on .gx-guide .gxs{margin:8px 22px 34px}}
+/* UXK-REV-G4: the dot stops pulsing when the run ends; the replay icon hides while the button says Stop */
+.gxs.fin .gxs-eye i{animation:none}
+.gxs .gxs-rp[data-st="stop"] svg{display:none}
+/* UXK-REV-G9: sample page title as p, same look as the old h3 (the guide's own p rules lose on specificity) */
+.gx-guide .gxs .gxs-ttl .gxs-pt{flex:1;margin:0;font-size:19px;line-height:1.25;font-weight:650;letter-spacing:-.01em;color:var(--cink)}
+@media (max-width:640px){.gx-guide .gxs .gxs-ttl .gxs-pt{font-size:17px}}
+/* UXK-REV-G10: Copy gets a 44px hit area on touch without changing its look; status text for screen readers only */
+@media (pointer:coarse){.gx-guide .gxu-copy:after{content:"";position:absolute;inset:-4px -2px}}
+.gxu-sr{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+/* UXK-REV-G6: skip link, off screen until it has keyboard focus */
+.gxu-skip{position:fixed;left:8px;top:-120px;z-index:2147483000;display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;background:#4f46e5;color:#fff!important;font:600 15px/1 Inter,system-ui,-apple-system,'Segoe UI',sans-serif;text-decoration:none!important;box-sizing:border-box;box-shadow:0 0 0 2px #fff}
+.gxu-skip:focus,.gxu-skip:focus-visible{top:8px;outline:2px solid #4f46e5;outline-offset:2px}
+/* UXK-REV-G5: the template count chip on app pages links to the grid; underline as the link cue, 44px hit area on touch */
+.gx-hub .g-tag a.gxu-jump{color:#4f46e5;text-decoration:underline;text-underline-offset:3px;position:relative;display:inline-block;padding:6px 0;margin:-6px 0}
+@media (pointer:coarse){.gx-hub .g-tag a.gxu-jump:before{content:"";position:absolute;left:-14px;right:-14px;top:-6px;bottom:-6px}}
 </style>
 <script>
 (function (W, D) {
@@ -278,6 +301,47 @@ html.gxu-aa #gxToc .t-h,html.gxu-aa #gxTocIn>summary,html.gxu-aa #gxRelA .ra-h,h
     } catch (err) {}
   }, true);
 
+
+  // UXK-REV-G6: skip link, the first Tab stop; it goes past the site rail to the page title (both kinds)
+  function skipTarget() { var r = D.querySelector(KIND === 'guides' ? '.gx-guide' : '.gx-hub'); return r ? (r.querySelector('h1') || r) : null; }
+  function addSkip() {
+    if (!D.body || D.querySelector('.gxu-skip')) return;
+    var sk = D.createElement('a'); sk.className = 'gxu-skip'; sk.href = '#gxu-main'; sk.textContent = KIND === 'guides' ? 'Skip to guide' : 'Skip to content';
+    sk.addEventListener('click', function (e) {
+      var t = skipTarget(); if (!t) return; e.preventDefault();
+      if (!t.id) t.id = 'gxu-main'; if (!t.hasAttribute('tabindex')) t.setAttribute('tabindex', '-1');
+      try { t.focus({ preventScroll: true }); } catch (er) { try { t.focus(); } catch (er2) {} }
+      try { t.scrollIntoView({ block: 'start' }); } catch (er) {}
+    });
+    D.body.insertBefore(sk, D.body.firstChild); note('skip');
+  }
+  if (D.body) addSkip(); else D.addEventListener('DOMContentLoaded', addSkip);
+
+  // UXK-REV-G5 and UXK-REV-G12: app pages, once Bubble has drawn the hub: role main on it (no main element there), and the
+  //      hero chip that counts the templates (its own words, unchanged) becomes a link to the hub's template grid
+  if (KIND === 'apps') {
+    var hubN = 0, hubMain = false, hubJump = false;
+    (function hubTick() {
+      var hub = D.querySelector('.gx-hub');
+      try {
+        if (hub && !hubMain) { hubMain = true; if (!D.querySelector('main,[role="main"]')) hub.setAttribute('role', 'main'); }
+        if (hub && !hubJump) {
+          var grid = null, hh = hub.querySelectorAll('section h2'), chip = null, tg = hub.querySelectorAll('.g-hero .g-tag');
+          for (var i = 0; i < hh.length; i++) { if (/^All .+ templates$/.test((hh[i].textContent || '').trim())) { grid = hh[i].closest('section'); break; } }
+          for (var j = 0; j < tg.length; j++) { if (/ready-to-use templates/.test(tg[j].textContent || '') && !tg[j].children.length) { chip = tg[j]; break; } }
+          if (grid && chip) {
+            hubJump = true;
+            if (!grid.id) grid.id = 'gxu-tpl';
+            var ja = D.createElement('a'); ja.className = 'gxu-jump'; ja.href = '#' + grid.id; ja.textContent = (chip.textContent || '').trim();
+            ja.addEventListener('click', function () { track('guide_cta_click', { surface: KIND, guide_slug: SLUG, cta: 'hero_jump', target_slug: 'grid', transport_type: 'beacon' }); });
+            chip.textContent = ''; chip.appendChild(ja); note('hub_jump');
+          }
+        }
+      } catch (e) {}
+      if (!(hubMain && hubJump) && ++hubN < 60) setTimeout(hubTick, 250);
+    })();
+  }
+
   if (KIND !== 'guides') return;   // the layout fixes below are for guides only
   // 8) readers of these guides look for the tool itself: "how to automate ...", "... with AI", "... bot" (81 of 591 guides on 03.12).
   //    Not the pages that answer a question first: "what AI can / cannot do", checklists, best practices, "... not sending",
@@ -344,7 +408,7 @@ html.gxu-aa #gxToc .t-h,html.gxu-aa #gxTocIn>summary,html.gxu-aa #gxRelA .ra-h,h
           S.notes.map(function (x) { return '<p class="gxs-q">' + esc(x).replace(/&lt;(m|o|g)&gt;(.*?)&lt;\/\1&gt;/g, '<mark data-t="$1">$2</mark>') + '</p>'; }).join('') + '</div>' +
         '<div class="gxs-app" aria-label="' + esc('Draft page in ' + S.app) + '"><div class="gxs-top"><span class="gxs-lg" aria-hidden="true"><img alt="" src="https://logos.composio.dev/api/' + esc(S.logo) + '"><span>' + esc(S.app.charAt(0)) + '</span></span>' +
           '<b>' + esc(S.app) + '</b><span class="gxs-crumb">' + esc(S.crumb) + '</span><span class="gxs-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>' +
-          '<div class="gxs-pg"><div class="gxs-ttl"><h3>' + esc(S.title) + '</h3><span class="gxs-loz" data-k="loz">Drafting</span></div>' +
+          '<div class="gxs-pg"><div class="gxs-ttl"><p class="gxs-pt">' + esc(S.title) + '</p><span class="gxs-loz" data-k="loz">Drafting</span></div>' +   // UXK-REV-G9: sample title is a p, not an h3 (page outline stays H1, H2)
           '<div class="gxs-by"><span class="gxs-av" aria-hidden="true">' + esc(S.av) + '</span>' + esc(S.by) + '<span class="gxs-tags">' + S.tags.map(function (t) { return '<span class="gxs-tag">' + esc(t) + '</span>'; }).join('') + '</span></div>' +
           '<div class="gxs-blk"><p class="gxs-h">Summary</p><div class="gxs-sumsk"><div class="gxs-line"></div><div class="gxs-line" style="width:72%"></div></div><p class="gxs-sum">' + esc(S.sum) + '</p></div>' +
           '<div class="gxs-blk"><p class="gxs-h">Decisions</p>' + S.dec.map(function (d) { return '<div class="gxs-dec">' + DI + '<span>' + esc(d) + '</span></div>'; }).join('') + '</div>' +
@@ -357,6 +421,7 @@ html.gxu-aa #gxToc .t-h,html.gxu-aa #gxTocIn>summary,html.gxu-aa #gxRelA .ra-h,h
       '<p class="gxs-tr">' + esc(S.trust) + '</p>';
     var a = sec.querySelector('.gxs-btn'); a.setAttribute('href', btn.getAttribute('href')); a.textContent = (btn.textContent || '').trim();
     var im = sec.querySelector('.gxs-lg img'); im.onerror = function () { try { im.parentNode.removeChild(im); } catch (e) {} };
+    sec.querySelector('.gxs-notes').setAttribute('role', 'group'); sec.querySelector('.gxs-app').setAttribute('role', 'group');   // UXK-REV-G8: named groups
     return sec;
   }
   function runSim(R, S, target) {
@@ -393,7 +458,7 @@ html.gxu-aa #gxToc .t-h,html.gxu-aa #gxTocIn>summary,html.gxu-aa #gxRelA .ra-h,h
       R.classList.add('s-sum', 'fin'); loz('Needs review', 'warn'); live(3);
     }
     function play() {
-      reset(); running = true; played = true; track('guide_sim_play', { guide_slug: SLUG, target_slug: target });
+      reset(); running = true; played = true; sync(); track('guide_sim_play', { guide_slug: SLUG, target_slug: target });   // UXK-REV-G4
       var t = 250, decs = all('.gxs-dec'), tasks = all('.gxs-task');
       all('.gxs-q').forEach(function (q) { at(t, function () { q.classList.add('in'); }); t += 420; });
       t += 250; at(t, function () { live(1); });
@@ -406,18 +471,23 @@ html.gxu-aa #gxToc .t-h,html.gxu-aa #gxTocIn>summary,html.gxu-aa #gxRelA .ra-h,h
       if (o && tasks[0]) { at(t, function () { o.classList.add('hit'); fly(o, tasks[0], function () { tasks[0].classList.add('in'); }); }); t += 900; }
       if (g && tasks[1]) { at(t, function () { g.classList.add('gap'); fly(g, tasks[1], function () { tasks[1].classList.add('in'); loz('Needs review', 'warn'); }); }); t += 1300; }
       all('.gxs-tag').forEach(function (e) { at(t, function () { e.classList.add('in'); }); t += 180; });
-      t += 500; at(t, function () { live(3); R.classList.add('fin'); running = false; track('guide_sim_complete', { guide_slug: SLUG, target_slug: target }); });
+      t += 500; at(t, function () { live(3); R.classList.add('fin'); running = false; sync(); track('guide_sim_complete', { guide_slug: SLUG, target_slug: target }); });   // UXK-REV-G4
     }
     // the page area keeps the end state's height from the start: nothing below it moves while it plays
     function lock() { if (running) return; var keep = R.classList.contains('fin'); pg.style.minHeight = ''; finalState(); pg.style.minHeight = pg.offsetHeight + 'px'; if (!keep && !reduce) reset(); }
     lock(); var rz; W.addEventListener('resize', function () { clearTimeout(rz); rz = setTimeout(lock, 200); });
-    $('replay').addEventListener('click', function () { if (reduce) finalState(); else play(); });
+    // UXK-REV-G4: WCAG 2.2.2, the run can be stopped (jumps to the end state); the button says Play, Stop or Play again
+    function sync() { var b = $('replay'); if (!b || reduce) return; var lb = running ? 'Stop' : (played ? 'Play again' : 'Play'), tn = b.lastChild;
+      if (tn && tn.nodeType === 3) tn.nodeValue = lb; else b.appendChild(D.createTextNode(lb)); b.setAttribute('data-st', running ? 'stop' : 'play'); }
+    function stopSim() { finalState(); running = false; played = true; sync(); }
+    sync();
+    $('replay').addEventListener('click', function () { if (reduce) finalState(); else if (running) stopSim(); else play(); });   // UXK-REV-G4: Stop while it runs
     if (reduce) return;
     if ('IntersectionObserver' in W) {
       new W.IntersectionObserver(function (es) {
         es.forEach(function (e) {
           if (e.isIntersecting && e.intersectionRatio > 0.45) { if (!played && !running) play(); }
-          else if (running && e.intersectionRatio < 0.2) { reset(); running = false; played = false; }
+          else if (running && e.intersectionRatio < 0.2) { reset(); running = false; played = false; sync(); }   // UXK-REV-G4
         });
       }, { threshold: [0, 0.2, 0.45, 0.9] }).observe($('stage'));
     } else { finalState(); }
@@ -494,9 +564,14 @@ html.gxu-aa #gxToc .t-h,html.gxu-aa #gxTocIn>summary,html.gxu-aa #gxRelA .ra-h,h
             var b = D.createElement('button');
             b.type = 'button'; b.className = 'gxu-copy'; b.textContent = 'Copy';
             b.setAttribute('aria-label', 'Copy this text');
+            // UXK-REV-G10: the name says which block; a polite status line says Copied, or how to copy by hand when it fails
+            var cht = blk.querySelector('.g-copy-h'), chs = cht ? (cht.textContent || '').trim() : '';
+            if (chs) b.setAttribute('aria-label', 'Copy ' + chs);
+            var cst = D.createElement('span'); cst.className = 'gxu-sr'; cst.setAttribute('role', 'status'); blk.appendChild(cst);
+            function fail() { b.textContent = 'Select the text and copy it'; cst.textContent = 'Select the text and copy it'; setTimeout(function () { b.textContent = 'Copy'; cst.textContent = ''; }, 4000); }
             b.addEventListener('click', function () {
               var txt = pre.innerText || pre.textContent || '';
-              var ok = function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1800); track('guide_copy', { guide_slug: SLUG }); };
+              var ok = function () { b.textContent = 'Copied'; cst.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy'; cst.textContent = ''; }, 1800); track('guide_copy', { guide_slug: SLUG }); };   // UXK-REV-G10
               try {
                 if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(ok, function () { fallback(); }); }
                 else fallback();
@@ -505,8 +580,8 @@ html.gxu-aa #gxToc .t-h,html.gxu-aa #gxTocIn>summary,html.gxu-aa #gxRelA .ra-h,h
                 try {
                   var ta = D.createElement('textarea'); ta.value = txt; ta.setAttribute('readonly', '');
                   ta.style.position = 'fixed'; ta.style.opacity = '0'; D.body.appendChild(ta); ta.select();
-                  D.execCommand('copy'); D.body.removeChild(ta); ok();
-                } catch (e2) {}
+                  var okc = D.execCommand('copy'); D.body.removeChild(ta); if (!okc) throw 0; ok();   // UXK-REV-G10: false means it did not copy
+                } catch (e2) { fail(); }   // UXK-REV-G10
               }
             });
             blk.appendChild(b);
