@@ -179,15 +179,38 @@
   }
 
   .wizard-ai-text {
-    font-size: 18px;
-    font-weight: 600;
+    font-size: 15px;
+    font-weight: 400;
     color: #0f172a;
-    line-height: 1.5;
-    max-width: 90%;
+    line-height: 1.55;
+    width: 90%;
+    text-align: left;
+    overflow-wrap: break-word;
   }
 
   .wizard-ai-text.loading-text {
     color: #64748b;
+    text-align: center;
+  }
+
+  /* What the person wrote last, above the answer. A long one scrolls by itself: the half line at its edge shows that it goes on. */
+  .wizard-user-text {
+    align-self: flex-end;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    max-width: 85%;
+    max-height: 141px;
+    overflow-y: auto;
+    margin: 0 5% 16px 0;
+    padding: 10px 14px;
+    border-radius: 14px 14px 4px 14px;
+    background: #eef2ff;
+    color: #0f172a;
+    font-size: 15px;
+    line-height: 1.55;
+    text-align: left;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 
   .wizard-ai-text.loading-text::after {
@@ -195,6 +218,9 @@
     letter-spacing: 2px;
     animation: typingDots 1.5s infinite;
   }
+
+  @media (prefers-reduced-motion: no-preference) { .wizard-ai-text.gx-answer-in { animation: gxAnswerIn .16s ease-out; } }
+  @keyframes gxAnswerIn { from { opacity: 0; } }
 
   @keyframes spin {
     to {
@@ -555,7 +581,7 @@
   .chat-greet-av img { width: 19px; height: 19px; object-fit: contain; }
   .chat-greet-bubble { background: var(--gx-bg, #f8fafc); border: 1px solid var(--gx-line-soft, #eef2f7); border-radius: 4px 14px 14px 14px; padding: 12px 15px; font-size: 13.5px; line-height: 1.55; color: #334155; max-width: 480px; }
   .chat-greet-bubble b { color: var(--gx-ink, #0f172a); font-weight: 700; }
-  .chat-greet-hint { font-size: 12px; color: var(--gx-ink-3, #94a3b8); font-weight: 600; margin-bottom: 9px; }
+  .chat-greet-hint { font-size: 12px; color: #64748b; font-weight: 600; margin-bottom: 9px; }
   /* SEO-UX TMPL-GREET (02.12.2026): a template setup greets with the template's own name. Clarity 26 + 28.11: both Google
      visitors who pressed "Use this template" clicked the general greeting ("Tell me a repetitive task") and the empty
      "Or start with one of these:" line while their own setup was already running below. */
@@ -599,7 +625,7 @@
     overflow-y: auto; box-sizing: border-box;
   }
   .chat-input:focus { border-color: var(--gx-primary, #6366f1); background: #fff; box-shadow: var(--gx-ring, 0 0 0 3px rgba(99,102,241,.12)); }
-  .chat-input::placeholder { color: var(--gx-ink-3, #94a3b8); }
+  .chat-input::placeholder { color: #5b6b80; }   /* 5.08 on the grey field */
   @media (max-width: 640px) { .chat-input { font-size: 16px !important; } } /* prevent iOS zoom */
   /* margin 0 on these buttons: another element of the page carries an unscoped "button { margin: 10px }" that pushed them out of line and narrowed the text box */
   .chat-send-btn {
@@ -617,6 +643,11 @@
      ekleyebileceğimi anlamadım" — sebebi keşfedilebilirlik değil, yokluğuydu.
      Ataç butonu HER ZAMAN görünür; ayrıca sürükle-bırak + yapıştır destekli. */
   .gx-composer { display: flex; flex-direction: column; gap: 0; position: relative; }
+  /* The chat scrolls and the box stays at its lower edge: a longer answer pushed the box off the screen and nothing could be scrolled to it */
+  #gaia-panel-chat { overflow-y: auto; overscroll-behavior: contain; }
+  #gaia-panel-chat .wizard-prompt-container { flex: 1 0 auto !important; }
+  #gaia-panel-chat .gx-composer { position: sticky; bottom: 0; margin-top: auto; flex-shrink: 0; z-index: 2; background: var(--gx-surface, #fff); }
+  #gaia-panel-chat .gx-file-strip { max-height: 30vh; overflow-y: auto; }   /* many files must not cover the answer */
   .gx-attach-btn {
     width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid var(--gx-line, #e2e8f0);
     background: var(--gx-surface, #fff); color: var(--gx-ink-2, #475569); cursor: pointer;
@@ -630,10 +661,11 @@
 
   /* Boş durumda görünen ipucu — asıl keşfedilebilirlik taşıyıcısı */
   .gx-attach-hint {
-    font-size: 12px; color: var(--gx-ink-3, #94a3b8); padding: 0 16px 6px;
+    font-size: 12px; color: #64748b; padding: 0 16px 6px;
     display: flex; align-items: center; gap: 6px;
   }
-  .gx-attach-hint.is-hidden { display: none; }
+  .gx-attach-hint.is-hidden,
+  .chat-empty-state.gx-has-msgs ~ .gx-composer .gx-attach-hint { display: none; }   /* two lines above the box that an answer needs */
   .gx-hint-tap { display: none; }
   @media (pointer: coarse) { .gx-hint-drag { display: none; } .gx-hint-tap { display: inline; } } /* nothing to drag on a touch screen */
 
@@ -649,7 +681,7 @@
     font-size: 12px; color: var(--gx-ink, #0f172a); line-height: 1.2;
   }
   .gx-file-chip .gx-fc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .gx-file-chip .gx-fc-size { color: var(--gx-ink-3, #94a3b8); flex-shrink: 0; font-size: 11px; }
+  .gx-file-chip .gx-fc-size { color: var(--gx-ink-2, #475569); flex-shrink: 0; font-size: 11px; }
   .gx-file-chip .gx-fc-x {
     border: none; background: transparent; cursor: pointer; padding: 0 2px;
     color: var(--gx-ink-3, #94a3b8); font-size: 15px; line-height: 1; flex-shrink: 0;
@@ -1765,12 +1797,13 @@
   }
 
   .hub-search-input::placeholder {
-    color: #cbd5e1;
+    color: #64748b;
   }
 
+  /* three columns, two where a card would be narrower than 140px: a phone, the panel "Select Tool" */
   .hub-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fill, minmax(max(140px, calc((100% - 25px) / 3)), 1fr));
     gap: 12px;
     padding: 16px;
     overflow-y: auto;
@@ -1793,6 +1826,8 @@
     border-color: #e0e7ff;
     box-shadow: 0 2px 10px rgba(79, 70, 229, 0.07);
   }
+
+  .hub-grid > .hub-card { min-width: 0; }
 
   .hub-card-top {
     display: flex;
@@ -1820,6 +1855,7 @@
   }
 
   .hub-card-name {
+    overflow-wrap: anywhere;
     font-size: 12px;
     font-weight: 700;
     color: #0f172a;
@@ -1827,8 +1863,8 @@
   }
 
   .hub-card-cat {
-    font-size: 10px;
-    color: #94a3b8;
+    font-size: 11px;
+    color: #64748b;
     margin-top: 1px;
   }
 
@@ -1836,7 +1872,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     padding: 2px 7px;
     border-radius: 20px;
@@ -1845,12 +1881,12 @@
 
   .hub-status-on {
     background: #dcfce7;
-    color: #16a34a;
+    color: #15803d;
   }
 
   .hub-status-off {
     background: #f1f5f9;
-    color: #94a3b8;
+    color: #475569;
   }
 
   /* Detail slide-in */
@@ -1874,6 +1910,8 @@
     display: flex;
     transform: translateX(100%);
     pointer-events: none;
+    visibility: hidden;   /* its buttons are not there for Tab; after the slide */
+    transition: transform 0.22s ease, visibility 0s 0.22s;
   }
 
   .hub-detail-topbar {
@@ -1914,7 +1952,7 @@
 
   .hub-conn-btn.connected {
     background: #dcfce7;
-    color: #16a34a;
+    color: #15803d;
   }
 
   .hub-conn-btn.disconnected {
@@ -1943,11 +1981,11 @@
   }
 
   .hub-native-label {
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.6px;
-    color: #94a3b8;
+    color: #64748b;
     margin-bottom: 8px;
   }
 
@@ -1988,7 +2026,8 @@
   }
 
   .hub-native-badge {
-    font-size: 9px;
+    width: fit-content;
+    font-size: 11px;
     padding: 1px 5px;
     border-radius: 4px;
     background: #e0e7ff;
@@ -2261,7 +2300,7 @@
     border: none;
     background: none;
     cursor: pointer;
-    color: #94a3b8;
+    color: #64748b;
     border-bottom: 2px solid transparent;
     margin-bottom: -1px;
     transition: all 0.15s;
@@ -2277,6 +2316,7 @@
     grid-template-columns: repeat(2, 1fr);
     gap: 16px;
     padding: 24px;
+    align-content: start;   /* a card is as high as its text, not as high as the page */
     overflow-y: auto;
     flex: 1;
     background: #f8fafc;
@@ -2335,7 +2375,7 @@
   .hub-loading {
     text-align: center;
     padding: 28px;
-    color: #94a3b8;
+    color: #475569;
     font-size: 12px;
   }
 
@@ -2349,7 +2389,7 @@
   .conn-empty {
     text-align: center;
     padding: 40px 0;
-    color: #94a3b8;
+    color: #64748b;
     font-size: 13px;
   }
 
@@ -2543,7 +2583,7 @@
     gap: 5px;
     background: none;
     border: none;
-    color: #94a3b8;
+    color: #64748b;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
@@ -2582,12 +2622,15 @@
     justify-content: flex-end;
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.3s;
+    visibility: hidden;   /* closed: Tab must not stop on its buttons, "Approve and Launch" among them */
+    transition: opacity 0.3s, visibility 0s 0.3s;
   }
 
   #gaia-agent-dashboard.is-open {
     opacity: 1;
     pointer-events: auto;
+    visibility: visible;
+    transition: opacity 0.3s;
   }
 
   .gad-panel {
@@ -3123,6 +3166,10 @@
       border-radius: 0 !important;
       overflow-y: auto !important;
     }
+
+    /* Connections: buttons a thumb can hit, a tool card as wide as the screen */
+    .hub-items { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+    .hub-conn-btn, .hub-back-btn, .hub-tab, .hub-cat-pill, .hub-load-more-btn, .auth-panel-cancel { min-height: 44px; padding: 0 14px; font-size: 14px; }
 
     /* Hub / tool picker → full width */
     .hub-overlay { padding: 0 !important; }
@@ -3728,8 +3775,9 @@
               </div>
               <!-- wizard AI text kept for compatibility -->
               <div id="step-ai-prompt" class="wizard-prompt-container is-hidden">
+                <div id="wizard-user-text" class="wizard-user-text notranslate" translate="no" hidden></div>
                 <div class="wizard-ai-icon">✨</div>
-                <div id="wizard-ai-text" class="wizard-ai-text"></div>
+                <div id="wizard-ai-text" class="wizard-ai-text" role="status"></div>
               </div>
               <!-- Floating input bar — always at bottom -->
               <div class="gx-composer" id="gx-composer">
@@ -3829,7 +3877,7 @@
                 <div style="padding:12px 14px 6px;flex-shrink:0">
                   <div style="display:flex;align-items:center;justify-content:space-between">
                     <div style="font-size:13px;font-weight:700;color:#1e293b">Integrations</div>
-                    <div id="hub-total-badge" style="font-size:11px;font-weight:600;color:#6366f1;background:#eef2ff;padding:2px 8px;border-radius:10px;display:none">
+                    <div id="hub-total-badge" style="font-size:11px;font-weight:600;color:#4f46e5;background:#eef2ff;padding:2px 8px;border-radius:10px;display:none">
                       <span id="hub-total-num">0</span> integrations
                     </div>
                   </div>
@@ -3843,33 +3891,33 @@
                 <!-- Global Active Triggers Section (collapsible) -->
                 <div class="hub-native-section" id="hub-global-triggers-section" style="margin-top:12px; border-bottom:1px solid #e2e8f0; padding-bottom:12px;">
                   <div class="hub-native-label" style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;" onclick="window._gaiaToggleActiveTriggers()">
-                    <span style="display:flex;align-items:center;gap:6px;">⚡ My Active Triggers <span id="gaia-active-trig-count" style="font-size:10px;background:#6366f1;color:#fff;border-radius:10px;padding:1px 7px;font-weight:700;">...</span></span>
+                    <span style="display:flex;align-items:center;gap:6px;">What starts your assistants <span id="gaia-active-trig-count" style="font-size:11px;background:#4f46e5;color:#fff;border-radius:10px;padding:1px 7px;font-weight:700;">...</span></span>
                     <span id="gaia-active-trig-chevron" style="font-size:14px;color:#94a3b8;transition:transform 0.2s;">▼</span>
                   </div>
                   <div id="gaia-active-triggers-list" style="background:#f8fafc; padding:10px; border-radius:8px; border:1px dashed #cbd5e1; min-height:40px; display:none; flex-direction:column; margin:8px 14px 0;">
-                    <span style="color:#64748b; font-size:11px; text-align:center;">Searching for active triggers...</span>
+                    <span style="color:#64748b; font-size:11px; text-align:center;">Loading...</span>
                   </div>
                 </div>
 
                 <!-- Native OpenAI Tools — fixed at top of connections list -->
                 <div class="hub-native-section" id="hub-native-section">
-                  <div class="hub-native-label">OpenAI Native Tools</div>
+                  <div class="hub-native-label">Built-in tools</div>
                   <div class="hub-native-grid">
                     <div class="hub-native-card" data-native-id="image_generation">
                       <span class="hub-native-icon">🎨</span>
-                      <div style="flex:1;min-width:0;"><div>Image Generation</div><div class="hub-native-badge">Native</div></div>
+                      <div style="flex:1;min-width:0;"><div>Image Generation</div><div class="hub-native-badge">Built-in</div></div>
                     </div>
                     <div class="hub-native-card" data-native-id="web_search">
                       <span class="hub-native-icon">🔍</span>
-                      <div style="flex:1;min-width:0;"><div>Web Search</div><div class="hub-native-badge">Native</div></div>
+                      <div style="flex:1;min-width:0;"><div>Web Search</div><div class="hub-native-badge">Built-in</div></div>
                     </div>
                     <div class="hub-native-card" data-native-id="code_interpreter">
                       <span class="hub-native-icon">💻</span>
-                      <div style="flex:1;min-width:0;"><div>Code Interpreter</div><div class="hub-native-badge">Native</div></div>
+                      <div style="flex:1;min-width:0;"><div>Code Interpreter</div><div class="hub-native-badge">Built-in</div></div>
                     </div>
                     <div class="hub-native-card" data-native-id="file_search">
                       <span class="hub-native-icon">📁</span>
-                      <div style="flex:1;min-width:0;"><div>File Search</div><div class="hub-native-badge">Native</div></div>
+                      <div style="flex:1;min-width:0;"><div>File Search</div><div class="hub-native-badge">Built-in</div></div>
                     </div>
                   </div>
                 </div>
@@ -6074,7 +6122,7 @@
       }
 
       if (hubState.allItems.length === 0 && !hubState.loading) {
-        grid.innerHTML = '<div class="conn-empty" style="grid-column:span 3">No integrations found.</div>';
+        grid.innerHTML = '<div class="conn-empty" style="grid-column:1/-1">No integrations found.</div>';
         return;
       }
 
@@ -6085,16 +6133,16 @@
       const visible = filtered; // tamamı göster
 
       if (visible.length === 0 && !hubState.loading) {
-        grid.innerHTML = `<div class="conn-empty" style="grid-column:span 3">
+        grid.innerHTML = `<div class="conn-empty" style="grid-column:1/-1">
           No results found for "${hubState.query || hubState.category}".
-          <div style="font-size:11px;color:#94a3b8;margin-top:4px">Try a different search or clear the filter.</div>
+          <div style="font-size:11px;color:#64748b;margin-top:4px">Try a different search or clear the filter.</div>
         </div>`;
         return;
       }
 
       // Connected accounts henüz yüklenmediyse üstte loading bar göster
       const connLoadingBar = !connectedAccountsLoaded
-        ? `<div id="hub-conn-loading" style="grid-column:span 3;display:flex;align-items:center;gap:8px;padding:7px 10px;margin-bottom:4px;background:#f1f5f9;border-radius:8px;font-size:11.5px;color:#64748b;">
+        ? `<div id="hub-conn-loading" style="grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:7px 10px;margin-bottom:4px;background:#f1f5f9;border-radius:8px;font-size:11.5px;color:#475569;">
             <span style="display:inline-block;width:12px;height:12px;border:2px solid #94a3b8;border-top-color:#6366f1;border-radius:50%;animation:spin 0.8s linear infinite;flex-shrink:0;"></span>
             Loading connection status…
           </div>`
@@ -6133,13 +6181,13 @@
       const loadMoreHTML = hubState.loading && totalLoaded === 0
         ? '' // skeleton zaten gösteriliyor
         : showLoadMore
-          ? `<div style="grid-column:span 3;text-align:center;padding:14px 0">
+          ? `<div style="grid-column:1/-1;text-align:center;padding:14px 0">
               <button class="hub-load-more-btn" onclick="window.gaiaHubLoadMore()">
                 Load More
               </button>
-              <div style="font-size:10px;color:#94a3b8;margin-top:4px">${totalLoaded} / ${totalAvail} integrations loaded</div>
+              <div style="font-size:11px;color:#64748b;margin-top:4px">${totalLoaded} / ${totalAvail} integrations loaded</div>
              </div>`
-          : `<div style="grid-column:span 3;text-align:center;padding:10px;font-size:11px;color:#94a3b8">
+          : `<div style="grid-column:1/-1;text-align:center;padding:10px;font-size:11px;color:#64748b">
               ${filtered.length}${hubState.query || hubState.category ? ' results' : (' / ' + (totalAvail || filtered.length) + ' integrations')}
              </div>`;
 
@@ -7167,7 +7215,7 @@
         if (items.length === 0) {
           console.log("[TEMPORARY LOG] Çizilecek eleman yok, boş durum (Empty State) yazısı ekleniyor.");
           if (window.gaiaTriggerManager && typeof window.gaiaTriggerManager._gaiaUpdateActiveTrigCount === 'function') window.gaiaTriggerManager._gaiaUpdateActiveTrigCount(0);
-          listContainer.innerHTML = "<div style='padding:20px;text-align:center;color:#94a3b8;font-size:12px;width:100%;'>No triggers have been set up yet. (No active triggers in your system)</div>";
+          listContainer.innerHTML = "<div style='padding:20px;text-align:center;color:#64748b;font-size:12px;width:100%;'>Nothing starts an assistant by itself yet.</div>";
           console.log(`======================================================\n`);
           return;
         }
@@ -7368,10 +7416,7 @@
         list.style.display = 'flex';
         if (chevron) chevron.style.transform = 'rotate(180deg)';
         // Loading göstergesi
-        list.innerHTML = `<div style="padding:20px;text-align:center;color:#94a3b8;font-size:12px;width:100%;">
-          <div style="font-size:22px;margin-bottom:6px;">⏳</div>
-          <div>Loading triggers...</div>
-        </div>`;
+        list.innerHTML = '<div style="padding:20px;text-align:center;color:#64748b;font-size:12px;width:100%;">Loading...</div>';
         // Aynı köprüden veri çek (manageTrigger → bubble_fn_manage_trigger → onTriggerResponse)
         if (window.gaiaTriggerManager) {
           window._activeTriggersListCallback = function() {}; // callback placeholder
@@ -9577,7 +9622,7 @@
         if (linkEl) linkEl.style.display = 'none';
         if (checkingEl) checkingEl.classList.add('is-hidden');
       } else {
-        if (descEl) descEl.textContent = 'Checking connection...';
+        if (descEl) descEl.textContent = '';   // the line with the ring says it
         if (ctaBtn) ctaBtn.style.display = 'none';
         if (linkEl) linkEl.style.display = 'none';
         if (checkingEl) checkingEl.classList.remove('is-hidden');
@@ -10755,6 +10800,15 @@
     // Mesajları ekrana bas
     function ensureInitialMessage() { }
 
+    // The field takes the focus only when a wait has just ended, only with a mouse (on a phone the keyboard would cover the answer), and never
+    // out of another place the person went to meanwhile.
+    let _wasWaiting = false;
+    function _focusReply() {
+      const on = document.activeElement;
+      if (!inputEl || state.awaitingResponse || !window.matchMedia('(pointer: fine)').matches || (on && on !== document.body && !on.closest('#gx-composer'))) return;
+      inputEl.focus();
+    }
+
     function renderMessages() {
       ensureInitialMessage();
       try { var _esBox = document.getElementById('chat-empty-state'); if (_esBox) _esBox.classList.toggle('gx-has-msgs', state.messages.length > 0); } catch (_esE) {}   // SEO-UX TMPL-GREET
@@ -10796,10 +10850,16 @@
       } else {
         if (moduleInputContainer) moduleInputContainer.style.display = '';
         if (moduleSubmitBtn) moduleSubmitBtn.style.display = '';
-        if (inputEl) setTimeout(() => inputEl.focus(), 100);
+        if (_wasWaiting) { resizeInput(); setTimeout(_focusReply, 100); }   // Send is back, the field is narrower: a longer text needs another line
       }
+      _wasWaiting = isWaiting;
+
+      // The person's own last message. A text nobody typed (a template, an app that was just connected) is not shown.
+      const mine = state.messages.filter(m => m.role === 'user' && m.typed).pop(), userTextEl = document.getElementById('wizard-user-text');
+      if (userTextEl) { userTextEl.textContent = mine ? mine.typed : ''; userTextEl.hidden = !mine; }
 
       if (!aiTextEl) return;
+      if (lastMsg && lastMsg.status === 'loading') aiTextEl.setAttribute('role', 'status'); else aiTextEl.removeAttribute('role');   // only the waiting line is read out as it changes
 
       if (!lastMsg) {
         aiTextEl.innerHTML = '';
@@ -10823,6 +10883,25 @@
       persistState();
     }
 
+    // A message that did not go through comes back into the box, in front of what was written meanwhile. A text nobody typed (a template, an app that
+    // was just connected) does not. Its files are told again with the next try. Returns the sentence for the screen.
+    function _gaiaNotSent() {
+      const lost = state.lastSent || '';
+      (state.lastFiles || []).forEach(function (f) { f.announced = false; });
+      state.lastSent = '';
+      if (inputEl && lost) {
+        inputEl.value = state.draft = state.gaveBack = lost + (inputEl.value.trim() ? '\n' + inputEl.value : '');
+      }
+      updateSendState();
+      return inputEl && state.gaveBack && inputEl.value === state.gaveBack ? 'This did not go through. Your message is back in the box. Send it again.' : 'This did not go through. Please try again.';
+    }
+    // The message was answered. One that was given back and answered late after all leaves the box, unless it was changed; its files are known.
+    function _gaiaSentDone() {
+      (state.lastFiles || []).forEach(function (f) { f.announced = true; });
+      if (inputEl && state.gaveBack && inputEl.value === state.gaveBack) { inputEl.value = state.draft = ''; resizeInput(); }
+      state.lastSent = state.gaveBack = ''; state.lastFiles = [];
+    }
+
     function updateSendState() {
       if (!inputEl) return;
       const hasText = !!inputEl.value.trim();
@@ -10842,38 +10921,17 @@
       inputEl.style.height = `${Math.max(nextHeight, 44)}px`;
     }
 
-    // Assistant mesajı için sahte "typing" efekti
-    function startTypingAnimation(message) {
-      if (!message) return;
-      const full = message.fullText || '';
-
-      // Çok kısa metinler için animasyon yerine direkt yaz
-      if (full.length <= 40) {
-        message.text = full;
-        renderMessages();
-        return;
-      }
-
-      message.text = '';
-      message.typingIndex = 0;
-      if (message.typingTimer) {
-        clearInterval(message.typingTimer);
-      }
-
-      // Daha yavaş okuma hızı (yaklaşık 180-220 wpm eşleniği)
-      const step = Math.max(1, Math.floor(full.length / 140));
-      message.typingTimer = setInterval(function () {
-        message.typingIndex += step;
-        if (message.typingIndex >= full.length) {
-          message.text = full;
-          clearInterval(message.typingTimer);
-          message.typingTimer = null;
-          renderMessages();
-          return;
-        }
-        message.text = full.slice(0, message.typingIndex);
-        renderMessages();
-      }, 45);
+    // The answer is shown the moment it is here, with a short fade. It used to be typed out letter by letter: 9 s of waiting for a text that had
+    // already arrived, and each of its 198 steps drew the text again and pulled the focus back into the field.
+    function showAnswer(message) {
+      message.text = message.fullText || '';
+      renderMessages();
+      const panel = document.getElementById('gaia-panel-chat'), view = document.getElementById('step-ai-prompt'), aiTextEl = document.getElementById('wizard-ai-text');
+      if (!panel || !view || !aiTextEl) return;
+      aiTextEl.classList.add('gx-answer-in');
+      // read from its first line: the person's own message stays above it where there is room for both
+      const y = (e) => e.getBoundingClientRect().top, first = y(aiTextEl) - y(view) > panel.clientHeight / 2 ? view.querySelector('.wizard-ai-icon') : view;
+      panel.scrollTop += y(first) - y(panel);
     }
 
     // ── "Thinking" faz döngüsü ───────────────────────────────────────────────
@@ -11057,12 +11115,7 @@
         state.lastResponseId = data.id;
 
         stopThinkPhases(); // gerçek yanıt geldi → faz döngüsünü durdur
-        if (typeof startTypingAnimation === 'function') {
-          startTypingAnimation(targetMessage);
-        } else {
-          targetMessage.text = targetMessage.fullText || '';
-          renderMessages();
-        }
+        showAnswer(targetMessage);
       }
 
       // Yeni mesaj geldiğinde açık kalmasını sağla (kapanmayı engelle)
@@ -11922,12 +11975,8 @@
                 if (ldIdx2 !== -1 && state.messages.length === _wdSnap) {
                   // Hâlâ aynı loading state → Bubble cevap vermedi
                   console.warn('[AI ARCHITECT] ⏱ Watchdog: 45s geçti, Bubble\'dan yanıt gelmedi. Loading temizleniyor.');
-                  state.messages[ldIdx2] = {
-                    id: state.messages[ldIdx2].id,
-                    role: 'assistant',
-                    text: '⚠️ Integration research could not be completed (Bubble did not respond). Please try again.'
-                  };
                   state.awaitingResponse = false;
+                  state.messages[ldIdx2] = { id: state.messages[ldIdx2].id, role: 'assistant', text: _gaiaNotSent() };
                   renderMessages();
                 }
               }, 90000);
@@ -12117,6 +12166,7 @@
         }
       } else {
         console.log('gaia: no tool call found in response');
+        if (fullText) _gaiaSentDone();
 
         // ── GAD AI panel: AI tool_call yerine text yanıt verdi ───────────────
         // _gadWaitingAiResponse=true iken create_gaia_automation_design değil text geldi.
@@ -12156,6 +12206,7 @@
       // basabilsin. Boşsa niyeti taşıyan varsayılan bir cümle koyuyoruz, yoksa
       // aşağıdaki "userText boş" kapısı isteği sessizce düşürür.
       let userText = _warmupOnly ? '__warmup__' : (inputEl.value.trim());
+      const _typed = userText, _newFiles = (window.__GAIA_ARCH_FILES__ || []).filter(function (f) { return !f.announced; });   // for _gaiaNotSent
       if (!_warmupOnly && !userText) {
         try {
           if (window._gaiaArchHasFiles && window._gaiaArchHasFiles()) {
@@ -13016,7 +13067,8 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
       state.messages.push({
         id: 'user_' + Date.now(),
         role: 'user',
-        text: userText
+        text: userText,
+        typed: window.__GX_AUTOSUBMIT__ ? '' : _typed
       });
 
       // Assistant için bekleme balonu ekle
@@ -13031,6 +13083,11 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
 
       startThinkPhases(true); // yeni mesaj → ilerleme fazlarını baştan başlat
       renderMessages();
+      const _chatPanel = document.getElementById('gaia-panel-chat');
+      if (_chatPanel) _chatPanel.scrollTop = _chatPanel.scrollHeight;   // the waiting line, not the greeting above it
+      state.lastSent = window.__GX_AUTOSUBMIT__ ? '' : _typed;
+      state.lastFiles = _newFiles.filter(function (f) { return f.announced; });
+      state.gaveBack = '';
       inputEl.value = '';
       state.draft = '';
       resizeInput();
@@ -13099,11 +13156,12 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
       moduleSubmitBtn.addEventListener('click', function () {
         if (!inputEl) return;
         const text = inputEl.value.trim();
-        if (!text) return;
+        const hasFiles = typeof window._gaiaArchHasFiles === 'function' && window._gaiaArchHasFiles();
+        if (!text && !hasFiles) return;   // documents alone are enough, as with Enter
         // D32: ilk turda (lastResponseId boş, kapsam yok, dosya yok, programatik gönderim değil)
         // "Which apps may this assistant use?" sheet'i açılır; Continue sendMessage'ı kendi çağırır.
         // Kapı duruma bağlı, düğmeye değil: sonraki turlar ve otomatik gönderimler doğrudan geçer.
-        if (typeof window._gadAppScopeGate === 'function' && window._gadAppScopeGate(sendMessage)) return;
+        if (text && typeof window._gadAppScopeGate === 'function' && window._gadAppScopeGate(sendMessage)) return;
         sendMessage();
       });
     }
@@ -13681,18 +13739,16 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
         console.warn('[ARCHITECT] ⏱ Idle watchdog: ' + Math.round(_ARCH_IDLE_LIMIT_MS / 1000)
           + 's boyunca server yanıtı gelmedi — "thinking" ekranı kurtarılıyor.');
         _archStopIdleWatchdog();
-        var ld = _currentLoadingMsg();
+        state.awaitingResponse = false;
+        var ld = _currentLoadingMsg(), why = _gaiaNotSent();
         if (ld) {
           ld.status = '';
           ld.role   = 'assistant';
-          ld.text   = "⚠️ I didn't hear back from the server — your message may not have gone through. Please try sending it again.";
-          delete ld.fullText; delete ld.typingIndex;
-          if (ld.typingTimer) { clearInterval(ld.typingTimer); ld.typingTimer = null; }
+          ld.text   = why;
+          delete ld.fullText;
         } else {
-          state.messages.push({ id: 'arch_timeout_' + Date.now(), role: 'assistant',
-            text: "⚠️ I didn't hear back from the server. Please try again." });
+          state.messages.push({ id: 'arch_timeout_' + Date.now(), role: 'assistant', text: why });
         }
-        state.awaitingResponse = false;
         stopThinkPhases();
         renderMessages();
         updateSendState();
@@ -13844,12 +13900,8 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
           if (typeof stopThinkPhases === 'function') stopThinkPhases();
           if (state && Array.isArray(state.messages)) {
             state.messages = state.messages.filter(function (m) { return m.status !== 'loading'; });
-            state.messages.push({
-              id: 'err_' + Date.now(),
-              role: 'assistant',
-              text: '⚠️ That last step got interrupted on our side. Please send your message again — nothing was lost and your workspace is safe.'
-            });
             state.awaitingResponse = false;
+            state.messages.push({ id: 'err_' + Date.now(), role: 'assistant', text: _gaiaNotSent() });
             if (typeof renderMessages === 'function') renderMessages();
           }
         } catch (_recErr) {
@@ -14051,6 +14103,7 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
       state.messages = [];
       state.lastResponseId = null;
       state.awaitingResponse = false;
+      _gaiaSentDone();
       _archStopIdleWatchdog();
       // D32: yeni sohbet = yeni asistan → genel sheet'in kapsamı düşer (flagship kapsamı kendi oturumuna bağlı)
       try {
@@ -29630,7 +29683,7 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
         + P + ' [hidden]{display:none!important;}'
         + P + ' .gfl-card{background:var(--gx-surface,#fff);color:var(--gx-ink,#0f172a);border-radius:20px 20px 0 0;box-shadow:0 -8px 48px -12px rgba(15,23,42,.45);width:100%;max-width:600px;max-height:92vh;display:flex;flex-direction:column;position:relative;}'
         + P + ' .gfl-scroll{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:26px 20px 8px;}'
-        + P + ' .gfl-eyebrow{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--gx-primary,#6366f1);font-weight:700;}'
+        + P + ' .gfl-eyebrow{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--gx-primary-deep,#4f46e5);font-weight:700;}'
         + P + ' h3{margin:6px 0 4px;font-size:23px;line-height:1.25;font-weight:700;padding-right:36px;}'
         + P + ' .gfl-sub{color:var(--gx-ink-2,#475569);font-size:16px;line-height:1.5;margin-bottom:12px;}'
         // ★ 19.09 gorsel denetim (spec 1.2 + kabul 9): baslik altindaki ALT CUMLE ekrandaki en uzun
@@ -43657,18 +43710,18 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
       css += '<style>'
         + P + ' .gas-search{width:100%;min-height:44px;padding:10px 12px;margin:2px 0 10px;border:1px solid var(--gx-line,#e2e8f0);border-radius:var(--gx-r-md,10px);font-family:inherit;font-size:16px;color:var(--gx-ink,#0f172a);background:var(--gx-surface,#fff);}'
         + P + ' .gas-search:focus{outline:none;border-color:var(--gx-primary,#6366f1);box-shadow:var(--gx-ring,0 0 0 3px rgba(99,102,241,.12));}'
-        + P + ' .gas-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px;}'
+        + P + ' .gas-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}'
         + P + ' .gas-grid.is-off{opacity:.45;pointer-events:none;}'
-        + P + ' .gas-card{position:relative;min-height:44px;display:flex;align-items:center;gap:8px;padding:8px 10px;border:1.5px solid var(--gx-line,#e2e8f0);border-radius:var(--gx-r-md,10px);background:var(--gx-surface,#fff);color:var(--gx-ink,#0f172a);cursor:pointer;font-family:inherit;font-size:13px;font-weight:600;text-align:left;}'
+        + P + ' .gas-card{position:relative;margin:0;min-height:44px;display:flex;align-items:center;gap:8px;padding:8px 10px;border:1.5px solid var(--gx-line,#e2e8f0);border-radius:var(--gx-r-md,10px);background:var(--gx-surface,#fff);color:var(--gx-ink,#0f172a);cursor:pointer;font-family:inherit;font-size:13px;font-weight:600;text-align:left;}'
         + P + ' .gas-card.on{border-color:var(--gx-primary,#6366f1);background:#eef2ff;}'
         + P + ' .gas-card .gas-logo{width:24px;height:24px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;}'
-        + P + ' .gas-card .gas-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}'
+        + P + ' .gas-card .gas-name{flex:1 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.25;}'
         + P + ' .gas-card .gas-dot{width:8px;height:8px;border-radius:50%;background:var(--gx-ok,#16a34a);flex:0 0 auto;}'
         + P + ' .gas-card .gas-tick{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;background:var(--gx-primary,#6366f1);color:#fff;font-size:11px;line-height:18px;text-align:center;display:none;}'
         + P + ' .gas-card.on .gas-tick{display:block;}'
-        + P + ' .gas-empty{grid-column:1/-1;text-align:center;padding:24px 12px;color:var(--gx-ink-3,#94a3b8);font-size:14px;}'
+        + P + ' .gas-empty{grid-column:1/-1;text-align:center;padding:24px 12px;color:var(--gx-ink-2,#475569);font-size:14px;}'
         + P + ' .gas-internal{margin:14px 0 4px!important;}'
-        + '@media(max-width:640px){' + P + ' .gas-grid{grid-template-columns:repeat(2,1fr);}}'
+        + '@media(max-width:640px){' + P + ' .gas-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}'
         + '</style>';
       ov.innerHTML = css
         + '<div class="gfl-card">'
@@ -43676,7 +43729,7 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
         + '<div class="gfl-scroll">'
         + '<div class="gfl-eyebrow">Before the first design</div>'
         + '<h3 id="gas-title">Which apps may this assistant use?</h3>'
-        + '<div class="gfl-sub">Connected accounts are preselected. Apps you deselect are excluded: no tools, no triggers. Other apps are not offered to the assistant.</div>'
+        + '<div class="gfl-sub">Connected accounts are already selected. The assistant can use only the apps you select here.</div>'
         + '<input class="gas-search" id="gas-search" type="search" placeholder="Search apps" aria-label="Search apps" autocomplete="off">'
         + '<div class="gas-grid" id="gas-grid" role="group" aria-label="Apps"></div>'
         + '<div class="gfl-hint" id="gas-more"></div>'
@@ -48698,6 +48751,7 @@ button.octo-tabs-w-f { cursor: pointer; }
 
 #octo-rail {
   --octo-accent: #6366f1;
+  --octo-accent-t: #4f46e5;   /* accent as text, 6.3:1; --octo-accent yalniz dolgu, ikon ve cizgi */
   --octo-grad: linear-gradient(135deg, #6366f1, #8b5cf6);
   --octo-ink: #0f172a;
   --octo-ink-2: #475569;
@@ -48810,7 +48864,7 @@ button.octo-tabs-w-f { cursor: pointer; }
   padding: 0 4px;
   background: transparent;
   box-shadow: none;
-  color: var(--octo-accent);
+  color: var(--octo-accent-t);
 }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-btn.is-link:hover { background: transparent; text-decoration: underline; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-btn.is-small { min-height: 28px; padding: 0 10px; font-size: 12px; }
@@ -48906,6 +48960,7 @@ button.octo-tabs-w-f { cursor: pointer; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-sub { color: var(--octo-ink-2); font: 500 12px/16px var(--octo-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-mode { color: var(--octo-ink-2); font: 500 12px/16px var(--octo-font); }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-err { display: flex; align-items: center; gap: 6px; color: var(--octo-warn); }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-err-t { min-width: 0; color: var(--octo-ink); }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-retry { color: var(--octo-warn); font: 600 13px/18px var(--octo-font); }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-stack { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
@@ -48926,6 +48981,7 @@ button.octo-tabs-w-f { cursor: pointer; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-pill.is-dead { color: var(--octo-ink-3t); font-weight: 500; text-decoration: line-through; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-manage {
   display: inline-flex;
   align-items: center;
@@ -48935,7 +48991,7 @@ button.octo-tabs-w-f { cursor: pointer; }
   font: 500 12px/24px var(--octo-font);
   text-decoration: none;
 }
-:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-manage:hover { color: var(--octo-accent); }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-manage:hover { color: var(--octo-accent-t); }
 
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-note { display: flex; flex-direction: column; gap: 8px; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-input,
@@ -49047,7 +49103,7 @@ button.octo-tabs-w-f { cursor: pointer; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-ds + .octo-rail-ds { border-top: 1px solid var(--octo-hair); padding-top: 10px; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-ds-name { font: 600 13px/18px var(--octo-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-facts { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--octo-ink-2); font: 500 12px/16px var(--octo-font); font-variant-numeric: tabular-nums; }
-:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-fact.is-live { color: var(--octo-accent); }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-fact.is-live { color: var(--octo-accent-t); }
 /* G: writer local = plan only; E: a field name bound to another table */
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-fact.is-tag { padding: 0 8px; border-radius: var(--octo-r9); background: rgba(180, 83, 9, .1); color: var(--octo-warn); font-weight: 600; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-tb {
@@ -49108,7 +49164,7 @@ button.octo-tabs-w-f { cursor: pointer; }
 }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-radio svg { color: var(--octo-ink-2); }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-radio:hover { background: var(--octo-bg); }
-:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-radio.is-on { background: rgba(99, 102, 241, .07); box-shadow: inset 0 0 0 2px var(--octo-accent); color: var(--octo-accent); }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-radio.is-on { background: rgba(99, 102, 241, .07); box-shadow: inset 0 0 0 2px var(--octo-accent); color: var(--octo-accent-t); }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-radio.is-on svg { color: var(--octo-accent); }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-radio:disabled { opacity: .5; cursor: default; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-connect { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -49134,7 +49190,7 @@ button.octo-tabs-w-f { cursor: pointer; }
   cursor: pointer;
 }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-pickrow:hover { background: var(--octo-line-2); }
-:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-pickrow.is-on { background: rgba(99, 102, 241, .08); color: var(--octo-accent); }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-pickrow.is-on { background: rgba(99, 102, 241, .08); color: var(--octo-accent-t); }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-pickrow.is-static { cursor: default; color: var(--octo-ink-2); }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-pickrow.is-static:hover { background: transparent; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-browse-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
@@ -49173,7 +49229,7 @@ button.octo-tabs-w-f { cursor: pointer; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-chip:hover { background: var(--octo-bg); }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-chip.is-sugg { box-shadow: inset 0 0 0 1.5px rgba(99, 102, 241, .45); }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-chip.is-on { background: var(--octo-accent); color: #fff; box-shadow: none; }
-:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-chip.is-token { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--octo-accent); }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-chip.is-token { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--octo-accent-t); }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-chip.is-warn { box-shadow: inset 0 0 0 1.5px rgba(180, 83, 9, .45); color: var(--octo-warn); }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-chip.is-warn.is-on { background: var(--octo-warn); color: #fff; box-shadow: none; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-chip:disabled { cursor: default; opacity: .7; }
@@ -49274,6 +49330,7 @@ button.octo-tabs-w-f { cursor: pointer; }
 .octo-tabs,
 .octo-tabs-panel {
   --octo-accent: #6366f1;
+  --octo-accent-t: #4f46e5;   /* accent as text, 6.3:1; --octo-accent yalniz dolgu, ikon ve cizgi */
   --octo-grad: linear-gradient(135deg, #6366f1, #8b5cf6);
   --octo-ink: #0f172a;
   --octo-ink-2: #475569;
@@ -49341,10 +49398,9 @@ button.octo-tabs-w-f { cursor: pointer; }
 /* Secili: 2 px alt cizgi (golge ile; kenar kutu boyunu oynatmaz). */
 .octo-tabs-tab[aria-selected="true"] { color: var(--octo-ink); box-shadow: inset 0 -2px 0 var(--octo-accent); }
 .octo-tabs-tab[aria-selected="true"] .octo-tabs-ico { color: var(--octo-accent); }
-.octo-tabs-tab[data-state="unset"],
-.octo-tabs-tab[data-state="unlinked"] { opacity: .55; }
-.octo-tabs-tab[data-state="unset"][aria-selected="true"],
-.octo-tabs-tab[data-state="unlinked"][aria-selected="true"] { opacity: .8; }
+/* Kurulu degil / bagli degil: sekme calisir, yazisi okunur kalir; yalniz ikon soluk (dock'taki kural). */
+.octo-tabs-tab:is([data-state="unset"], [data-state="unlinked"]):not([aria-selected="true"]) { color: var(--octo-ink-3t); }
+.octo-tabs-tab:is([data-state="unset"], [data-state="unlinked"]):not([aria-selected="true"]) .octo-tabs-ico { opacity: .55; }
 .octo-tabs-tab[data-state="soon"],
 .octo-tabs-tab[data-state="off"] { opacity: .4; cursor: default; }
 .octo-tabs-tab[data-state="soon"]:hover,
@@ -49422,7 +49478,7 @@ button.octo-tabs-w-f { cursor: pointer; }
   border: 0;
   border-left: 1px solid var(--octo-hair);
   background: var(--octo-surface);
-  color: var(--octo-accent);
+  color: var(--octo-accent-t);
   font: 600 13px/18px var(--octo-font);
   cursor: pointer;
 }
@@ -49478,10 +49534,11 @@ button.octo-tabs-w-f { cursor: pointer; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.octo-tabs-bar .octo-rail-btn.is-link { flex: 0 0 auto; color: var(--octo-ink-2); padding: 0 6px; }
-.octo-tabs-bar .octo-rail-btn.is-link:hover { color: var(--octo-accent); text-decoration: none; }
-.octo-tabs-bar .octo-tabs-back { color: var(--octo-accent); }
-.octo-tabs-bar .octo-tabs-google.is-hot { color: var(--octo-accent); background: rgba(99, 102, 241, .08); }
+/* Dugmenin genel kurallari kimlik agirligindadir (:is(#octo-rail, .octo-tabs, .octo-tabs-panel)): onlari ezen her kural ayni onekle yazilir. */
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-bar .octo-rail-btn.is-link { flex: 0 0 auto; color: var(--octo-ink-2); padding: 0 6px; }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-bar .octo-rail-btn.is-link:hover { color: var(--octo-accent-t); text-decoration: none; }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-bar .octo-rail-btn.octo-tabs-back { color: var(--octo-accent-t); }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-bar .octo-rail-btn.octo-tabs-google.is-hot { color: var(--octo-accent-t); background: rgba(99, 102, 241, .08); }
 .octo-tabs-panel[data-phone="1"] .octo-tabs-gl { display: none; }
 .octo-tabs-body {
   position: relative;
@@ -49493,7 +49550,9 @@ button.octo-tabs-w-f { cursor: pointer; }
   overflow-y: auto;
   background: var(--octo-surface);
 }
+.octo-tabs-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; color: var(--octo-ink-2); font: 500 14px/20px var(--octo-font); text-align: center; }
 .octo-tabs-frame { flex: 1 1 auto; display: block; width: 100%; min-height: 0; border: 0; background: #fff; }
+.octo-tabs-wait + .octo-tabs-frame { position: relative; z-index: 1; background: transparent; }
 .octo-tabs-empty {
   flex: 1 1 auto;
   display: flex;
@@ -49543,7 +49602,7 @@ button.octo-tabs-w-f { cursor: pointer; }
   white-space: nowrap;
   cursor: pointer;
 }
-button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo-accent); }
+button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo-accent-t); }
 .octo-tabs-crumb.is-cur { color: var(--octo-ink); cursor: default; }
 .octo-tabs-list { display: flex; flex-direction: column; gap: 1px; padding: 4px 8px 12px; min-width: 0; }
 .octo-tabs-row {
@@ -49600,7 +49659,12 @@ button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo
 
 /* Tasks */
 .octo-tabs-tasks { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; flex: 1 1 auto; }
-.octo-tabs-tasklist .octo-rail-item { min-height: 40px; padding: 4px 8px; }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-tasklist .octo-rail-item { min-height: 44px; padding: 4px 8px; }
+/* Baslik tam okunur; kutunun dokunma alani 44 px (satirlar 44 px oldugu icin komsuya tasmaz). */
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-tasklist .octo-rail-item-name { white-space: normal; overflow-wrap: anywhere; }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-tasklist .octo-rail-check { position: relative; }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-tasklist .octo-rail-check::after { content: ''; position: absolute; inset: -12px; }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-due.is-late { color: var(--octo-warn); }
 .octo-tabs-add {
   position: sticky;
   bottom: 0;
@@ -49686,7 +49750,7 @@ button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo
   border-radius: 0 var(--octo-r2) var(--octo-r2) 0;
   color: var(--octo-ink-2);
 }
-.octo-tabs-mail-cite-a:hover { color: var(--octo-accent); background: var(--octo-line-2); }
+.octo-tabs-mail-cite-a:hover { color: var(--octo-accent-t); background: var(--octo-line-2); }
 .octo-tabs-mail-cov { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; color: var(--octo-ink-3t); font: 500 12px/16px var(--octo-font); }
 .octo-tabs-mail-partial { color: var(--octo-warn); box-shadow: inset 0 0 0 1px rgba(180, 83, 9, .35); }
 .octo-tabs-mail-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
@@ -49749,7 +49813,7 @@ button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo
 .octo-tabs-mail-mark.is-lg > i:nth-child(2) { height: 30px; }
 .octo-tabs-mail-mark.is-lg > i:nth-child(3) { height: 44px; }
 .octo-tabs-mail-hi { gap: 8px; padding: 28px 16px 12px; }
-.octo-tabs-mail-tag { margin: 6px 0 0; color: var(--octo-accent); font: 700 11px/16px var(--octo-font); letter-spacing: .08em; text-transform: uppercase; }
+.octo-tabs-mail-tag { margin: 6px 0 0; color: var(--octo-accent-t); font: 700 11px/16px var(--octo-font); letter-spacing: .08em; text-transform: uppercase; }
 .octo-tabs-mail-hi .octo-tabs-empty-t { color: var(--octo-ink); font: 700 22px/28px var(--octo-font); letter-spacing: -.01em; }
 .octo-tabs-mail-hi-d { max-width: 360px; color: var(--octo-ink-2); font: 400 14px/20px var(--octo-font); }
 .octo-tabs-mail-sugg { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 440px; margin: 14px 0 0; }
@@ -49771,7 +49835,7 @@ button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo
 .octo-tabs-mail-pk-r { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--octo-r2); background: var(--octo-surface); box-shadow: inset 0 0 0 1px var(--octo-line); }
 .octo-tabs-mail-pk-r.is-rec { box-shadow: inset 0 0 0 1.5px var(--octo-accent); }
 .octo-tabs-mail-pk-n { display: flex; align-items: center; gap: 8px; color: var(--octo-ink); font: 700 14px/20px var(--octo-font); }
-.octo-tabs-mail-pk-b { color: var(--octo-accent); }
+.octo-tabs-mail-pk-b { color: var(--octo-accent-t); }
 .octo-tabs-mail-pk-d { color: var(--octo-ink-2); font: 400 13px/18px var(--octo-font); }
 .octo-tabs-mail-pk-f { color: var(--octo-ink-3t); font: 500 12px/16px var(--octo-font); }
 .octo-tabs-mail-row { padding: 6px 6px 6px 4px; border-radius: var(--octo-r3); background: var(--octo-surface); box-shadow: inset 0 0 0 1px var(--octo-line), var(--octo-sh-s); }
@@ -49788,7 +49852,7 @@ button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo
 .octo-tabs-mail-fu > .octo-rail-muted { font: 500 12px/16px var(--octo-font); }
 .octo-tabs-mail-fu > .octo-rail-err { padding: 0; }
 .octo-tabs-mail-fu-list { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.octo-tabs-mail-fu-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 10px; border-radius: var(--octo-r9); background: var(--octo-surface); box-shadow: inset 0 0 0 1px var(--octo-line); }
+.octo-tabs-mail-fu-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 12px; border-radius: var(--octo-r2); background: var(--octo-surface); box-shadow: inset 0 0 0 1px var(--octo-line); }
 .octo-tabs-mail-fu-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .octo-tabs-mail-fu-s { color: var(--octo-ink); font: 600 13px/18px var(--octo-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .octo-tabs-mail-fu-m { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; color: var(--octo-ink-3t); font: 500 12px/16px var(--octo-font); }
@@ -49841,7 +49905,7 @@ button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo
 .octo-tabs-mail-dk-ft { color: var(--octo-ink); font: 600 14px/20px var(--octo-font); }
 .octo-tabs-mail-dk-fd { color: var(--octo-ink-2); font: 400 13px/18px var(--octo-font); }
 .octo-tabs-mail-dk-today { display: flex; flex-direction: column; gap: 8px; margin: 0 16px; padding: 12px; border-radius: var(--octo-r3); background: var(--octo-bg); box-shadow: inset 0 0 0 1px var(--octo-line); }
-.octo-tabs-mail-dk-tt { color: var(--octo-accent); font: 700 11px/16px var(--octo-font); letter-spacing: .08em; text-transform: uppercase; }
+.octo-tabs-mail-dk-tt { color: var(--octo-accent-t); font: 700 11px/16px var(--octo-font); letter-spacing: .08em; text-transform: uppercase; }
 .octo-tabs-mail-dk-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-dk-chip {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--octo-r9);
@@ -49869,7 +49933,7 @@ button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo
 .octo-tabs-mail-dk-line { color: var(--octo-ink-2); font: 400 13px/18px var(--octo-font); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .octo-tabs-mail-dk-next { display: flex; align-items: baseline; gap: 6px; min-width: 0; color: var(--octo-ink); font: 500 12px/16px var(--octo-font); }
 .octo-tabs-mail-dk-next > span:last-child { min-width: 0; overflow-wrap: anywhere; }
-.octo-tabs-mail-dk-nk { flex: 0 0 auto; color: var(--octo-accent); font: 700 11px/16px var(--octo-font); letter-spacing: .06em; text-transform: uppercase; }
+.octo-tabs-mail-dk-nk { flex: 0 0 auto; color: var(--octo-accent-t); font: 700 11px/16px var(--octo-font); letter-spacing: .06em; text-transform: uppercase; }
 .octo-tabs-mail-dk-acts { flex: 0 0 auto; display: flex; align-items: center; gap: 2px; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-dk-acts .octo-rail-btn { min-height: 44px; height: 44px; min-width: 44px; padding: 0 10px; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-dk-acts .octo-rail-btn.is-link { padding: 0 8px; }
@@ -49938,7 +50002,8 @@ button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo
 .octo-tabs-mail-dk-act { position: relative; }
 .octo-tabs-mail-dk-act:not(:last-child)::after { content: ''; position: absolute; left: 14px; top: 34px; bottom: -10px; width: 2px; background: var(--octo-line); }
 .octo-tabs-mail-bl-r > .octo-tabs-mail-dk-subj { display: block; }
-.octo-tabs-mail-bl-e { display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 12px; border-radius: var(--octo-r2); background: var(--octo-bg); color: var(--octo-ink-3t); }
+.octo-tabs-mail-bl-e { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 64px; padding: 12px; border-radius: var(--octo-r2); background: var(--octo-bg); color: var(--octo-ink-3t); }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-bl-e > .octo-rail-btn { min-height: 44px; margin: 0 0 0 auto; }
 @keyframes octo-mail-hit { 0% { background-color: rgba(99, 102, 241, .30); } 100% { background-color: var(--octo-surface); } }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) :is(.octo-tabs-mail-bx-b, .octo-tabs-mail-bl-r).is-hit { animation: octo-mail-hit 1400ms ease-out; }
 .octo-tabs-mail-it { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--octo-r3); background: var(--octo-surface); box-shadow: inset 0 0 0 1px var(--octo-line); }
@@ -49951,7 +50016,8 @@ button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-it-h:is(:focus, :focus-visible) { outline: none; box-shadow: none; }
 .octo-tabs-mail-it-f { display: flex; align-items: center; gap: 8px; min-width: 0; margin-top: -8px; }
 .octo-tabs-mail-it-w { flex: 0 0 auto; color: var(--octo-ink-3t); font: 500 12px/16px var(--octo-font); font-variant-numeric: tabular-nums; }
-.octo-tabs-mail-it-pr { display: flex; flex-wrap: wrap; gap: 6px; }
+.octo-tabs-mail-it-pr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.octo-tabs-mail-it-pr > .octo-tabs-mail-it-k { margin-right: 4px; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-it-pb {
   min-height: 44px; padding: 0 14px; border: 0; border-radius: var(--octo-r9); background: var(--octo-surface); box-shadow: inset 0 0 0 1px var(--octo-line);
   color: var(--octo-ink-2); font: 600 13px/18px var(--octo-font); cursor: pointer;
@@ -50034,7 +50100,7 @@ button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo
 .octo-tabs-setup-ico[data-tone="sheet"] { color: var(--octo-ok); background: rgba(24, 128, 56, .10); }
 .octo-tabs-setup-name { flex: 1 1 auto; min-width: 0; font: 700 18px/24px var(--octo-font); }
 .octo-tabs-setup-st { display: inline-flex; gap: 6px; color: var(--octo-warn); }
-.octo-tabs-setup .octo-rail-connect .octo-rail-btn { min-height: 40px; padding: 0 18px; }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-setup .octo-rail-connect .octo-rail-btn { min-height: 44px; padding: 0 18px; }
 .octo-tabs-setup > .octo-rail-spin { align-self: center; }
 
 /* os4 test linki: secili tablo yokken altta tek ipucu cipi (rayin disinda, govdede). */
@@ -50062,7 +50128,7 @@ button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo
 
 /* os3t3 ilk kurulum (yalniz ?octo_onb=1): seritte Start sekmesi + panelde uc adim. */
 .octo-tabs-onb .octo-tabs-ico { color: var(--octo-accent); }
-.octo-tabs-onb[aria-selected="true"] { color: var(--octo-accent); }
+.octo-tabs-onb[aria-selected="true"] { color: var(--octo-accent-t); }
 /* 01.10: tablo once; Start kendiliginden acilmaz, dikkat noktasi tasir */
 .octo-tabs-onb { position: relative; }
 .octo-tabs-onb.is-attn .octo-tabs-ico::after {
@@ -50096,13 +50162,13 @@ button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo
   padding: 8px 10px;
   border-radius: var(--octo-r2);
   background: var(--octo-bg);
-  color: var(--octo-ink-3);
+  color: var(--octo-ink-3t);
   font: 600 13px/18px var(--octo-font);
 }
-.octo-onb-step[data-state="now"] { background: rgba(99, 102, 241, .10); color: var(--octo-accent); }
+.octo-onb-step[data-state="now"] { background: rgba(99, 102, 241, .10); color: var(--octo-accent-t); }
 .octo-onb-step[data-state="done"] { color: var(--octo-ok); }
-/* os4 1d: atlanan Know adimi (aday yok, xlsx ya da Skip) soluk kalir. */
-.octo-onb-step[data-state="skip"] { color: var(--octo-ink-3); opacity: .7; }
+/* os4 1d: atlanan Know adimi (aday yok, xlsx ya da Skip) tik almaz, siradaki gibi gri kalir. */
+.octo-onb-step[data-state="skip"] { color: var(--octo-ink-3t); }
 .octo-onb-dot {
   flex: 0 0 24px;
   width: 24px;
@@ -50150,7 +50216,7 @@ button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo
 }
 .octo-onb-row:first-child { border-top: 0; }
 .octo-onb-row[data-state="ok"] { color: var(--octo-ink); }
-.octo-onb-row .octo-rail-btn { min-height: 36px; }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-onb-row .octo-rail-btn { min-height: 36px; }
 .octo-onb-name { font: 600 14px/20px var(--octo-font); color: var(--octo-ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .octo-onb-chip {
   padding: 2px 8px;
@@ -50170,8 +50236,10 @@ button.octo-tabs-crumb:hover { background: var(--octo-line-2); color: var(--octo
 .octo-onb-agent-name { font: 700 15px/20px var(--octo-font); color: var(--octo-ink); }
 @media (max-width: 479px) {
   .octo-onb { padding: 16px; }
-  .octo-onb-step-t { display: none; }
-  .octo-onb-step { justify-content: center; }
+  /* Yalniz suanki adimin adi yazar; otekiler ikon, adlari ekran okuyucuda kalir (kirpma, display:none degil). */
+  .octo-onb-step { position: relative; justify-content: center; }
+  .octo-onb-step[data-state="now"] { flex: 2 1 auto; }
+  .octo-onb-step:not([data-state="now"]) .octo-onb-step-t { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 }
 
 /* os5 Home (OCTO_HOME_SPEC 2.3): tablo yokken tam ekran Start yuzeyi, govdede fixed. Panel sinifi token ve
@@ -50391,7 +50459,7 @@ body.octo-home-away .octo-tabs-panel.is-home { visibility: hidden; }
 .octo-drop-acts { display: flex; justify-content: center; gap: 8px; }
 .octo-drop.is-phone { cursor: default; border-style: solid; }
 .octo-drop.is-phone .octo-drop-btns { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.octo-drop.is-phone .octo-rail-btn { min-height: 44px; }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-drop.is-phone .octo-rail-btn { min-height: 44px; }   /* Home panelinde data-phone yok: dosya sonundaki blok buraya yetmez */
 .octo-drop-hint, .octo-drop-cap { color: var(--octo-ink-3t); font: 500 12px/16px var(--octo-font); }
 .octo-drop-noorg { color: var(--octo-ink-2); }
 .octo-home-veil {
@@ -50649,10 +50717,11 @@ body.octo-home-away .octo-tabs-panel.is-home { visibility: hidden; }
 /* MAIL-ANOMALI (05.12): rule check findings on the Mail desk. Red only for critical, amber warning, blue note. */
 .octo-tabs-mail-dk-pill.is-an { display: inline-flex; align-items: center; gap: 5px; }
 .octo-tabs-mail-an-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
-.octo-tabs-mail-dk-pill.is-an-c { color: #b91c1c; background: #fef2f2; }
-.octo-tabs-mail-dk-pill.is-an-w { color: #92400e; background: #fffbeb; }
-.octo-tabs-mail-dk-pill.is-an-i { color: #1d4ed8; background: #eff6ff; }
-:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-bl-r.is-an-c { box-shadow: inset 3px 0 0 #dc2626; }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-dk-pill.is-an-c { color: #b91c1c; background: #fef2f2; }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-dk-pill.is-an-w { color: #92400e; background: #fffbeb; }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-dk-pill.is-an-i { color: #1d4ed8; background: #eff6ff; }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-bl-r.is-an-c { box-shadow: inset 3px 0 0 #dc2626, inset 0 0 0 1px var(--octo-line); }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-bl-r.is-an-c[aria-current="true"] { box-shadow: inset 3px 0 0 #dc2626, inset 0 0 0 2px var(--octo-accent); }
 .octo-tabs-mail-an-ic { display: inline-flex; flex: 0 0 auto; }
 .octo-tabs-mail-an-ic.is-c { color: #dc2626; }
 .octo-tabs-mail-an-ic.is-w { color: #b45309; }
@@ -50684,14 +50753,14 @@ body.octo-home-away .octo-tabs-panel.is-home { visibility: hidden; }
 .octo-tabs-mail-anp-da > span { flex: 1 1 180px; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-anp-da > button { margin: 0; }
 .octo-tabs-mail-anp-g { display: flex; flex-direction: column; gap: 2px; }
-.octo-tabs-mail-anp-gh { display: flex; align-items: center; gap: 6px; margin: 6px 6px 2px; color: var(--octo-ink-3); font: 600 12px/16px var(--octo-font); letter-spacing: .04em; text-transform: uppercase; }
-.octo-tabs-mail-anp-gn { color: var(--octo-ink-3); }
+.octo-tabs-mail-anp-gh { display: flex; align-items: center; gap: 6px; margin: 6px 6px 2px; color: var(--octo-ink-3t); font: 600 12px/16px var(--octo-font); letter-spacing: .04em; text-transform: uppercase; }
+.octo-tabs-mail-anp-gn { color: var(--octo-ink-3t); }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-anp-r { display: flex; width: 100%; min-height: 44px; margin: 0; padding: 8px 10px; border: 0; border-radius: var(--octo-r2); background: transparent; text-align: left; cursor: pointer; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-anp-r:hover { background: var(--octo-line-2); }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-anp-r:focus-visible { outline: 2px solid var(--octo-accent); outline-offset: 1px; }
 .octo-tabs-mail-anp-r.is-seen .octo-tabs-mail-an-n { font-weight: 500; }
 .octo-tabs-mail-anp-tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.octo-tabs-mail-anp-m { color: var(--octo-ink-3); font: 400 12px/16px var(--octo-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.octo-tabs-mail-anp-m { color: var(--octo-ink-3t); font: 400 12px/16px var(--octo-font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* the corner card lives on <body>, outside the shell: literal values, its own root class */
 .octo-tabs-mail-toasts { position: fixed; right: 16px; bottom: 16px; z-index: 2147483000; display: flex; flex-direction: column; gap: 10px; width: 360px; max-width: calc(100vw - 24px); pointer-events: none; font-family: Inter, -apple-system, 'Segoe UI', Roboto, sans-serif; }
 .octo-tabs-mail-toast { pointer-events: auto; padding: 12px 12px 10px 14px; border-radius: 12px; background: #fff; color: #0f172a; box-shadow: 0 0 0 1px rgba(15, 23, 42, .10), 0 12px 32px rgba(15, 23, 42, .18); animation: octoMailToastIn .28s ease-out both; }
@@ -50716,9 +50785,9 @@ body.octo-home-away .octo-tabs-panel.is-home { visibility: hidden; }
 .octo-tabs-mail-sw[data-ops="1"] { overflow-x: auto; scrollbar-width: none; }
 .octo-tabs-mail-sw[data-ops="1"]::-webkit-scrollbar { display: none; }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-sw[data-ops="1"] .octo-tabs-mail-sw-b { flex: 1 0 auto; white-space: nowrap; }
-/* narrow (phone, slim panel): the four tabs in two rows, every label whole in any language */
-.octo-tabs-mail-dk[data-wide="0"] > .octo-tabs-mail-sw[data-ops="1"] { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; }
-:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-dk[data-wide="0"] > .octo-tabs-mail-sw[data-ops="1"] .octo-tabs-mail-sw-b { min-width: 0; }
+/* narrow (phone, slim panel): the four tabs in two rows, every label whole in any language; Ask Aithia on a phone the same */
+:is(.octo-tabs-mail-dk[data-wide="0"], .octo-tabs-panel[data-phone="1"] .octo-tabs-mail) > .octo-tabs-mail-sw[data-ops="1"] { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) :is(.octo-tabs-mail-dk[data-wide="0"], [data-phone="1"] .octo-tabs-mail) > .octo-tabs-mail-sw[data-ops="1"] .octo-tabs-mail-sw-b { min-width: 0; }
 .octo-tabs-mail-oc { display: flex; flex-direction: column; gap: 12px; min-width: 0; margin: 0 16px; }
 .octo-tabs-mail-oc-card { min-width: 0; overflow: hidden; border-radius: var(--octo-r3); background: var(--octo-surface); box-shadow: var(--octo-sh-s), inset 0 0 0 1px var(--octo-line); }
 .octo-tabs-mail-oc-h { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; min-width: 0; padding: 12px 14px; }
@@ -50728,7 +50797,7 @@ body.octo-home-away .octo-tabs-panel.is-home { visibility: hidden; }
 .octo-tabs-mail-oc-hl > small { color: var(--octo-ink-3t, #64748b); font: 600 11px/16px var(--octo-font); }
 .octo-tabs-mail-oc-hl > strong { color: var(--octo-ink); font: 700 16px/22px var(--octo-font); }
 .octo-tabs-mail-oc-cnt { height: 20px; padding: 0 7px; font: 700 11px/20px var(--octo-font); }
-:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-oc-more { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin: -8px 0; }
+:is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-rail-btn.is-link.octo-tabs-mail-oc-more { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin: -8px 0; }
 /* map: wide = one row (inbox, line, hub, split, the two nodes); narrow = one column, the split pointing down */
 .octo-tabs-mail-oc-map {
   position: relative; display: grid; grid-template-columns: minmax(150px, 1fr) 112px minmax(64px, 1fr) minmax(0, auto); align-items: center;
@@ -50815,6 +50884,12 @@ body.octo-home-away .octo-tabs-panel.is-home { visibility: hidden; }
 .octo-tabs-mail-anp.is-pop > .octo-tabs-mail-anp-h { position: sticky; top: -10px; z-index: 1; margin: -10px -10px 0; padding: 6px 6px 6px 14px; background: var(--octo-surface); box-shadow: inset 0 -1px 0 var(--octo-line-2); }
 .octo-tabs-panel[data-phone="1"] .octo-tabs-mail-anp.is-pop { right: 8px; width: calc(100% - 16px); max-height: calc(100% - 64px); }
 :is(#octo-rail, .octo-tabs, .octo-tabs-panel) .octo-tabs-mail-anp-x { flex: 0 0 44px; width: 44px; height: 44px; color: var(--octo-ink); }
+
+/* Telefon dokunma hedefleri: panelin ve alt sayfanin butun dugmeleri en az 44 px. Dosyanin sonunda durur ki yukaridaki
+   ayni agirliktaki kurallar kuculmesin; onek dugmenin genel kurallariyla ayni (yoksa kimlik agirligi ezer). */
+:is(#octo-rail, .octo-tabs-panel)[data-phone="1"] .octo-rail-btn { flex-shrink: 0; min-width: 44px; min-height: 44px; }   /* shrink 0: min-width 44 dar satirda yaziyi dugmeden tasirirdi */
+:is(#octo-rail, .octo-tabs-panel)[data-phone="1"] .octo-rail-btn.is-link { padding: 0 8px; }
+:is(#octo-rail, .octo-tabs-panel)[data-phone="1"] .octo-rail-iconbtn { flex-basis: 44px; width: 44px; height: 44px; }
 
 /* ==========================================================================
    app-tables.css  -  OCTO TABLES (os1). Sahip: B4.
@@ -51692,6 +51767,7 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
 #octo-wsb-tip,
 #octo-wsb-empty {
   --octo-accent: #6366f1;
+  --octo-accent-t: #4f46e5;   /* accent as text, and under white text (4.5:1); fills, icons, borders keep the accent */
   --octo-accent-soft: rgba(99, 102, 241, .10);
   --octo-grad: linear-gradient(135deg, #6366f1, #8b5cf6);
   --octo-ink: #0f172a;
@@ -51705,6 +51781,7 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   --octo-field: #f6f7f9;
   --octo-hair: rgba(15, 23, 42, .08);
   --octo-warn: #b45309;
+  --octo-warn-t: #92400e;     /* warn text on its own tint */
   --octo-r1: 6px;
   --octo-r2: 10px;
   --octo-r3: 12px;
@@ -51830,9 +51907,9 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   text-overflow: ellipsis;
   font: 600 12px/16px var(--octo-font);
 }
-#octo-wsbar .octo-wsb-chip.is-as { margin-left: 4px; background: rgba(180, 83, 9, .10); color: var(--octo-warn); cursor: pointer; }
+#octo-wsbar .octo-wsb-chip.is-as { margin-left: 4px; background: rgba(180, 83, 9, .10); color: var(--octo-warn-t); cursor: pointer; }
 #octo-wsbar .octo-wsb-chip.is-as:not([data-act]) { cursor: default; }
-#octo-wsbar .octo-wsb-chip.is-warn { background: rgba(180, 83, 9, .10); color: var(--octo-warn); }
+#octo-wsbar .octo-wsb-chip.is-warn { background: rgba(180, 83, 9, .10); color: var(--octo-warn-t); }
 
 #octo-wsbar .octo-wsb-views { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
 #octo-wsbar .octo-wsb-views > * { flex: 0 0 auto; }
@@ -51855,7 +51932,7 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
 }
 #octo-wsbar .octo-wsb-vlab, #octo-wsbar .octo-wsb-crumb { min-width: 0; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 #octo-wsbar .octo-wsb-view:hover, #octo-wsbar .octo-wsb-stage:hover, #octo-wsbar .octo-wsb-more:hover { background: var(--octo-field); color: var(--octo-ink); }
-#octo-wsbar .octo-wsb-view[aria-current="page"] { background: var(--octo-accent-soft); color: var(--octo-accent); font-weight: 600; }
+#octo-wsbar .octo-wsb-view[aria-current="page"] { background: var(--octo-accent-soft); color: var(--octo-accent-t); font-weight: 600; }
 #octo-wsbar .octo-wsb-n {
   min-width: 20px;
   padding: 0 6px;
@@ -51866,7 +51943,7 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-#octo-wsbar .octo-wsb-view[aria-current="page"] .octo-wsb-n { background: #fff; color: var(--octo-accent); }
+#octo-wsbar .octo-wsb-view[aria-current="page"] .octo-wsb-n { background: #fff; color: var(--octo-accent-t); }
 /* Zoom icinde: [Processes] [<] [<surec> v] [>]  (Processes = geri cik; oklar Bubble sirasinda komsu surec). */
 #octo-wsbar .octo-wsb-view[data-crumb="1"] { padding-right: 10px; }
 #octo-wsbar .octo-wsb-stage { background: var(--octo-accent-soft); color: var(--octo-ink); font-weight: 600; }
@@ -51893,8 +51970,8 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
 #octo-wsbar .octo-wsb-menu[aria-expanded="true"] { background: var(--octo-field); color: var(--octo-ink); }
 #octo-wsbar .octo-wsb-pin[aria-pressed="true"] { color: var(--octo-accent); }
 #octo-wsbar .octo-wsb-more { padding: 0 10px; font-variant-numeric: tabular-nums; }
-#octo-wsbar .octo-wsb-done { background: var(--octo-accent); color: #fff; font-weight: 600; }
-#octo-wsbar .octo-wsb-done:hover { background: #4f46e5; }
+#octo-wsbar .octo-wsb-done { background: var(--octo-accent-t); color: #fff; font-weight: 600; }
+#octo-wsbar .octo-wsb-done:hover { background: #4338ca; }
 
 /* ---------------------------------------------------------------- menuler */
 #octo-wsb-pop {
@@ -51940,9 +52017,9 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
 #octo-wsb-pop .octo-wsb-item:hover, #octo-wsb-pop .octo-wsb-item:focus { background: var(--octo-field); outline: none; }
 #octo-wsb-pop .octo-wsb-item:focus-visible { outline: 2px solid var(--octo-accent); outline-offset: -2px; }
 #octo-wsb-pop .octo-wsb-item[aria-checked="true"],
-#octo-wsb-pop .octo-wsb-item[aria-current] { color: var(--octo-accent); font-weight: 600; }
+#octo-wsb-pop .octo-wsb-item[aria-current] { color: var(--octo-accent-t); font-weight: 600; }
 #octo-wsb-pop .octo-wsb-item[aria-checked="true"] > svg, #octo-wsb-pop .octo-wsb-item[aria-current] > svg { color: var(--octo-accent); }
-#octo-wsb-pop .octo-wsb-item[data-armed="1"] { background: rgba(180, 83, 9, .08); color: var(--octo-warn); font-weight: 600; }
+#octo-wsb-pop .octo-wsb-item[data-armed="1"] { background: rgba(180, 83, 9, .08); color: var(--octo-warn-t); font-weight: 600; }
 #octo-wsb-pop .octo-wsb-ilab { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #octo-wsb-pop .octo-wsb-check { margin-left: auto; }
 #octo-wsb-pop .octo-wsb-n {
@@ -52017,7 +52094,7 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   cursor: pointer;
   box-shadow: var(--octo-sh-s);
 }
-#octo-wsb-board .octo-wsb-bbtn:hover { border-color: rgba(99, 102, 241, .45); color: var(--octo-accent); }
+#octo-wsb-board .octo-wsb-bbtn:hover { border-color: rgba(99, 102, 241, .45); color: var(--octo-accent-t); }
 
 #octo-wsb-board .octo-wsb-cards {
   display: grid;
@@ -52067,12 +52144,12 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-#octo-wsb-board .octo-wsb-card[aria-current="true"] .octo-wsb-ord { background: var(--octo-accent); color: #fff; }
+#octo-wsb-board .octo-wsb-card[aria-current="true"] .octo-wsb-ord { background: var(--octo-accent-t); color: #fff; }
 #octo-wsb-board .octo-wsb-hint {
   padding: 2px 8px;
   border-radius: var(--octo-r9);
   background: var(--octo-accent-soft);
-  color: var(--octo-accent);
+  color: var(--octo-accent-t);
   font: 600 11px/18px var(--octo-font);
   opacity: 0;
   transition: opacity 180ms ease;
@@ -52281,8 +52358,8 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   box-shadow: none;
 }
 #octo-wsb-board[data-layout="board"] .octo-wsb-bhead .octo-wsb-bbtn:hover { background: var(--octo-field); color: var(--octo-ink); }
-#octo-wsb-board[data-layout="board"] .octo-wsb-bhead .octo-wsb-bbtn[data-act="new-record"] { background: var(--octo-accent); color: #fff; }
-#octo-wsb-board[data-layout="board"] .octo-wsb-bhead .octo-wsb-bbtn[data-act="new-record"]:hover { background: #4f46e5; color: #fff; }
+#octo-wsb-board[data-layout="board"] .octo-wsb-bhead .octo-wsb-bbtn[data-act="new-record"] { background: var(--octo-accent-t); color: #fff; }
+#octo-wsb-board[data-layout="board"] .octo-wsb-bhead .octo-wsb-bbtn[data-act="new-record"]:hover { background: #4338ca; color: #fff; }
 /* Kendi tekrari ucustaki Try again: yerinde kalir (odak ve satir oynamaz), mesgul. */
 #octo-wsb-board .octo-wsb-bbtn[data-act="cards-retry"][aria-busy="true"] { opacity: .6; cursor: progress; }
 
@@ -52303,7 +52380,7 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   scroll-snap-type: x proximity;
   scroll-padding-inline: 24px;
   scrollbar-width: thin;
-  scrollbar-color: var(--octo-line) transparent;
+  scrollbar-color: var(--octo-ink-3) transparent;   /* the line grey (1.18:1) could not be seen on Windows */
 }
 #octo-wsb-board .octo-wsb-cols > .octo-wsb-cell {
   flex: 0 0 var(--octo-wsb-colw, 248px);
@@ -52490,7 +52567,7 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   border: 0;
   border-radius: var(--octo-r2);
   background: transparent;
-  color: var(--octo-accent);
+  color: var(--octo-accent-t);
   font: 600 12px/16px var(--octo-font);
   font-variant-numeric: tabular-nums;
   text-align: left;
@@ -52544,16 +52621,22 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   padding: 8px 0;
 }
 #octo-wsb-board[data-look="folders"] .octo-wsb-cols > .octo-wsb-cell + .octo-wsb-cell { border-top: 1px solid var(--octo-hair); }
-#octo-wsb-board[data-look="folders"] .octo-wsb-card { grid-area: 1 / 1; margin-top: 8px; }
+/* the space under a step name is empty here: a long name runs over up to three lines instead of being cut */
+#octo-wsb-board[data-look="folders"] .octo-wsb-card,
+#octo-wsb-board[data-look="folders"][data-tall="1"] .octo-wsb-card { grid-area: 1 / 1; height: auto; min-height: 44px; margin-top: 8px; padding: 10px 12px; }
+#octo-wsb-board[data-look="folders"][data-tall="1"] .octo-wsb-card { min-height: 60px; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-crow { align-items: baseline; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-cplus { align-self: center; }
 #octo-wsb-board[data-look="folders"] .octo-wsb-cell.is-create .octo-wsb-card,
 #octo-wsb-board[data-look="folders"] .octo-wsb-cell:not(:has(.octo-wsb-lane)) .octo-wsb-card { margin-top: 0; }
-#octo-wsb-board[data-look="folders"] .octo-wsb-cname { font: 600 14px/20px var(--octo-font); }
+#octo-wsb-board[data-look="folders"] .octo-wsb-cname { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: normal; overflow-wrap: anywhere; font: 600 14px/20px var(--octo-font); }
 #octo-wsb-board[data-look="folders"] .octo-wsb-call { grid-area: 2 / 1; align-self: start; }
 #octo-wsb-board[data-look="folders"] .octo-wsb-none { grid-area: 1 / 2; align-self: center; padding: 0; }
 #octo-wsb-board[data-look="folders"] .octo-wsb-lane {
   grid-area: 1 / 2 / 3 / 3;
   position: relative;
   min-width: 0;
+  touch-action: pan-y pinch-zoom;   /* sideways is ours (laneDrag), up and down stays with the page */
   overflow-x: clip;
   clip-path: inset(-160px -24px -8px -24px);   /* an open fan rises above its lane; a side is cut only while more folders lie there */
 }
@@ -52568,8 +52651,9 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   margin: 0;
   padding: 16px 0 8px;
   overflow: visible;
-  transition: transform .5s cubic-bezier(.22, 1, .36, 1);
+  transition: transform var(--octo-t2) var(--octo-spring);
 }
+#octo-wsb-board[data-look="folders"] .octo-wsb-lane[data-drag] .octo-wsb-recs { transition: none; }   /* under a finger the lane keeps up */
 #octo-wsb-board[data-look="folders"] .octo-wsb-slot { width: 170px; height: 136px; border-radius: 11px; }
 /* what does not fit fades out under the arrows */
 #octo-wsb-board[data-look="folders"] .octo-wsb-lane::before,
@@ -52642,8 +52726,12 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   box-shadow: 0 0 0 .5px rgba(15, 23, 42, .14), 0 6px 14px -5px rgba(10, 12, 20, .3);
   transform-origin: 50% 100%;
   transform: translate(calc(var(--s) * var(--spread)), calc(var(--lift) - var(--d) * var(--stack))) rotate(calc(var(--s) * var(--fan)));
-  transition: transform .6s cubic-bezier(.34, 1.36, .5, 1) calc(var(--d) * 35ms), box-shadow .3s linear;
+  transition: transform 240ms var(--octo-spring) calc(var(--d) * 15ms), box-shadow 180ms linear;
   text-decoration: none;
+}
+/* files that arrive while the folder is open rise out of it (data-new: never on a repaint of the board) */
+@starting-style {
+  #octo-wsb-board[data-look="folders"] .octo-wsb-fsheets[data-new] .octo-wsb-sheet { transform: translate(0, 21px); }
 }
 #octo-wsb-board[data-look="folders"] .octo-wsb-sheet img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .25s linear; }
 #octo-wsb-board[data-look="folders"] .octo-wsb-sheet[data-pic] img { opacity: 1; }
@@ -52684,7 +52772,7 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   clip-path: path('M8 11A11 11 0 0 1 19 0L67 0C80 0 81 16 94 16L167 16A11 11 0 0 1 178 27L178 88A11 11 0 0 1 167 99L19 99A11 11 0 0 1 8 88Z');
   -webkit-backdrop-filter: blur(11px) saturate(1.5);
   backdrop-filter: blur(11px) saturate(1.5);
-  transition: clip-path .45s cubic-bezier(.34, 1.36, .5, 1);
+  transition: clip-path 220ms var(--octo-spring);
 }
 #octo-wsb-board[data-look="folders"] .octo-wsb-rec::before { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
 #octo-wsb-board[data-look="folders"] .octo-wsb-rec::after { border-radius: 0; box-shadow: none; }
@@ -52720,7 +52808,7 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   border: 0;
   border-radius: var(--octo-r2);
   background: transparent;
-  color: #4f46e5;
+  color: var(--octo-accent-t);
   font: 600 12px/16px var(--octo-font);
   cursor: pointer;
 }
@@ -52730,13 +52818,14 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
 
 @media (hover: hover) and (pointer: fine) {
   #octo-wsb-board[data-look="folders"] .octo-wsb-tile:not([data-open]) .octo-wsb-fold:hover { --lift: -17px; --spread: 4px; --fan: 1.4deg; --stack: 5px; }
+  #octo-wsb-board[data-look="folders"] .octo-wsb-tile:not([data-open]) .octo-wsb-fold:hover .octo-wsb-sheet { transition-duration: 160ms; }
   #octo-wsb-board[data-look="folders"] .octo-wsb-fgo:hover svg { transform: translateX(3px); }
   #octo-wsb-board[data-look="folders"] .octo-wsb-larr:hover { background: var(--octo-field); }
 }
-#octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] .octo-wsb-fold { --lift: -48px; --spread: 20px; --fan: 5deg; --stack: 13px; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] .octo-wsb-fold { --lift: -28px; --spread: 20px; --fan: 4deg; --stack: 22px; }   /* every file name can be read, and 'Open record' of the folder above stays free */
 #octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] .octo-wsb-sheet { pointer-events: auto; }
 /* under the pointer a sheet comes to the front without moving: one that moves away from the pointer never comes to rest */
-#octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] a.octo-wsb-sheet:focus-visible { --lift: -58px; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] a.octo-wsb-sheet:focus-visible { --lift: -38px; }
 #octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] a.octo-wsb-sheet:hover,
 #octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] a.octo-wsb-sheet:focus-visible { z-index: 1; box-shadow: 0 0 0 .5px rgba(15, 23, 42, .14), 0 12px 22px -8px rgba(10, 12, 20, .45); }
 #octo-wsb-board[data-look="folders"] a.octo-wsb-sheet:focus-visible { outline: 2px solid var(--octo-accent); outline-offset: 2px; }
@@ -53277,13 +53366,13 @@ html[data-octo-ws-m="1"]:has(#octo-rail[data-phone="1"][data-sheet]) #octo-wsbar
   border: 0;
   border-radius: var(--octo-r3);
   background: var(--octo-accent-soft);
-  color: var(--octo-accent);
+  color: var(--octo-accent-t);
   font: 600 14px/18px var(--octo-font);
   cursor: pointer;
 }
 #octo-wsbar[data-mob="1"] .octo-wsb-nav > svg { flex: 0 0 auto; }
 #octo-wsbar[data-mob="1"] .octo-wsb-nlab { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#octo-wsbar[data-mob="1"] .octo-wsb-nav .octo-wsb-n { flex: 0 0 auto; background: var(--octo-surface); color: var(--octo-accent); }
+#octo-wsbar[data-mob="1"] .octo-wsb-nav .octo-wsb-n { flex: 0 0 auto; background: var(--octo-surface); color: var(--octo-accent-t); }
 #octo-wsbar[data-mob="1"] .octo-wsb-nav .octo-wsb-chev { color: var(--octo-accent); }
 #octo-wsbar[data-mob="1"] .octo-wsb-nav:active, #octo-wsbar[data-mob="1"] .octo-wsb-nav[aria-expanded="true"] { background: rgba(99, 102, 241, .16); }
 
@@ -53404,7 +53493,7 @@ html[data-octo-ws-m="1"] #octo-rail-row > .octo-rail-cell > .octo-tabs-panel { t
   min-height: 48px;
   padding: 0 16px;
   background: rgba(180, 83, 9, .08);
-  color: var(--octo-warn);
+  color: var(--octo-warn-t);
   font: 600 14px/20px var(--octo-font);
 }
 #octo-wsb-pop[data-mob="1"] .octo-wsb-asrow > svg { flex: 0 0 auto; }
@@ -53500,7 +53589,7 @@ html[data-octo-ws-m="1"] #octo-rail-row > .octo-rail-cell > .octo-tabs-panel { t
   border: 1px dashed var(--octo-line);
   border-radius: 14px;
   background: transparent;
-  color: var(--octo-accent);
+  color: var(--octo-accent-t);
   font-weight: 600;
   text-align: left;
   cursor: pointer;
@@ -53553,14 +53642,14 @@ html[data-octo-ws-m="1"] #octo-wsb-empty { top: var(--octo-wsm-h, 52px); }
   padding: 0 16px;
   border: 0;
   border-radius: var(--octo-r3);
-  background: var(--octo-accent);
+  background: var(--octo-accent-t);
   color: #fff;
   font: 600 14px/18px var(--octo-font);
   cursor: pointer;
   -webkit-appearance: none;
   appearance: none;
 }
-#octo-wsb-empty .octo-wsb-ebtn:hover, #octo-wsb-empty .octo-wsb-ebtn:active { background: #4f46e5; }
+#octo-wsb-empty .octo-wsb-ebtn:hover, #octo-wsb-empty .octo-wsb-ebtn:active { background: #4338ca; }
 #octo-wsb-empty .octo-wsb-ebtn:focus-visible { outline: 2px solid var(--octo-accent); outline-offset: 2px; }
 /* GX-START: templates as the second way, under "Start with your files" */
 #octo-wsb-empty .octo-wsb-ebtn2 { border: 1px solid var(--octo-line); background: var(--octo-surface); color: var(--octo-ink); }
@@ -53695,6 +53784,7 @@ html[data-octo-ws="1"][data-octo-ws-m="1"][data-octo-wse-pick="1"] .baUfaIaJ .tt
 #octo-wse-pick,
 #octo-wse-note {
   --octo-accent: #6366f1;
+  --octo-accent-t: #4f46e5;   /* accent as text, and under white text (4.5:1) */
   --octo-accent-soft: rgba(99, 102, 241, .10);
   --octo-ink: #0f172a;
   --octo-ink-2: #475569;
@@ -53707,6 +53797,7 @@ html[data-octo-ws="1"][data-octo-ws-m="1"][data-octo-wse-pick="1"] .baUfaIaJ .tt
   --octo-field: #f6f7f9;
   --octo-ok: #047857;
   --octo-warn: #b45309;
+  --octo-warn-t: #92400e;     /* warn text on its own tint */
   --octo-r2: 10px;
   --octo-r3: 12px;
   --octo-r9: 999px;
@@ -53763,7 +53854,7 @@ html[data-octo-ws="1"][data-octo-ws-m="1"][data-octo-wse-pick="1"] .baUfaIaJ .tt
 #octo-wse-pick .octo-wse-phint { padding: 8px 14px 4px; color: var(--octo-ink-3t); font-size: 12px; }
 #octo-wse-pick .octo-wse-pback {
   display: flex; align-items: center; gap: 10px; width: calc(100% - 8px); min-height: 44px; margin: 0 4px 6px; padding: 0 10px;
-  border: 0; border-radius: var(--octo-r2); background: transparent; color: var(--octo-accent); font-weight: 600; text-align: left; cursor: pointer;
+  border: 0; border-radius: var(--octo-r2); background: transparent; color: var(--octo-accent-t); font-weight: 600; text-align: left; cursor: pointer;
 }
 #octo-wse-pick .octo-wse-pback:hover { background: var(--octo-accent-soft); }
 /* os9m (OCTO_MOBILE_SPEC 10.2): telefonda secici 375'te sigar (320 px, max-width calc(100vw - 32px)); oneri satirlari
@@ -53808,16 +53899,16 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
 #octo-wse-sheet .octo-wse-title:focus { outline: none; }
 #octo-wse-sheet .octo-wse-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; color: var(--octo-ink-2); }
 #octo-wse-sheet .octo-wse-for { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: var(--octo-r9); background: var(--octo-field); font-size: 12px; }
-#octo-wse-sheet .octo-wse-for.is-as { background: rgba(180, 83, 9, .10); color: var(--octo-warn); font-weight: 600; }
+#octo-wse-sheet .octo-wse-for.is-as { background: rgba(180, 83, 9, .10); color: var(--octo-warn-t); font-weight: 600; }
 #octo-wse-sheet .octo-wse-ws {
   height: 32px; max-width: 280px; padding: 0 28px 0 10px; border: 1px solid var(--octo-line); border-radius: var(--octo-r2);
   background: var(--octo-surface); color: var(--octo-ink); font-size: 13px; cursor: pointer;
 }
 #octo-wse-sheet .octo-wse-done {
   flex: 0 0 auto; height: 36px; min-width: 72px; padding: 0 16px; border: 0; border-radius: var(--octo-r9);
-  background: var(--octo-accent); color: #ffffff; font-weight: 600; cursor: pointer;
+  background: var(--octo-accent-t); color: #ffffff; font-weight: 600; cursor: pointer;
 }
-#octo-wse-sheet .octo-wse-done:hover { background: #5458e8; }
+#octo-wse-sheet .octo-wse-done:hover { background: #4338ca; }
 #octo-wse-sheet .octo-wse-done[disabled] { opacity: .6; cursor: default; }
 #octo-wse-sheet .octo-wse-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 8px 12px 16px; }
 #octo-wse-sheet .octo-wse-sec { padding: 10px 0 4px; }
@@ -53826,7 +53917,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
 #octo-wse-sheet .octo-wse-sect { margin: 0; color: var(--octo-ink-3t); font: 600 11px/16px var(--octo-font); letter-spacing: .06em; text-transform: uppercase; }
 #octo-wse-sheet .octo-wse-sadd {
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border: 0; border-radius: var(--octo-r9);
-  background: transparent; color: var(--octo-accent); font-weight: 600; cursor: pointer;
+  background: transparent; color: var(--octo-accent-t); font-weight: 600; cursor: pointer;
 }
 #octo-wse-sheet .octo-wse-sadd:hover { background: var(--octo-accent-soft); }
 #octo-wse-sheet .octo-wse-rows { list-style: none; margin: 0; padding: 0; }
@@ -53835,13 +53926,13 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
 }
 #octo-wse-sheet .octo-wse-row:hover { background: var(--octo-bg); }
 #octo-wse-sheet .octo-wse-row[data-cur="1"] .octo-wse-name { font-weight: 600; }
-#octo-wse-sheet .octo-wse-row[data-cur="1"] .octo-wse-ord { color: var(--octo-accent); }
+#octo-wse-sheet .octo-wse-row[data-cur="1"] .octo-wse-ord { color: var(--octo-accent-t); }
 #octo-wse-sheet .octo-wse-row[aria-busy="true"] { opacity: .7; }
 #octo-wse-sheet .octo-wse-rbtn[disabled], #octo-wse-sheet .octo-wse-sadd[disabled] { opacity: .45; cursor: default; }
-#octo-wse-sheet .octo-wse-ord { flex: 0 0 22px; color: var(--octo-ink-3); font: 500 12px/16px var(--octo-font); font-variant-numeric: tabular-nums; text-align: right; }
+#octo-wse-sheet .octo-wse-ord { flex: 0 0 22px; color: var(--octo-ink-3t); font: 500 12px/16px var(--octo-font); font-variant-numeric: tabular-nums; text-align: right; }
 #octo-wse-sheet .octo-wse-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--octo-ink); }
 #octo-wse-sheet .octo-wse-stat { flex: 0 0 76px; color: var(--octo-ink-3t); font-size: 12px; }
-#octo-wse-sheet .octo-wse-stat[data-on="0"] { color: var(--octo-ink-3); }
+#octo-wse-sheet .octo-wse-stat[data-on="0"] { color: var(--octo-ink-3t); }
 #octo-wse-sheet .octo-wse-acts { flex: 0 0 196px; display: inline-flex; align-items: center; justify-content: flex-start; gap: 2px; }
 /* Eylem sutunu sabit: Edit dugmeleri ve durum metni hizada kalir; workspace satiri (uc dugme) kendi genisliginde. */
 #octo-wse-sheet .octo-wse-row[data-kind="sh"] .octo-wse-acts { flex: 0 0 auto; }
@@ -53852,7 +53943,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
 #octo-wse-sheet .octo-wse-rbtn:hover { background: var(--octo-field); color: var(--octo-ink); }
 #octo-wse-sheet .octo-wse-rbtn.is-danger { color: var(--octo-ink-2); }
 #octo-wse-sheet .octo-wse-rbtn.is-spacer { display: inline-flex; align-items: center; visibility: hidden; pointer-events: none; }
-#octo-wse-sheet .octo-wse-rbtn[data-armed="1"] { background: rgba(180, 83, 9, .10); color: var(--octo-warn); font-weight: 600; }
+#octo-wse-sheet .octo-wse-rbtn[data-armed="1"] { background: rgba(180, 83, 9, .10); color: var(--octo-warn-t); font-weight: 600; }
 #octo-wse-sheet .octo-wse-rform { flex: 1 1 auto; min-width: 0; display: flex; }
 #octo-wse-sheet .octo-wse-rin {
   flex: 1 1 auto; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--octo-accent); border-radius: var(--octo-r2);
@@ -60246,7 +60337,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   T.mailFreshPoll = 3000; T.mailFreshTries = 20; // mail: after OAuth the status is re-read with fresh:true every 3 s, at most 20 times (OCTO_TABS_SPEC 12)
   // os8q desk (MAIL_CALISANI_SENARYO 3): re-read every 60 s while the Mail tab is open, every 30 s while the first emails
   // are being read (at most 10 min); after a setup the rail waits up to 20 s for the Mail tab to become selectable.
-  T.mailDeskEvery = 60000; T.mailDeskFirst = 30000; T.mailDeskFirstMax = 600000; T.mailFly = 7000; T.mailSel = 180; T.mailSelEvery = 300000; T.mailDeskEnter = 10000; T.mailReplied = 300000; T.mailMarkRead = 4000; T.mailCopied = 2000; T.mailTwice = 450; T.mailLand = 15000; T.mailLandGone = 5000; T.mailGoTries = 20; T.mailGoPoll = 1000;
+  T.mailDeskEvery = 60000; T.mailDeskFirst = 30000; T.mailDeskFirstMax = 600000; T.mailFly = 7000; T.mailSel = 180; T.mailSelEvery = 300000; T.mailDeskEnter = 10000; T.mailReplied = 300000; T.mailMarkRead = 4000; T.mailCopied = 2000; T.mailTwice = 450; T.waAsk = 4000; T.waTick = 60000; T.mailLand = 15000; T.mailLandGone = 5000; T.mailGoTries = 20; T.mailGoPoll = 1000;
   var T_DEFAULT = {};
   (function () { for (var k in T) { if (Object.prototype.hasOwnProperty.call(T, k)) { T_DEFAULT[k] = T[k]; } } })();
 
@@ -61791,6 +61882,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       placeB();
     }
     fitTabs(phone);
+    tabInView();
   }
   // 900..1099 px: 7 sekme sigmazsa Mail YALNIZ Soon iken gizlenir (OCTO_TABS_SPEC 12: hazir Mail sekmesi hic gizlenmez,
   // serit kayar); telefonda serit kayar (gizleme yok).
@@ -61982,10 +62074,12 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     return body;
   }
   function muted(t) { return el('div', 'octo-rail-muted', t); }
-  function errRow(fn, label) {
+  // why: okumanin / yazmanin neden olmadigi, dugmeden once (istege bagli).
+  function errRow(fn, label, why) {
     var r = el('div', 'octo-rail-err');
     r.setAttribute('role', 'status');
     r.appendChild(octo.icon('alert', 16));
+    if (why) { r.appendChild(el('span', 'octo-rail-err-t', why)); }
     var b = btn('is-link', 'Try again', label || 'Try again', 'retry');
     b.addEventListener('click', fn);
     r.appendChild(b);
@@ -62317,6 +62411,13 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     for (var j = 0; j < list.length; j++) { box.appendChild(taskRow(list[j], c)); }
     body.appendChild(box);
   };
+  // Google Tasks 'due' yalniz gundur (UTC gece yarisi gelir): saat dilimine cevrilmez, yoksa bir gun kayar.
+  function taskDue(v) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(str(v));
+    if (!m) { return null; }
+    var day = new Date(+m[1], +m[2] - 1, +m[3]).getTime(), td = new Date(now());
+    return { text: fmtDay(day, false), late: day < new Date(td.getFullYear(), td.getMonth(), td.getDate()).getTime() };
+  }
   function taskRow(t, c) {
     var done = !!c.done[str(t.id)];
     var it = el('div', 'octo-rail-item octo-rail-task' + (done ? ' is-done' : ''));
@@ -62330,7 +62431,11 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (done) { cb.appendChild(octo.icon('check', 14)); cb.disabled = true; }
     cb.addEventListener('click', function () { completeTask(t); });
     it.appendChild(cb);
-    it.appendChild(el('span', 'octo-rail-item-name', str(t.title)));
+    var nm = el('span', 'octo-rail-item-name', str(t.title));
+    nm.setAttribute('translate', 'no');
+    it.appendChild(nm);
+    var due = taskDue(t.due);
+    if (due && due.text) { it.appendChild(el('span', 'octo-rail-time octo-rail-due' + (due.late ? ' is-late' : ''), due.text)); }
     return it;
   }
   function completeTask(t) {
@@ -62388,6 +62493,9 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (h < 48) { return 'Expires in ' + h + 'h'; }
     return 'Expires in ' + Math.round(h / 24) + 'd';
   }
+  function waDead(d) {
+    return waUntil(d.expires_at) === 'Expired' || (num(d.uses_max) > 0 && num(d.uses) >= num(d.uses_max));
+  }
   // Panoya kopya: navigator.clipboard; olmazsa (guvensiz baglam, file:// harness, eski WebView) gecici
   // textarea + execCommand. Textarea rayin icine girer (kendi dugumu: MutationObserver tick atmaz). Hic reddetmez.
   function copyText(t) {
@@ -62439,22 +62547,25 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var body = frame(sec, 'wa', 'WhatsApp', { busy: cardBusy('wa'), action: rb, noBody: loading });
     if (loading) { return; }
     if (gate) { body.appendChild(muted('Sign in to pair a phone')); return; }
-    if (!d) { body.appendChild(errRow(function () { cardRefresh('wa'); })); return; }
+    if (!d) { body.appendChild(errRow(function () { cardRefresh('wa'); }, '', 'WhatsApp did not answer')); return; }
+    body.appendChild(el('div', 'octo-rail-docname', 'Pair your phone'));
+    // Bayat (onbellekten) boyama hic kod teklif etmez: pil, Copy code ve Open WhatsApp cizilmez, mint kapali.
+    var hold = !!c.stale;
+    var have = waShown(d);
+    var shown = hold ? '' : have;
+    // Suresi dolmus ya da hakki bitmis kod gonderilemez: pil soluk, tek adim yeni kod.
+    var dead = !!shown && waDead(d);
     // Numara satiri: sabit metin ayri dugumde (fixture disi metin <= 5 kelime kurali).
     var numTxt = str(d.number).trim().slice(0, 32);
-    if (numTxt) {
+    if (numTxt && shown && !dead) {
       var sub = el('div', 'octo-rail-sub');
       sub.appendChild(el('span', '', 'Send to '));
       sub.appendChild(el('span', 'octo-rail-actor', numTxt));
       body.appendChild(sub);
     }
-    // Bayat (onbellekten) boyama hic kod teklif etmez: pil, Copy code ve Open WhatsApp cizilmez, mint kapali.
-    var hold = !!c.stale;
-    var have = waShown(d);
-    var shown = hold ? '' : have;
     if (shown) {
       var pills = el('div', 'octo-rail-pills');
-      pills.appendChild(el('span', 'octo-rail-pill octo-rail-actor', shown));
+      pills.appendChild(el('span', 'octo-rail-pill octo-rail-actor' + (dead ? ' is-dead' : ''), shown));
       var ex = waUntil(d.expires_at);
       if (ex) { pills.appendChild(el('span', 'octo-rail-pill', ex)); }
       if (num(d.uses) !== null && num(d.uses_max) !== null && d.uses_max > 0) {
@@ -62464,13 +62575,14 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     }
     var row = el('div', 'octo-rail-actions is-left');
     var mintLabel = have ? 'New code' : 'Get code';
-    var mb = btn('is-primary', mintLabel, c.minting ? null : mintLabel, 'wa-mint');
+    // Gecerli kod varken ana dugme Copy code: New code o kodu gecersiz kilar, bu yuzden sonda ve sade.
+    var live = !!shown && !dead;
+    var mb = btn(live ? 'is-link' : 'is-primary', mintLabel, c.minting ? null : mintLabel, 'wa-mint');
     if (c.minting) { mb.disabled = true; mb.appendChild(spin()); }
     else if (hold) { mb.disabled = true; }
     mb.addEventListener('click', waMint);
-    row.appendChild(mb);
-    if (shown) {
-      var cp = btn('is-ghost', 'Copy code', c.copied ? 'Copied' : 'Copy code', 'wa-copy');
+    if (live) {
+      var cp = btn('is-primary', 'Copy code', c.copied ? 'Copied' : 'Copy code', 'wa-copy');
       cp.addEventListener('click', function () { waCopy(c, shown); });
       row.appendChild(cp);
       var link = str(d.wa_link);
@@ -62483,9 +62595,12 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
         row.appendChild(a);
       }
     }
+    row.appendChild(mb);
+    // Kalan sure her dakika yeniden cizilir: odak basili oldugu dugmede kalir (keepFocus data-k arar).
+    Array.prototype.forEach.call(row.children, function (n) { n.setAttribute('data-k', n.getAttribute('data-act')); });
     body.appendChild(row);
-    if (c.mintErr) { body.appendChild(errRow(waMint)); }
-    if (c.uerr) { body.appendChild(errRow(function () { c.uerr = false; cardRefresh('wa'); })); }
+    if (c.mintErr) { body.appendChild(errRow(waMint, '', 'Could not make a code')); }
+    if (c.uerr) { body.appendChild(errRow(function () { c.uerr = false; cardRefresh('wa'); }, '', 'Could not unpair')); }
     var list = isArr(d.bindings) ? d.bindings : [];
     c.gone = c.gone || {};
     var rows = [];
@@ -62507,15 +62622,32 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var name = el('span', 'octo-rail-item-name');
     name.appendChild(el('span', 'octo-rail-actor', str(b.phone_masked).trim().slice(0, 24) || 'Phone'));
     var label = str(b.label).replace(/\s+/g, ' ').trim().slice(0, 40);
-    if (label) { name.appendChild(el('span', '', ' ' + label)); }
+    if (label) { var lb = el('span', '', ' ' + label); lb.setAttribute('translate', 'no'); name.appendChild(lb); }
     it.appendChild(name);
     var r = rel(b.bound_at);
     if (r) { it.appendChild(el('span', 'octo-rail-time', r)); }
-    var x = icoBtn('close', 'Unpair', 'wa-unpair');
+    // Iki adim: ilk basis carpiyi 'Unpair?' dugmesine cevirir (T.waAsk), ikincisi kaldirir. Geri donusu yeni koddur.
+    var ask = c.ask === id;
+    var x = ask ? btn('is-small', 'Unpair?', 'Unpair?', 'wa-unpair') : icoBtn('close', 'Unpair', 'wa-unpair');
     x.setAttribute('data-binding', id);
-    x.addEventListener('click', function () { waUnpair(b, c); });
+    x.setAttribute('data-k', 'wa-x:' + id);
+    x.addEventListener('click', function () { if (ask) { waUnpair(b, c); } else { waAsk(c, id); } });
+    if (ask) {
+      x.addEventListener('keydown', function (e) {
+        if (!e || (e.key !== 'Escape' && e.key !== 'Esc')) { return; }
+        e.stopPropagation();
+        waAsk(c, '');
+      });
+    }
     it.appendChild(x);
     return it;
+  }
+  function waAsk(c, id) {
+    if (c.askT) { clearTimeout(c.askT); c.askT = null; }
+    c.ask = id;
+    c.askAt = Date.now();
+    if (id) { c.askT = setTimeout(function () { c.askT = null; c.ask = ''; paintSoon('wa'); }, T.waAsk); }
+    paintSoon('wa');
   }
   // Kod uret (Get code / New code): dogrudan istek, essiz cacheKey (yalniz ucus tekili), cevap bellege.
   function waMint() {
@@ -62564,6 +62696,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (!id || !c || !isObj(c.d)) { return; }
     c.gone = c.gone || {};
     if (c.gone[id]) { return; }
+    if (c.ask === id && (Date.now() - c.askAt) < T.mailTwice) { return; }   // cift basisin ikinci yarisi onay sayilmaz
+    waAsk(c, '');
     c.gone[id] = 1;
     c.uerr = false;
     c.writeAt = now();     // a status answer requested before the revoke would bring the phone back: cardLoad drops it
@@ -63409,7 +63543,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   }
   function resetTabs() {
     if (M.tab !== 'table') { leaveTab(M.tab); }
-    M.tab = 'table'; M.wish = null;
+    M.tab = 'table'; M.wish = null; M.seenTab = '';
     M.panelSig = ''; M.panelView = '';
     mailFlyOff();   // a9: the line and its action belong to the workspace on screen
   }
@@ -63458,7 +63592,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var list = navTabs();
     if (!list.length) { return; }
     var i = list.indexOf(cur);
-    if (i < 0) { i = Math.max(0, list.indexOf(M.tab)); }
+    // Start stands before the first tab and is not in the list
+    if (i < 0) { i = cur === 'onb' ? (key === 'ArrowLeft' ? 0 : -1) : Math.max(0, list.indexOf(M.tab)); }
     var n;
     if (key === 'ArrowRight') { n = list[(i + 1) % list.length]; }
     else if (key === 'ArrowLeft') { n = list[(i - 1 + list.length) % list.length]; }
@@ -63538,6 +63673,21 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     }
     paintOnbBtn();
   }
+  // Telefon: secili sekme seridin gorunur alanina gelir (Mail kendiliginden acilinca ekran disinda kaliyordu). Yalniz secim, yeri
+  // ya da gorunur alan (telefon dondu) degisince: kisinin kendi kaydirmasi bozulmaz. Seridin kendi scrollLeft'i; scrollIntoView sayfayi da kaydirirdi.
+  function tabInView() {
+    var tb = M.parts.tabs;
+    if (!M.phone || !tb) { M.seenTab = ''; return; }
+    var on = tb.querySelector('[aria-selected="true"]');
+    if (!on || !tb.clientWidth) { return; }
+    // Rail dugmesi sagda yapisik durur: gorunur alan onun soluna kadar. 24 px: komsu sekme de ucundan gorunur.
+    var rb = M.parts.railBtn, vis = tb.clientWidth - (rb && rb.getClientRects().length ? rb.offsetWidth : 0);
+    var l = on.offsetLeft, sig = M.tab + ':' + l + ':' + vis;
+    if (M.seenTab === sig) { return; }
+    M.seenTab = sig;
+    if (l - 24 < tb.scrollLeft) { tb.scrollLeft = l - 24; }
+    else if (l + on.offsetWidth + 24 > tb.scrollLeft + vis) { tb.scrollLeft = l + on.offsetWidth + 24 - vis; }
+  }
 
   // ------------------------------------------------------------ panel cizimi
   function paintPanel() {
@@ -63600,7 +63750,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var au = authuser();
     var ab = btn('is-link octo-rail-au', 'Switch account', null, 'authuser');
     ab.appendChild(octo.icon('people', 16));
-    // Kullaniciya 1'den sayilir (authuser 0 = ilk hesap).
+    // Kullaniciya 1'den sayilir (authuser 0 = ilk hesap). Kelime masaustunde; telefonda ikon + sayi.
+    ab.appendChild(el('span', 'octo-tabs-gl', 'Account'));
     ab.appendChild(el('span', '', String(au + 1)));
     ab.addEventListener('click', function () {
       try { octo.state.set('rail.authuser', (authuser() + 1) % 4); } catch (x) { /* yut */ }
@@ -63624,6 +63775,14 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     fr.src = url;
     return fr;
   }
+  // Google cerceveyi doldurana kadar arkasinda tek satir: bos cerceve saydamdir, sayfa boyaninca satiri orter; load ile kalkar.
+  var FRAME_WAIT = { calendar: 'Opening your calendar', notes: 'Opening your notes', sheet: 'Opening your sheet' };
+  function frameWait(fr, k) {
+    var w = el('div', 'octo-tabs-wait', FRAME_WAIT[k] || 'Opening');
+    w.setAttribute('role', 'status');
+    fr.addEventListener('load', function () { if (w.parentNode) { w.parentNode.removeChild(w); } });
+    return w;
+  }
   function emptyBox(icon, text) {
     var b = el('div', 'octo-tabs-empty');
     var ic = el('span', 'octo-tabs-empty-ico');
@@ -63645,7 +63804,9 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     barGoogle(o ? openUrl(k, o.id, au) : '');
     barAu();
     if (!url) { M.parts.pbody.appendChild(emptyBox('alert', '')); return; }
-    M.parts.pbody.appendChild(frameEl(url, title, k));
+    var fr = frameEl(url, title, k);
+    M.parts.pbody.appendChild(frameWait(fr, k));
+    M.parts.pbody.appendChild(fr);
   }
 
   // ------------------------------------------------ pasif sekme: tek kaynagin kurulum karti
@@ -64053,7 +64214,10 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     for (var g in (c.gone || {})) { if (Object.prototype.hasOwnProperty.call(c.gone, g)) { gone.push(g); } }
     var sig = 'wa|' + st + '|' + (waLoginNo() ? 1 : 0) + '|' + (busy ? 1 : 0) + '|' + str(c.err) + '|' + (c.stale ? 1 : 0) + '|' +
       (c.minting ? 1 : 0) + '|' + str(c.mintErr) + '|' + (c.uerr ? 1 : 0) + '|' + (c.copied ? 1 : 0) + '|' + gone.join(',') + '|' +
+      str(c.ask) + '|' + waUntil(d && d.expires_at) + '|' +
       (d ? JSON.stringify([d.number, d.code, d.expires_at, d.uses, d.uses_max, d.wa_link, d.bindings]) : '');
+    // Kalan sure dakikada bir tazelenir: acik duran sekme olu kodu gecerli gostermez.
+    if (!M.waTick) { M.waTick = setTimeout(function () { M.waTick = null; if (M.mounted && M.tab === 'wa') { paintSoon('tabs'); } }, T.waTick); }
     if (M.panelSig === sig) { return; }
     keepFocus(M.parts.panel, function () {
       var keep = panelReset('wa', sig);
@@ -64086,7 +64250,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     for (var i = 0; i < tasks.length && list.length < TASKS_TAB; i++) {
       if (isObj(tasks[i]) && str(tasks[i].id)) {
         list.push(tasks[i]);
-        ids.push(str(tasks[i].id) + (c.done && c.done[str(tasks[i].id)] ? '*' : '') + ':' + str(tasks[i].title));
+        ids.push(str(tasks[i].id) + (c.done && c.done[str(tasks[i].id)] ? '*' : '') + ':' + str(tasks[i].title) + ':' + str(tasks[i].due));
       }
     }
     var sig = 'tasks|' + (busy ? 1 : 0) + '|' + (d ? 1 : 0) + '|' + str(c && c.err) + '|' + (c && c.terr ? 1 : 0) + '|' + (t.adding ? 1 : 0) + '|' + t.addErr + '|' + ids.join(',');
@@ -64097,9 +64261,9 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       barRefresh(function () { cardRefresh('tasks'); }, busy);
       var body = M.parts.pbody;
       var box = el('div', 'octo-tabs-tasks');
-      if (c && c.terr) { box.appendChild(errRow(function () { c.terr = false; cardRefresh('tasks'); })); }
+      if (c && c.terr) { box.appendChild(errRow(function () { c.terr = false; cardRefresh('tasks'); }, '', 'Could not complete the task')); }
       if (c && !d && c.err && !busy) {
-        box.appendChild(errRow(function () { cardRefresh('tasks'); }));
+        box.appendChild(errRow(function () { cardRefresh('tasks'); }, '', 'Google Tasks did not answer'));
       } else if (d) {
         if (!list.length) { box.appendChild(emptyBox('check', 'All done')); }
         else {
@@ -64115,7 +64279,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   }
   function addRow(t) {
     var f = el('div', 'octo-tabs-add');
-    if (t.addErr && !t.adding) { f.appendChild(errRow(addTask)); }
+    if (t.addErr && !t.adding) { f.appendChild(errRow(addTask, '', 'Could not add the task')); }
     var inp = D.createElement('input');
     inp.type = 'text';
     inp.className = 'octo-rail-input';
@@ -66579,7 +66743,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (need) { if (b.getAttribute('role') !== 'tab') { b.setAttribute('role', 'tab'); } }
     else if (b.hasAttribute('role')) { b.removeAttribute('role'); }
     b.setAttribute('aria-selected', on ? 'true' : 'false');
-    b.setAttribute('tabindex', on ? '0' : '-1');
+    b.setAttribute('tabindex', need ? '0' : '-1');   // oklar Start'i atlar (WD10): Tab ile ulasilir
     b.setAttribute('data-step', need ? onbStep() : '');
     var attn = need && onbAttn();
     if (b.classList.contains('is-attn') !== attn) { b.classList.toggle('is-attn', attn); }
@@ -66591,7 +66755,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var O = M.onb || {};
     // Know: Gaia oneriyi kendisi ister (os_ds_link); kisiye Use ya da Skip kalir.
     if (step === 'know' && M.onb && !M.onb.kn && knowGate() === 'go') { knowStart(); }
-    var sig = 'onb|' + step + '|' + onbSig(step, O) + '|' + knowSig();
+    var sig = 'onb|' + step + '|' + onbSig(step, O) + '|' + knowSig() + (step === 'agent' && onbCanProc() ? '|p' : '');
     if (M.panelSig === sig) { return; }
     keepFocus(M.parts.panel, function () {
       var keep = panelReset('onb', sig);
@@ -67018,18 +67182,33 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       stage_id: str(f.stage_id), list_id: str(f.list_id)
     };
   }
+  // Surecler panosu yalniz Workspace cubugundadir; ekleme hakki (+ Add stage) olmayan kisiye dugme cizilmez.
+  function onbCanProc() {
+    try { return wsActive() && typeof octo._wsbar.zoomOut === 'function' && octo._wsbar.snapshot().can.addStage === true; } catch (e) { return false; }
+  }
   function onbAgentCard(card) {
     var O = M.onb, d = data() || {}, f = d.first || {};
     onbHead(card, 'chat', 'First agent');
-    if (!idOk(f.stage_id) || !idOk(f.list_id)) { card.appendChild(muted('No process yet')); return; }
+    if (!idOk(f.stage_id) || !idOk(f.list_id)) {
+      card.appendChild(muted('Add a process first'));
+      if (onbCanProc()) {
+        var pn = el('div', 'octo-rail-nav');
+        pn.appendChild(el('span', 'octo-rail-grow'));
+        var op = btn('is-primary', 'Open processes', 'Open processes', 'onb-procs');
+        op.addEventListener('click', function () { if (selectTab('table')) { octo._wsbar.zoomOut(); } });
+        pn.appendChild(op);
+        card.appendChild(pn);
+      }
+      return;
+    }
     var a = onbArgs();
     var box = el('div', 'octo-onb-agent');
     box.appendChild(el('div', 'octo-onb-agent-name', a.process_name));
     box.appendChild(el('div', 'octo-rail-mode', WAKE_MODE_COPY.create_new));
     var meta = el('div', 'octo-rail-pills');
-    meta.appendChild(el('span', 'octo-rail-pill', str(f.name) || 'First step'));
-    if (a.model) { meta.appendChild(el('span', 'octo-rail-pill', a.model)); }
-    meta.appendChild(el('span', 'octo-rail-pill', 'Note wake'));
+    var pp = el('span', 'octo-rail-pill', str(f.name) || 'First step');
+    if (str(f.name)) { pp.setAttribute('translate', 'no'); }
+    meta.appendChild(pp);
     box.appendChild(meta);
     card.appendChild(box);
     if (O.agent === 'error') { card.appendChild(errRow(function () { onbCreate(); })); }
@@ -71022,6 +71201,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (st === 'ready') { if (mailDeskView(t)) { panelMailDesk(t); } else { panelMailChat(t); } return; }
     panelMailSetup(t, st);
   }
+  // The setup card says what Mail does and what it never does, before the one button.
+  function mailSetupSay(box) { box.appendChild(muted('See what needs your reply')); box.appendChild(muted('Draft only. You send.')); }
   function panelMailSetup(t, st) {
     var s = t.st;
     var label = mailLabel(s) || 'Mail';
@@ -71046,13 +71227,18 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       if (flags.firstChild) { top.appendChild(flags); }
       box.appendChild(top);
       if (st === 'loading') {
-        box.appendChild(spin());
+        var ld = el('div', 'octo-tabs-mail-it-ld');
+        ld.setAttribute('role', 'status');
+        ld.appendChild(spin());
+        ld.appendChild(muted('Checking your mailbox'));
+        box.appendChild(ld);
       } else if (st === 'error') {
-        box.appendChild(errRow(function () { mailStatus(true); }));
+        box.appendChild(errRow(function () { mailStatus(true); }, '', 'Could not check your mailbox'));
       } else if (st === 'unlinked') {
         // OAuth providers: the same Connect row as the other tabs, promoted to primary. Business email has no
         // OAuth slug: the card is label only (the person reconnects it where it was set up).
         if (s && s.slug) {
+          mailSetupSay(box);
           var cr = connectRow([s.slug]);
           var cb = cr.querySelector('[data-act="connect"]');
           if (cb) { cb.classList.remove('is-ghost'); cb.classList.add('is-primary'); }
@@ -71080,6 +71266,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
         row.appendChild(pb);
         box.appendChild(row);
       } else if (state === 'no_mailbox') {
+        mailSetupSay(box);
         var row2 = el('div', 'octo-rail-connect');
         var tk = (s && s.slug) || 'gmail';
         var nb = withIcon(btn('is-primary', 'Connect a mailbox', 'Connect a mailbox', 'mail-connect'), 'plug');
@@ -71141,7 +71328,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       box.appendChild(mailComposer(t));
       t.ui.box = box; t.ui.log = log; t.ui.fu = fuEl; t.ui.label = label; t.ui.sw = !!t.desk.ok;
       body.appendChild(box);
-      if (t.stick) { body.scrollTop = body.scrollHeight; t.stick = false; }
+      // an empty conversation starts at the top: the tabs above it stay in sight
+      if (t.stick) { body.scrollTop = (t.msgs.length || t.req) ? body.scrollHeight : 0; t.stick = false; }
       else { body.scrollTop = keep; }
     });
   }
@@ -71737,7 +71925,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (t.view === to && (!pane || t.desk.pane === pane)) { return; }
     var was = t.view;
     t.view = to;
-    if (pane) { t.desk.pane = pane; }
+    if (pane) { t.desk.pane = pane; t.desk.from = ''; }
     if (to === 'chat') { t.stick = true; }
     if (to === 'desk' && was !== 'desk') { mailDeskLoad(t, false); }
     mailDirty(t);
@@ -72179,8 +72367,16 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   }
   function mailItemOpen(t, rid, box) {
     var k = t.desk;
-    if (k.pane !== 'list') { k.pane = 'list'; k.top = 0; if (t.view === 'chat') { t.view = 'desk'; } }   // OPS-CENTER: an email opens in Decisions
-    else if (M.parts.pbody && M.panelView === 'mail-desk') { k.top = M.parts.pbody.scrollTop || 0; }
+    var on = !!M.parts.pbody && M.panelView === 'mail-desk';
+    if (k.pane !== 'list') {   // OPS-CENTER: an email opens in Decisions; one column: Back goes to the pane it was opened from, at its place
+      k.from = on && !mailWide() ? k.pane : '';
+      k.fromTop = on ? M.parts.pbody.scrollTop || 0 : 0;
+      k.pane = 'list'; k.top = 0;
+      if (t.view === 'chat') { t.view = 'desk'; }
+    } else {
+      if (on) { k.top = M.parts.pbody.scrollTop || 0; }
+      if (on || !k.sel) { k.from = ''; }
+    }
     if (box) { k.box = box; }
     var anf = mailBoxFind(k.d && k.d.boxes, rid);
     if (anf) { mailAnSeeAll(anf.it); }
@@ -72191,6 +72387,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   function mailItemClose(t) {
     var k = t.desk, rid = k.sel;
     k.sel = ''; k.item = null; k.focus = 'row:' + rid; k.back = true;
+    if (k.from) { k.pane = k.from; k.top = k.fromTop; k.from = ''; }
     mailDirty(t);
   }
   function mailPrioSet(t, rid, to, undo) {
@@ -72799,7 +72996,9 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (!t.desk.anOpen) { return; }
     t.desk.anOpen = false; t.desk.focus = '';
     mailDirty(t);
-    if (back) { setTimeout(function () { focusNode(M.parts.pbar && M.parts.pbar.querySelector('[data-k="mail-an-bell"]')); }, 0); }
+    // without alerts the next draw has no bell: back to the Rule checks node, the other way in
+    var to = mailAnAll(t).length ? '[data-k="mail-an-bell"]' : '[data-k="on:checks"]';
+    if (back) { setTimeout(function () { focusNode(M.parts.panel && M.parts.panel.querySelector(to)); }, 0); }
   }
   function mailAnPop(t) {
     var pop = mailAnListEl(t), bar = M.parts.pbar;
@@ -73014,6 +73213,11 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
         e0.appendChild(cu);
       } else { e0.appendChild(muted(b.count ? 'Older emails are in Table' : MAIL_BOX_EMPTY[k.box])); }
       s.appendChild(e0);
+      if (k.box === 'now' && !b.count && d.boxes.today.count) {   // Now is done: on to Today
+        var ob = btn('is-ghost', 'Open Today', 'Open Today', 'mail-open-today');
+        ob.addEventListener('click', function () { mailOpsGo(t, 'today'); });
+        e0.appendChild(ob);
+      }
       return s;
     }
     var bk = mailBulkEl(t);
@@ -73060,6 +73264,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var fr = el('div', 'octo-tabs-mail-it-f');
     fr.appendChild(mailData(el('span', 'octo-tabs-mail-dk-who', it.who || 'Email'), it.who));
     if (it.at) { fr.appendChild(el('span', 'octo-tabs-mail-it-w', mailDeskWhen(it.at))); }
+    if (x.due && x.due.length <= 24) { fr.appendChild(mailData(mailDeskPill(x.due, 'is-warn octo-tabs-mail-it-due'), x.due)); }   // a short date early; its field, in full, is under the draft
     s.appendChild(fr);
     var anb = mailAnBanner(t, it, x);
     if (anb) { s.appendChild(anb); }
@@ -73068,6 +73273,9 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     g.setAttribute('role', 'group');
     g.setAttribute('aria-label', 'Priority');
     if (busy) { g.setAttribute('aria-busy', 'true'); }
+    var gl = el('span', 'octo-tabs-mail-it-k', 'Priority');
+    gl.setAttribute('aria-hidden', 'true');   // the group carries the same name
+    g.appendChild(gl);
     MAIL_BOXES.slice(0, 4).forEach(function (def) {
       var b = D.createElement('button');
       b.type = 'button';
@@ -73093,8 +73301,6 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     }
     if (x.ask) { s.appendChild(mailItemPart('What they ask', x.ask, '')); }
     if (x.next) { s.appendChild(mailItemPart('Suggested step', x.next, 'is-next')); }
-    if (x.due) { s.appendChild(mailItemPart('Due', x.due, '')); }
-    if (x.why) { s.appendChild(mailItemPart('Why this priority', x.why, '')); }
     if (q && q.st === 'loading' && !q.d) {
       var ld = el('div', 'octo-tabs-mail-it-ld');
       ld.setAttribute('role', 'status');
@@ -73102,7 +73308,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       ld.appendChild(muted('Opening the email'));
       s.appendChild(ld);
     } else if (q && q.st === 'error' && !gone) {
-      s.appendChild(errRow(function () { mailItemLoad(t, it.rid); mailDirty(t); }));
+      s.appendChild(errRow(function () { mailItemLoad(t, it.rid); mailDirty(t); }, '', 'Could not open this email'));
     } else if (q && q.d) {
       if (q.d.text) {
         var dr = mailItemPart('Draft reply', q.d.text, 'is-draft');
@@ -73122,6 +73328,9 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
         s.appendChild(muted(x.draft === 'failed' ? 'Draft failed' : (mailHasDraft(x) ? 'Draft is in your mailbox' : 'No draft for this email')));
       }
     }
+    // under the draft: the draft is what the person came to check
+    if (x.due) { s.appendChild(mailItemPart('Due', x.due, '')); }
+    if (x.why) { s.appendChild(mailItemPart('Why this priority', x.why, '')); }
     // a10: what the person does next stays in sight: wide under the sender, one column at the bottom of the screen
     var a2 = el('div', 'octo-tabs-mail-it-a2');
     if (mtRevealDt()) {
@@ -73211,7 +73420,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       }
       focusNode(p.querySelector('[data-k="mi-h"]'));
     }
-    else if (f.indexOf('row:') === 0) { focusNode(p.querySelector('[data-k="mr:' + f.slice(4) + '"]') || p.querySelector('[data-k="mx:' + k.box + '"]')); }
+    else if (f.indexOf('row:') === 0) { focusNode(p.querySelector('[data-k="mr:' + f.slice(4) + '"]') || p.querySelector('[data-k="mo:' + f.slice(4) + '"]') || p.querySelector('[data-k="mx:' + k.box + '"]')); }
   }
   // ------------------------------------------------ Operations center: Overview (OPS-CENTER, 07.12)
   /* Saltuk's design (raporlar/aithia/demo/aithia-operasyon-merkezi-gaia.html) on the desk's own data: no new server call.
@@ -73293,7 +73502,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     m.appendChild(split);
     var outs = el('div', 'octo-tabs-mail-oc-outs');
     outs.appendChild(mailOpsNode('drafts', 'Approval', 'Reply drafts', dr, 'to approve', '', function () { mailOpsGo(t, 'ready'); }));
-    outs.appendChild(mailOpsNode('checks', 'Verification', 'Rule checks', an, 'to check', an ? 'is-warn' : '', function () { k.anOpen = true; mailDirty(t); }));
+    outs.appendChild(mailOpsNode('checks', 'Verification', 'Rule checks', an, 'to check', an ? 'is-warn' : '', function () { k.anOpen = true; k.focus = 'an-list'; mailDirty(t); }));   // the focus goes into the window: Escape closes it alone
     m.appendChild(outs);
     card.appendChild(m);
     // the four counts: each opens where those emails are
@@ -73346,7 +73555,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var wl = mailOpsWaiting(t), dc = el('section', 'octo-tabs-mail-oc-card');
     dc.setAttribute('data-sect', 'decide');
     dc.setAttribute('aria-label', 'Decisions');
-    dc.appendChild(mailOpsCardHead('Decisions', wl.length, 'See all', function () { mailOpsGo(t, ''); }));
+    // no count here: the tab, the sentence and the counter above say it, and the drafts in this list are not part of it
+    dc.appendChild(mailOpsCardHead('Decisions', null, 'See all', function () { mailOpsGo(t, ''); }));
     if (!wl.length) {
       var e0 = el('div', 'octo-tabs-mail-oc-empty');
       e0.appendChild(octo.icon('check', 18));
@@ -79054,6 +79264,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       if (x.disabled || !x.getClientRects().length) { continue; }
       // os9c: kapsul tek durak (secili kutucuk); kutucuklar arasinda rayin kendi oklari (tablist).
       if (S.apps && S.apps.contains(x) && x.getAttribute('tabindex') !== '0') { continue; }
+      // Start kurulum bitene kadar hep Tab duragi; oklar onu yalniz acikken gezer (secili kutucuk odur).
+      if (x.getAttribute('data-tab') === 'onb' && x.getAttribute('aria-selected') !== 'true') { continue; }
       list.push(x);
     }
     var at = list.indexOf(D.activeElement);
@@ -81733,8 +81945,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   function isCellLi(x) { return hasCls(x, 'octo-wsb-cell'); }
 
   // ------------------------------------------------------------- duzen secici
-  // 0C.1.1: varsayilan duzen. Harness dikisi W.__octoWsLayoutDefault ('overview' | 'board'; __octoWsDefaultOff
-  // deseni) once; kart kapatma anahtari (__OCTO_WS_CARDS_OFF) eski varsayilani da geri getirir; yoksa Board.
+  // 0C.1.1: varsayilan duzen. Harness dikisi W.__octoWsLayoutDefault ('overview' | 'board' | 'folders'; __octoWsDefaultOff
+  // deseni) once; kart kapatma anahtari (__OCTO_WS_CARDS_OFF) eski varsayilani da geri getirir; yoksa Folders.
   // 0C.1.7 + os9m 6.4: mobil kipte her zaman Overview (Board yalniz masaustu). Saf islev: S.layoutDesk'e dokunmaz
   // (masaustu duzeni yalniz unmount('mode')'da saklanir).
   function layoutDefault() {
@@ -81746,11 +81958,11 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   }
   // PANO-KLASOR (30.12): Folders = the Board with every process as a sideways lane and every record as a frosted glass folder
   // (approved demo: raporlar/dosyalar/demo/klasor-prototip). Same records, walls, titles and calls as Board; only the drawing
-  // differs. Off until it is approved: ?folders=1|on turns it on for the tab (octo_folders), ?folders=0|off takes it back.
+  // differs. The usual view since 31.12 (Saltuk); ?folders=0|off takes it away for the tab (octo_folders), ?folders=1|on brings it back.
   function foldersOn() {
     var m = /[?&]folders=(1|on|0|off)(?=&|#|$)/i.exec(wsQuery());
-    if (m) { if (/^(1|on)$/i.test(m[1])) { ssSet('octo_folders', '1'); } else { ssDel('octo_folders'); } }
-    return ssGet('octo_folders') === '1';
+    if (m) { if (/^(1|on)$/i.test(m[1])) { ssDel('octo_folders'); } else { ssSet('octo_folders', '0'); } }
+    return ssGet('octo_folders') !== '0';
   }
   function isCols() { return S.layout === 'board' || S.layout === 'folders'; }
   // Folders keeps data-layout="board" (its header and states are Board's) and adds data-look.
@@ -81886,6 +82098,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     sp.appendChild(D.createTextNode(' '));
     var tv = el('span', 'octo-wsb-tval', v);
     tv.title = v;
+    if (!hd) { tv.setAttribute('data-auto', '1'); }   // our own word, not the name of a field
     tv.setAttribute('dir', 'auto');   // 0C.17: secilen Latin disi baslik kendi yonunde
     sp.appendChild(tv);
     sp.appendChild(octo.icon('chevron-down', 12));
@@ -82591,6 +82804,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var crw = cr ? cr.offsetWidth : 0;
     var top = ol.offsetTop;
     var A = cw - 48 - (cr ? crw + 16 : 0);
+    // Not all of them fit: whole columns would fill the strip to the pixel and hide that there are more. The next one shows its edge.
+    if (ol.querySelectorAll('.octo-wsb-cell:not(.is-create)').length * (232 + 16) - 16 > A) { A -= 56; }
     var n = Math.max(1, Math.floor((A + 16) / (232 + 16)));
     var w = Math.max(120, Math.min(280, Math.floor((A - 16 * (n - 1)) / n)));
     ol.style.setProperty('--octo-wsb-colw', w + 'px');
@@ -82725,13 +82940,17 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   // Fills one folder in place (no repaint: the opening must not be cut): sheets, count, open state.
   function foldDraw(li, r, open, can) {
     var C = S.cards, f = li.firstChild, b = f.querySelector('.octo-wsb-rec'), box = f.querySelector('.octo-wsb-fsheets'), num = f.querySelector('.octo-wsb-fnum');
-    var k = f.getAttribute('data-col'), d = docsOf(r), show = d ? d.list : [null, null], n = show.length, sig = d ? d.sig : '-';
+    var k = f.getAttribute('data-col'), d = docsOf(r);
+    var bad = open && !d && !C.docBusy[k] && !!C.docBad[k];
+    var show = d ? d.list : (bad ? [] : [null, null]), n = show.length, sig = d ? d.sig : (bad ? '!' : '-');   // no paper that is not there
     if (open) { li.setAttribute('data-open', '1'); } else { li.removeAttribute('data-open'); }
     if (can) { b.setAttribute('aria-expanded', open ? 'true' : 'false'); }
-    var note = d ? (d.n === 1 ? '1 file' : (d.n ? d.n + ' files' : 'No files')) : (open ? (C.docBusy[k] ? 'Loading files' : (C.docBad[k] ? 'Files unavailable' : '')) : '');
+    // open: how many of them lie on the table ('Open record' leads to the rest)
+    var note = d ? (open && d.n > n ? n + ' of ' + d.n + ' files' : fileCount(d.n)) : (open ? (C.docBusy[k] ? 'Loading files' : (bad ? 'Files unavailable' : '')) : '');
     if (num.textContent !== note) { num.textContent = note; }
     if (box.getAttribute('data-sig') !== sig) {
       box.setAttribute('data-sig', sig);
+      if (open && isConn(li)) { box.setAttribute('data-new', '1'); } else { box.removeAttribute('data-new'); }
       clear(box);
       for (var i = 0; i < n; i++) { box.appendChild(foldSheet(show[i], i, n)); }
     }
@@ -82744,6 +82963,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (!open && box.contains(D.activeElement)) { try { b.focus({ preventScroll: true }); } catch (e) { /* stays */ } }
     if (open) { foldPics(box); }
   }
+  function fileCount(n) { return n === 1 ? '1 file' : (n || 'No') + ' files'; }
   function foldSheet(o, i, n) {
     var a = el(o ? 'a' : 'span', 'octo-wsb-sheet');
     a.style.setProperty('--s', String(i - (n - 1) / 2));
@@ -82818,11 +83038,18 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   function foldTap(k, i) {
     var ent = cardsDrawable(), x = stageModel(S.snap || snapshot())[k], r = (S.cards.painted[k] || [])[i];
     if (!ent || !r || !docFields(ent.tid, x).length) { return false; }
-    S.fold = S.fold === r.id ? '' : r.id;
+    // the files of the open folder did not load: a tap asks once more instead of closing it (not when the hour is used up)
+    var again = S.fold === r.id && !docsOf(r) && S.cards.docBad[k] === 1;
+    S.fold = S.fold === r.id && !again ? '' : r.id;
     trace(S.fold ? 'fold:open' : 'fold:shut');
     if (S.fold && !docsOf(r)) { docsLoad(k, x, ent); }
     lanesSync();
     return true;
+  }
+  // The files of a lane could not be read: the open folder says so, to a screen reader too.
+  function docsBad(k, why) {   // why: 1 | 'cap' (asked too often this hour)
+    S.cards.docBad[k] = why;
+    if ((S.cards.painted[k] || []).some(function (r) { return r.id === S.fold && !docsOf(r); })) { say('Files unavailable'); }
   }
   function foldShut() { S.fold = ''; trace('fold:shut'); lanesSync(); }
   // One call for the whole lane, at most DOC_CAP an hour (one workflow run each), apart from the budget that refreshes the cards.
@@ -82831,7 +83058,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (!fs.length || C.docBusy[k]) { return; }
     C.docCalls = C.docCalls.filter(function (c) { return t - c < 3600000; });
     delete C.docBad[k];
-    if (C.docCalls.length >= DOC_CAP) { C.docBad[k] = 1; trace('docs:cap'); return; }
+    if (C.docCalls.length >= DOC_CAP) { docsBad(k, 'cap'); trace('docs:cap'); return; }
     var rs = (C.painted[k] || []).filter(function (r) { return !docsOf(r); });
     C.docCalls.push(t);
     C.docBusy[k] = 1;
@@ -82840,15 +83067,15 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       if (S.cards !== C || C.docGen !== gen) { return; }
       delete C.docBusy[k];
       var rows = a.ok ? rowsOf(a.data) : null, e2 = cardsDrawable();
-      if (!rows || !e2 || e2.tid !== tid) { C.docBad[k] = 1; lanesSync(); return; }
+      if (!rows || !e2 || e2.tid !== tid) { docsBad(k, 1); lanesSync(); return; }
       // the wall again, as it stands when the answer comes: a column hidden meanwhile is not shown
       var now2 = docFields(tid, x).map(function (f) { return f.key; }), by = {};
       fs = fs.filter(function (f) { return now2.indexOf(f.key) >= 0; });
       rows.forEach(function (w) { by[str(w && w._id).trim()] = w; });
-      rs.forEach(function (r) { if (by[r.id]) { var d = docRead(by[r.id], fs); d.mod = r.mod; d.fk = docKeys(fs); C.docs[r.id] = d; if (S.fold === r.id) { say(d.n === 1 ? '1 file' : (d.n || 'No') + ' files'); } } });
+      rs.forEach(function (r) { if (by[r.id]) { var d = docRead(by[r.id], fs); d.mod = r.mod; d.fk = docKeys(fs); C.docs[r.id] = d; if (S.fold === r.id) { say(d.n > d.list.length ? d.list.length + ' of ' + d.n + ' files' : fileCount(d.n)); } } });
       var o = (C.painted[k] || []).filter(function (r) { return r.id === S.fold; })[0];
-      if (!rows.length) { C.docBad[k] = 1; }
-      else if (o && !docsOf(o)) { if (rs.some(function (r) { return r.id === o.id && r.mod === o.mod; })) { C.docBad[k] = 1; } else { docsLoad(k, x, ent); } }
+      if (!rows.length) { docsBad(k, 1); }
+      else if (o && !docsOf(o)) { if (rs.some(function (r) { return r.id === o.id && r.mod === o.mod; })) { docsBad(k, 1); } else { docsLoad(k, x, ent); } }
       lanesSync();
     });
   }
@@ -82879,10 +83106,35 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     }
     return x;
   }
+  // A finger or a pen pulls a lane sideways; up and down stays with the page (touch-action). The click that ends a pull is
+  // swallowed in colsClick (drag slop). A new touch starts over: a repaint may have eaten the end of the last one.
+  function isLane(x) { return hasCls(x, 'octo-wsb-lane'); }
+  function laneDown(e) {
+    var w = e.pointerType !== 'mouse' && e.isPrimary !== false ? upTo(e.target, isLane, S.board) : null;
+    laneUp();
+    if (w && w.getAttribute('data-more')) { S.pull = { w: w, id: e.pointerId, x: e.clientX, at: S.laneX[laneKey(w)] || 0, on: false }; }
+  }
+  function laneMove(e) {
+    var q = S.pull, dx = q ? q.x - e.clientX : 0;
+    if (!q || e.pointerId !== q.id || (!q.on && Math.abs(dx) < 6)) { return; }
+    if (!isConn(q.w)) { S.pull = null; return; }   // a repaint took the lane away: the old node would write 0 as its place
+    if (!q.on) { q.on = true; q.w.setAttribute('data-drag', '1'); }
+    laneSet(q.w, q.at + dx);
+  }
+  function laneUp() { if (S.pull) { S.pull.w.removeAttribute('data-drag'); S.pull = null; } }
+  // Trackpad (or shift and the wheel): sideways over a lane pages that lane.
+  function laneWheel(e) {
+    var w = Math.abs(e.deltaX || 0) > Math.abs(e.deltaY || 0) ? upTo(e.target, isLane, S.board) : null;
+    if (!w || !w.getAttribute('data-more')) { return; }
+    e.preventDefault();
+    w.setAttribute('data-drag', '1');
+    laneSet(w, (S.laneX[laneKey(w)] || 0) + e.deltaX * (e.deltaMode === 1 ? 40 : 1));
+    later('lane|' + laneKey(w), function () { w.removeAttribute('data-drag'); }, 120);
+  }
   function lanePage(t) { var w = t.parentNode; laneSet(w, (S.laneX[laneKey(w)] || 0) + Number(t.getAttribute('data-d')) * w.clientWidth * 0.8); }
   // A folder that is reached by keyboard is brought into view, sideways here and down in laneShow.
   function laneTo(n) {
-    var w = n && upTo(n, function (x) { return hasCls(x, 'octo-wsb-lane'); }, S.board), t = n && upTo(n, function (x) { return hasCls(x, 'octo-wsb-tile'); }, S.board);
+    var w = n && upTo(n, isLane, S.board), t = n && upTo(n, function (x) { return hasCls(x, 'octo-wsb-tile'); }, S.board);
     if (!w || !t) { return; }
     var x = S.laneX[laneKey(w)] || 0, a = t.offsetLeft, z = a + t.offsetWidth;
     if (a < x) { laneSet(w, a - 8); } else if (z > x + w.clientWidth) { laneSet(w, z + 8 - w.clientWidth); }
@@ -82899,11 +83151,28 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (!S.fold || !ent || S.cards.docBad[k]) { return; }
     S.cards.painted[k].forEach(function (r) { if (r.id === S.fold && !docsOf(r)) { docsLoad(k, stageModel(s)[k], ent); lanesSync(); } });
   }
+  // A loading lane is as tall as it was the last time, so nothing moves under the pointer when the records come. Kept per workspace
+  // for this tab: one number for each lane, no names. The first time: the folder (160), the state line (26) when the table has
+  // claims, 'Open record' (48) when the step has a file column.
+  function lanesRoom(ws, s, sk) {
+    var key = 'octo_lanes|' + fnv1a(sk), was = ssGet(key) || '', hs = was.split(','), tid = cardsTid();
+    for (var i = 0; i < ws.length; i++) {
+      var ol = ws[i].querySelector('.octo-wsb-recs'), k = Number(upTo(ws[i], isCellLi, S.board).getAttribute('data-col'));
+      if (!ol.querySelector('.octo-wsb-slot')) { hs[k] = ol.offsetHeight || hs[k]; continue; }   // 0: the board is not on the screen
+      ol.style.minHeight = (Number(hs[k]) || 160 + (girisFields(tid).length ? 26 : 0) + (docFields(tid, stageModel(s)[k]).length ? 48 : 0)) + 'px';
+    }
+    if (sk && hs.join(',') !== was) { ssSet(key, hs.join(',')); }
+  }
   function lanesDone(b, ol, s, fk) {
     var ws = ol.querySelectorAll('.octo-wsb-lane'), sk = sheetKey(s), keep = sk ? (S.colScroll['f|' + sk] || 0) : 0;
     ol.addEventListener('focusin', function (e) { laneTo(e.target); });
+    ol.addEventListener('pointerdown', laneDown);
+    ol.addEventListener('pointermove', laneMove);
+    ol.addEventListener('pointerup', laneUp);
+    ol.addEventListener('pointercancel', laneUp);
     var rows = ol.querySelectorAll('.octo-wsb-lane > .octo-wsb-recs'), i;
     for (i = 0; i < rows.length; i++) { rows[i].style.transition = 'none'; }
+    lanesRoom(ws, s, sk);
     for (i = 0; i < ws.length; i++) { laneSet(ws[i], S.laneX[laneKey(ws[i])] || 0); }
     void ol.offsetWidth;
     for (i = 0; i < rows.length; i++) { rows[i].style.transition = ''; }
@@ -83004,6 +83273,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       }
       return;
     }
+    if (e && !e.ctrlKey && S.layout === 'folders') { laneWheel(e); return; }
     if (!e || e.ctrlKey || e.shiftKey || (e.deltaX || 0) !== 0 || S.layout === 'folders') { return; }
     var dy = e.deltaY || 0;
     if (!dy || !(e.deltaMode === 1 || Math.abs(dy) >= 50)) { return; }

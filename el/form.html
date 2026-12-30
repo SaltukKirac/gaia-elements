@@ -72,6 +72,7 @@
     --gx-primary-deep: #4f46e5;
     --gx-grad: linear-gradient(135deg, #6366f1, #8b5cf6);
     --gx-ink: #0f172a;  --gx-ink-2: #475569;  --gx-ink-3: #94a3b8;
+    --gx-ink-3t: #64748b;  /* the light grey for text: 4.76:1 on white (--gx-ink-3 is for icons and lines only); on a grey field use --gx-ink-2 */
     --gx-line: #e2e8f0; --gx-line-soft: #eef2f7;
     --gx-bg: #f8fafc;   --gx-surface: #ffffff; --gx-field: #f6f7f9;
     --gx-ok: #16a34a;   --gx-ok-bg: #f0fdf4;
@@ -88,7 +89,7 @@
     --bg: var(--gx-bg, #f8fafc);
     --card: var(--gx-surface, #ffffff);
     --text: var(--gx-ink, #0f172a);
-    --muted: var(--gx-ink-3, #94a3b8);
+    --muted: var(--gx-ink-3t, #64748b);
     --primary: var(--gx-primary, #6366f1);
     --border: var(--gx-line, #e2e8f0);
     --danger: var(--gx-err, #dc2626);
@@ -358,12 +359,7 @@
 
   #bdf-root .file-folder-btn:hover {
     border-color: var(--gx-primary, #6366f1);
-    color: var(--gx-primary, #6366f1);
-  }
-
-  #bdf-root .file-folder-btn:focus-visible {
-    outline: none;
-    box-shadow: var(--gx-ring, 0 0 0 3px rgba(99, 102, 241, 0.25));
+    color: var(--gx-primary-deep, #4f46e5);
   }
 
   #bdf-root .file-folder-input {
@@ -420,7 +416,7 @@
     border: 1px dashed var(--gx-line, #e2e8f0);
     border-radius: var(--gx-r-md, 10px);
     background: var(--gx-field, #f6f7f9);
-    color: var(--gx-ink-3, #94a3b8);
+    color: var(--gx-ink-2, #475569);
     font-size: 12px;
     display: flex;
     align-items: center;
@@ -672,14 +668,25 @@
     background: var(--gx-field, #f6f7f9);
   }
 
+  /* The ring alone (12% indigo) could not be seen on white: a solid edge inside it says where the keyboard is */
   #bdf-root .field-control:focus-within {
     background: var(--gx-surface, #ffffff);
-    box-shadow: var(--gx-ring, 0 0 0 3px rgba(99, 102, 241, .12));
+    box-shadow: inset 0 0 0 1.5px var(--gx-primary, #6366f1), var(--gx-ring, 0 0 0 3px rgba(99, 102, 241, .12));
   }
 
   #bdf-root .field-control.invalid {
     box-shadow: 0 0 0 3px rgba(220, 38, 38, .12);
     background: var(--gx-err-bg, #fef2f2);
+  }
+
+  #bdf-root .field-control.invalid:focus-within {
+    box-shadow: inset 0 0 0 1.5px var(--gx-err, #dc2626), 0 0 0 3px rgba(220, 38, 38, .12);
+  }
+
+  #bdf-root .toggle input:focus-visible,
+  #bdf-root .multiselect-option input:focus-visible {
+    outline: 2px solid var(--gx-primary, #6366f1);
+    outline-offset: 2px;
   }
 
   #bdf-root .field-control.toggle {
@@ -718,13 +725,13 @@
 
   #bdf-root .field-input::placeholder,
   #bdf-root textarea::placeholder {
-    color: var(--gx-ink-2, #475569);
-    opacity: 0.75;
+    color: var(--gx-ink-3t, #64748b);
+    opacity: 1;
   }
 
   #bdf-root .field-input.is-date-input::placeholder {
-    color: var(--gx-ink-2, #475569);
-    opacity: 0.75;
+    color: var(--gx-ink-3t, #64748b);
+    opacity: 1;
   }
 
   #bdf-root .field-control.has-icon .field-input {
@@ -1066,7 +1073,7 @@
     padding: 3px 8px;
     border-radius: var(--gx-r-pill, 999px);
     background: rgba(99, 102, 241, 0.1);
-    color: var(--primary);
+    color: var(--gx-primary-deep, #4f46e5);
     font-size: 0.88rem;
     font-weight: 600;
   }
@@ -1167,6 +1174,34 @@
     font-size: 0.82rem;
   }
 
+  /* The name takes the free room and wraps to two lines; Preview and Remove never leave the row */
+  #bdf-root .file-item>.inline-row {
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+  }
+
+  #bdf-root .file-item .file-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  #bdf-root .file-meta strong {
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  #bdf-root .file-item .preview-btn,
+  #bdf-root .file-item .file-remove,
+  #bdf-root .file-item .file-thumb-wrap,
+  #bdf-root .file-item .file-icon {
+    flex: 0 0 auto;
+  }
+
   #bdf-root .file-thumb {
     width: 52px;
     height: 52px;
@@ -1207,7 +1242,7 @@
   #bdf-root .preview-btn {
     border: none;
     background: rgba(99, 102, 241, 0.1);
-    color: var(--primary);
+    color: var(--gx-primary-deep, #4f46e5);
     border-radius: var(--gx-r-sm, 6px);
     padding: 4px 8px;
     font-size: 0.7rem;
@@ -1315,6 +1350,23 @@
     color: var(--danger);
     font-weight: 700;
     cursor: pointer;
+  }
+
+  #bdf-root .file-remove.is-danger {
+    background: var(--gx-err, #dc2626);
+    color: #ffffff;
+  }
+
+  /* a picture card is about 100 px wide on a phone: the question takes two lines there instead of being cut */
+  #bdf-root .file-card .file-remove.is-danger {
+    padding-left: 6px;
+    padding-right: 6px;
+    white-space: normal;
+  }
+
+  #bdf-root .file-show-all {
+    justify-self: start;
+    grid-column: 1 / -1;
   }
 
   #bdf-root .toggle {
@@ -1693,7 +1745,7 @@
   #bdf-root .edit-stage-select:focus {
     outline: none;
     border-color: var(--gx-primary, #6366f1);
-    box-shadow: var(--gx-ring, 0 0 0 3px rgba(99, 102, 241, .12));
+    box-shadow: 0 0 0 1px var(--gx-primary, #6366f1), var(--gx-ring, 0 0 0 3px rgba(99, 102, 241, .12));
     background: var(--gx-surface, #ffffff);
   }
 
@@ -1739,7 +1791,7 @@
   }
 
   #bdf-root .field-search-input::placeholder {
-    color: #94A3B8;
+    color: var(--gx-ink-3t, #64748b);
     opacity: 1;
   }
 
@@ -1751,7 +1803,7 @@
   #bdf-root .field-search-input:focus {
     outline: none;
     border-color: var(--gx-primary, #6366f1);
-    box-shadow: var(--gx-ring, 0 0 0 3px rgba(99, 102, 241, .12));
+    box-shadow: 0 0 0 1px var(--gx-primary, #6366f1), var(--gx-ring, 0 0 0 3px rgba(99, 102, 241, .12));
     background: #FFFFFF;
   }
 
@@ -2064,6 +2116,19 @@
 
   #bdf-root .bdf-toast.is-err {
     border-left-color: var(--gx-err, #dc2626);
+  }
+
+  /* On a phone the card scrolls by itself, so sticky left the message at the end of the form, below the screen. A new record has the
+     bottom bar for its messages (bdf-cf-on). */
+  @media (max-width: 900px) {
+    #bdf-root:not(.bdf-cf-on) .bdf-toast {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+      margin: 0;
+      z-index: 260;
+    }
   }
 
   #bdf-root .summary-box {
@@ -2428,7 +2493,7 @@
   #bdf-root button.bdf-people-trigger.field-input:focus-visible { outline: 2px solid var(--gx-primary, #6366f1); outline-offset: -2px; }
   #bdf-root .bdf-people--ro .bdf-people-face { cursor: default; }
   #bdf-root .bdf-people-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; }
-  #bdf-root .bdf-people-empty { color: var(--gx-ink-2, #475569); opacity: .75; font-weight: 500; }
+  #bdf-root .bdf-people-empty { color: var(--gx-ink-3t, #64748b); font-weight: 500; }
   #bdf-root .bdf-people-caret {
     flex: 0 0 auto;
     width: 8px;
@@ -2480,10 +2545,10 @@
   #bdf-root .bdf-user-av[data-tone="7"] { background: #a21caf; }
   #bdf-root .bdf-user-av[data-tone="8"] { background: #334155; }
   #bdf-root .bdf-user-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #bdf-root .bdf-user--unknown { background: transparent; border-style: dashed; color: var(--gx-ink-3, #94a3b8); font-weight: 400; }
+  #bdf-root .bdf-user--unknown { background: transparent; border-style: dashed; color: var(--gx-ink-3t, #64748b); font-weight: 400; }
   #bdf-root .bdf-user--unknown .bdf-user-av { opacity: .6; }
   #bdf-root .bdf-user--me .bdf-user-av { box-shadow: 0 0 0 1.5px var(--gx-surface, #ffffff), 0 0 0 3px var(--gx-primary, #6366f1); }
-  #bdf-root .bdf-user--off .bdf-user-name { color: var(--gx-ink-3, #94a3b8); }
+  #bdf-root .bdf-user--off .bdf-user-name { color: var(--gx-ink-3t, #64748b); }
   #bdf-root .bdf-user-tag {
     flex: 0 0 auto;
     padding: 0 6px;
@@ -2514,7 +2579,7 @@
     height: 34px;
     min-height: 34px;
   }
-  #bdf-root .bdf-people-pop .bdf-people-search:focus { border-color: var(--gx-primary, #6366f1); box-shadow: var(--gx-ring, 0 0 0 3px rgba(99, 102, 241, .12)); }
+  #bdf-root .bdf-people-pop .bdf-people-search:focus { border-color: var(--gx-primary, #6366f1); box-shadow: 0 0 0 1px var(--gx-primary, #6366f1), var(--gx-ring, 0 0 0 3px rgba(99, 102, 241, .12)); }
   #bdf-root .bdf-people-list { overflow-y: auto; overscroll-behavior: contain; max-height: 260px; display: grid; gap: 1px; min-height: 0; }
   #bdf-root .bdf-people-opt {
     display: flex;
@@ -5154,7 +5219,8 @@
           dz.__bdfUploadTracked = true;
           BDF.__upOkN = BDF.__upOkN || {};
           if (!BDF.__upOkN[fieldKey]) BDF.__upOkN[fieldKey] = 0;
-          dz.on("success", () => {
+          dz.on("success", (f) => {
+            if (f && BDF.__uploadWait) BDF.__uploadWait.gecen.add(bdf_yukAnahtar(f));   // YUKLEME-EKSIK: a file added again and through is not missing
             BDF.__upDoneAt = BDF.__upDoneAt || {};
             BDF.__upDoneAt[fieldKey] = Date.now();
             // BULK: Bubble yüklenen dosyayı hemen Dropzone'dan siler; kaç dosyanın yüklendiği bu sayaçtan okunur.
@@ -5162,6 +5228,7 @@
             BDF.__upOkN[fieldKey] = Number(BDF.__upOkN[fieldKey] || 0) + 1;
           });
           dz.on("uploadprogress", () => { BDF.__upProgressAt = Date.now(); });
+          dz.on("addedfile", (f) => { if (f instanceof File) bdf_toastBirak(); });   // the person acted on "did not upload"
         } catch (_) { }
       }
 
@@ -5190,21 +5257,80 @@
       function bdf_uploadWaitLabel() {
         const w = BDF.__uploadWait;
         if (!w) return "";
-        return w.files > 0 ? `Uploading ${w.files} file${w.files === 1 ? "" : "s"}...` : "Finishing upload...";
+        return w.files > 0
+          ? bdf_stageT(`Uploading ${w.files} file${w.files === 1 ? "" : "s"}...`, `${w.files} dosya yükleniyor...`)
+          : bdf_stageT("Finishing upload...", "Yükleme bitiyor...");
+      }
+
+      // YUKLEME-EKSIK (30.12): a failed upload counted as "finished", so the waiting "Claim Hazırla" started by itself with no documents and
+      // the form emptied, file list included. The wait only delays the person's press; when a file failed meanwhile (or uploaded and its
+      // address never came, so the field is still empty) nothing is sent: the files are named and the next press goes on without them.
+      // A file that had failed before the press does not count, the person already saw it. Folder adding (BULK) has its own retry, and
+      // the automatic save of files added in view mode (oto) still saves what came.
+      const bdf_yukAnahtar = (f) => f.name + "|" + f.size;   // phone photos can all be called image.jpg
+      function bdf_yukHatalar() {
+        const out = [];
+        (document.getElementById("bdf-root") || document).querySelectorAll(".bubble-uploader-host").forEach((host) => {
+          const dz = bdf_findDropzoneInstance(host);
+          if (dz) (dz.files || []).forEach((f) => { if (f && f.status === "error") out.push(f); });
+        });
+        return out;
+      }
+
+      // true: told the person, the waiting press stops
+      function bdf_yuklemeEksik(w) {
+        if (w.oto || (window.__gxBulk && window.__gxBulk.running)) return false;
+        const kalan = bdf_yukHatalar().filter((f) => !w.eski.has(f) && !w.gecen.has(bdf_yukAnahtar(f)));
+        const n = kalan.length;
+        const gelmeyen = Object.keys(BDF.__upDoneAt || {}).some((k) => BDF.__upDoneAt[k] > w.at - BDF_UPLOAD_SYNC_GRACE_MS
+          && Number((BDF.__upSyncAt || {})[k] || 0) < BDF.__upDoneAt[k] && bdf_fieldFileCount(k) === 0);
+        // an action that needs documents never starts with none, whatever became of the uploads (same rule as at the press)
+        const need = w.what === "Your action" && !hasExistingBubbleData() ? BDF_ACTION_REQUIRES_FILES[String(selectedActionName || "").trim()] : "";
+        const bos = Boolean(need) && bdf_fieldFileCount(need) === 0;
+        if (!n && !gelmeyen && !bos) return false;
+        bdfFooterLockUntil = 0;   // the button is free again: the next press is the person's own decision
+        updateActionBarUi();
+        console.warn("[BDF] upload-wait: not sent, files are missing", { failed: n, notReceived: gelmeyen, none: bos });
+        const ad = kalan.slice(0, 3).map((f) => String(f.name || "file")).join(", ") + (n > 3 ? ", ..." : "");
+        if (hasExistingBubbleData()) {
+          // An existing record: only the press is held. What the person typed is saved now, else it was lost or written on the next record
+          // they opened.
+          const yaz = isEditPanelOpen && changedFieldKeys.size > 0 && !isFormSaving && w.uid === readCurrentUniqueId();
+          if (yaz) runSubmitFlow({ autosave: true, forceSubmit: true, trigger: "upload-missing", modeHint: "edit" });
+          const it = n === 1 ? "it" : "them", bitti = w.what === "Done";
+          bdf_footerMessage(bdf_stageT(
+            (n ? `${n} file${n === 1 ? "" : "s"} did not upload: {ad}. ` : "The uploaded files have not reached this form. ")
+              + (yaz ? "Your other changes were saved. " : "") + (w.what === "Your action" ? "The action did not start. " : "")
+              + (n ? `Add ${it} again, or press ${bitti ? "Done" : "the button"} again to go on without ${it}.` : `Check the file list, then press ${bitti ? "Done" : "the button"} again.`),
+            (n ? `${n} dosya yüklenemedi: {ad}. ` : "Yüklenen dosyalar forma ulaşmadı. ")
+              + (yaz ? "Diğer değişiklikleriniz kaydedildi. " : "") + (w.what === "Your action" ? "İşlem başlamadı. " : "")
+              + (n ? `Yeniden ekleyin ya da ${n === 1 ? "bu dosya" : "bu dosyalar"} olmadan sürdürmek için ${bitti ? "Tamam'a" : "düğmeye"} yeniden basın.` : `Dosya listesine bakın, sonra ${bitti ? "Tamam'a" : "düğmeye"} yeniden basın.`)), { ad, kal: true });
+        } else if (n) {
+          bdf_footerMessage(bos
+            ? bdf_stageT(`${n} file${n === 1 ? "" : "s"} did not upload: {ad}. Nothing was sent. Add ${n === 1 ? "it" : "them"} again first.`,
+              `${n} dosya yüklenemedi: {ad}. Hiçbir şey gönderilmedi. Önce yeniden ekleyin.`)
+            : bdf_stageT(`${n} file${n === 1 ? "" : "s"} did not upload: {ad}. Nothing was sent. Add ${n === 1 ? "it" : "them"} again, or press the button again to go on without ${n === 1 ? "it" : "them"}.`,
+              `${n} dosya yüklenemedi: {ad}. Hiçbir şey gönderilmedi. Yeniden ekleyin ya da ${n === 1 ? "bu dosya" : "bu dosyalar"} olmadan sürdürmek için düğmeye yeniden basın.`), { ad, kal: true });
+        } else if (gelmeyen) {
+          bdf_footerMessage(bdf_stageT("The uploaded files have not reached this form. Nothing was sent. Check the file list, then press the button again.",
+            "Yüklenen dosyalar forma ulaşmadı. Hiçbir şey gönderilmedi. Dosya listesine bakın, sonra düğmeye yeniden basın."), { kal: true });
+        } else bdf_dosyaIste(need);
+        return true;
       }
 
       // true: istek beklemeye alındı, çağıran durmalı. Bekleme sürerken gelen yeni istek öncekinin yerine geçer.
-      function bdf_deferUntilUploadsSettle(run, what) {
+      function bdf_deferUntilUploadsSettle(run, what, oto = false) {
         const st = bdf_pendingUploadStatus();
         if (!st.busy) return false;
         const fresh = !BDF.__uploadWait;
-        if (fresh) BDF.__uploadWait = { files: st.files, changedAt: Date.now() };
-        BDF.__uploadWait.run = run;
+        if (fresh) BDF.__uploadWait = { files: st.files, changedAt: Date.now(), at: Date.now(), uid: readCurrentUniqueId(), eski: new Set(bdf_yukHatalar()), gecen: new Set() };
+        Object.assign(BDF.__uploadWait, { run, what, oto });
         if (fresh) {
           const n = st.files;
+          const ne = bdf_stageT(what, { "Your action": "İşleminiz", "Creating the record": "Kayıt oluşturma", "Saving": "Kaydetme", "Done": "Bitirme" }[what] || what);
           bdf_showToast(n > 0
-            ? `Waiting for ${n} file${n === 1 ? "" : "s"} to finish uploading. ${what} will continue after that.`
-            : `Finishing the upload. ${what} will continue after that.`, "info");
+            ? bdf_stageT(`Waiting for ${n} file${n === 1 ? "" : "s"} to finish uploading. ${ne} will continue after that.`, `${n} dosyanın yüklenmesi bekleniyor. ${ne} bundan sonra sürecek.`)
+            : bdf_stageT(`Finishing the upload. ${ne} will continue after that.`, `Yükleme bitiyor. ${ne} bundan sonra sürecek.`), "info");
           console.log("[BDF] upload-wait start", { what, files: n, syncing: st.syncing });
           const tick = () => {
             const w = BDF.__uploadWait;
@@ -5216,7 +5342,7 @@
               if (Date.now() - lastMove > BDF_UPLOAD_STALL_MS) {
                 BDF.__uploadWait = null;
                 updateActionBarUi();
-                bdf_showToast("Uploads stopped responding. Check the files and try again.", "err");
+                bdf_footerMessage(bdf_stageT("Uploads stopped responding. Check the files and try again.", "Yükleme yanıt vermiyor. Dosyaları denetleyip yeniden deneyin."), { kal: true });
                 console.warn("[BDF] upload-wait gave up (no progress)", { files: s.files, syncing: s.syncing });
                 return;
               }
@@ -5226,6 +5352,7 @@
             }
             BDF.__uploadWait = null;
             updateActionBarUi();
+            if (bdf_yuklemeEksik(w)) return;
             console.log("[BDF] upload-wait done, continuing", { what });
             try { w.run(); } catch (e) { console.warn("[BDF] upload-wait run", e); }
           };
@@ -6048,14 +6175,14 @@
 #gx-bulk-card .gxb-act{display:flex;flex-direction:column;gap:4px;padding:0 16px 12px;color:#475569;font-size:12px;font-weight:500}
 #gx-bulk-card .gxb-act .gxb-wait{min-height:44px;display:flex;align-items:center;padding:0 12px;border:1px dashed #e2e8f0;border-radius:10px;color:#475569;font-size:14px}
 #gx-bulk-card .gxb-act select{min-height:44px;padding:0 12px;border:1px solid #e2e8f0;border-radius:10px;background:#fff;color:#0f172a;font:inherit;font-size:14px}
-#gx-bulk-card select:focus-visible{outline:2px solid var(--gx-ring,#6366f1);outline-offset:2px}
+#gx-bulk-card select:focus-visible{outline:2px solid var(--gx-primary,#6366f1);outline-offset:2px}
 #gx-bulk-card fieldset.gxb-acts{border:0;margin:0;min-width:0}
 #gx-bulk-card .gxb-acts legend{padding:0 0 4px;color:#475569;font-size:12px;font-weight:500}
 #gx-bulk-card .gxb-acts .gxb-req{color:#b45309}
 #gx-bulk-card .gxb-ao{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border:1px solid #e2e8f0;border-radius:10px;color:#0f172a;font-size:14px;cursor:pointer}
 #gx-bulk-card .gxb-ao.is-on{border-color:#6366f1;background:#eef2ff}
 #gx-bulk-card .gxb-ao input{width:18px;height:18px;margin:0;accent-color:#6366f1;flex:0 0 auto}
-#gx-bulk-card .gxb-ao input:focus-visible{outline:2px solid var(--gx-ring,#6366f1);outline-offset:2px}
+#gx-bulk-card .gxb-ao input:focus-visible{outline:2px solid var(--gx-primary,#6366f1);outline-offset:2px}
 #gx-bulk-card .gxb-ao>span:first-of-type{flex:1;min-width:0}
 #gx-bulk-card .gxb-last{color:#64748b;font-size:12px}
 #gx-bulk-card .gxb-f{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:12px 16px 16px}
@@ -6074,7 +6201,7 @@
 #gx-bulk-card .gxb-pill-t{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #gx-bulk-card.is-bg button{border-radius:999px}
 #gx-bulk-card.is-bg .gxb-bar{margin:4px 16px 6px 0;height:3px}
-#gx-bulk-card button:focus-visible,#gx-bulk-card input:focus-visible{outline:2px solid var(--gx-ring,#6366f1);outline-offset:2px}
+#gx-bulk-card button:focus-visible,#gx-bulk-card input:focus-visible{outline:2px solid var(--gx-primary,#6366f1);outline-offset:2px}
 .gx-bulk-parked{transform:translateX(calc(100% + 48px))!important;transition:transform .25s ease!important;pointer-events:none!important}
 .gx-bulk-parked.gx-bulk-parked-l{transform:translateX(calc(-100% - 48px))!important}
 #bdf-root.gx-bulk-locked{position:relative}
@@ -8152,7 +8279,7 @@
           if (!mountEl._bdfPlaceholder) {
             const ph = document.createElement("div");
             ph.className = "bubble-uploader-placeholder";
-            ph.textContent = "Preparing uploader…";
+            bdf_yazi(ph, "Preparing uploader…", "Yükleyici hazırlanıyor…");
             mountEl._bdfPlaceholder = ph;
             mountEl.innerHTML = "";
             mountEl.appendChild(ph);
@@ -8169,7 +8296,7 @@
         if (attempt >= 10) {
           try {
             if (mountEl._bdfPlaceholder && !mountEl.dataset.bdfTimeoutLogged) {
-              mountEl._bdfPlaceholder.textContent = "Attaches when visible";
+              bdf_yazi(mountEl._bdfPlaceholder, "Attaches when visible", "Görününce eklenir");
               mountEl.dataset.bdfTimeoutLogged = "1";
             }
             const now = Date.now();
@@ -8196,11 +8323,11 @@
             try {
               mountEl.dataset.bdfState = "error";
               if (mountEl._bdfPlaceholder && mountEl.contains(mountEl._bdfPlaceholder)) {
-                mountEl._bdfPlaceholder.textContent = "Uploader unavailable";
+                bdf_yazi(mountEl._bdfPlaceholder, "Uploader unavailable", "Yükleyici kullanılamıyor");
               } else {
                 const errLabel = document.createElement("div");
                 errLabel.className = "bubble-uploader-placeholder";
-                errLabel.textContent = "Uploader unavailable";
+                bdf_yazi(errLabel, "Uploader unavailable", "Yükleyici kullanılamıyor");
                 mountEl.appendChild(errLabel);
               }
             } catch (_) { }
@@ -8884,6 +9011,7 @@
           openActionMenu();
           return;
         }
+        bdf_toastBirak();
         if (bdf_deferUntilUploadsSettle(triggerSelectedAction, "Your action")) return;
         triggeredActionUniqueId = selectedActionId || "";
         emit("onActionTrigger", {
@@ -9020,6 +9148,56 @@
       var BDF_STAGE_TTL_MS = 60000;
       function bdf_stageTr() { try { return !!(window.__gxTr && window.__gxTr.lang === "tr"); } catch (_) { return false; } }
       function bdf_stageT(en, tr) { return bdf_stageTr() ? tr : en; }
+      // DIL-TAZE (30.12): the Turkish layer skips everything inside #dynamicForm (the customer's own words live there), so the form writes
+      // its own fixed text there itself. The layer may load after the form: both languages stay on the element and bdf_dilTaze rewrites
+      // them when the language changes. nitelik: an attribute (placeholder, title, aria-label) instead of the text.
+      var bdfDil = null;
+      function bdf_yazi(el, en, tr, nitelik) {
+        if (!el) return el;
+        const k = nitelik || "";
+        (el.__bdfYazi = el.__bdfYazi || {})[k] = [en, tr];
+        el.setAttribute("data-bdf-yazi", "");
+        const v = bdf_stageT(en, tr);
+        if (k) { if (el.getAttribute(k) !== v) el.setAttribute(k, v); }
+        else if (el.textContent !== v) el.textContent = v;
+        return el;
+      }
+      function bdf_dilTaze() {
+        const dil = bdf_stageTr();
+        if (dil === bdfDil) return;
+        bdfDil = dil;
+        (rootElement || document).querySelectorAll("[data-bdf-yazi]").forEach((el) => {
+          Object.keys(el.__bdfYazi || {}).forEach((k) => bdf_yazi(el, el.__bdfYazi[k][0], el.__bdfYazi[k][1], k));
+        });
+        bdf_renderCreateFooter();
+      }
+      // The form's own field warnings are kept in English (state.errors); only what is shown changes. A rule's own message
+      // (field.validate) is the customer's and stays as written.
+      function bdf_hataTr(en) {
+        const sabit = {
+          "Required approval is needed.": "Onay gerekli.",
+          "This field is required.": "Bu alan zorunlu.",
+          "Enter a valid email address.": "Geçerli bir e-posta adresi girin.",
+          "Enter a valid phone number.": "Geçerli bir telefon numarası girin.",
+          "URL must start with http(s)://.": "Adres http:// ya da https:// ile başlamalı.",
+          "Enter a valid number.": "Geçerli bir sayı girin.",
+          "Enter a value between 0 and 100.": "0 ile 100 arasında bir değer girin.",
+          "Invalid format.": "Biçim geçersiz.",
+          "Date format must be dd.mm.yyyy or yyyy-mm-dd.": "Tarih gg.aa.yyyy ya da yyyy-aa-gg biçiminde olmalı.",
+          "Enter a valid date.": "Geçerli bir tarih girin.",
+          "Time format must be HH:mm.": "Saat SS:dd biçiminde olmalı.",
+          "Date and time are required.": "Tarih ve saat gerekli."
+        }[en];
+        const m = sabit ? null : /^(Minimum|Maximum|At least|At most) (\S+?)( characters\.)?$/.exec(en);
+        if (!m) {   // the file warnings carry file names: only the fixed part around them changes
+          return sabit || String(en).replace(/: File is too large\./g, ": dosya çok büyük.").replace(/: Unsupported file type\./g, ": bu dosya türü desteklenmiyor.")
+            .replace(/(\d+) files? (?:was|were) not added: this field accepts up to (\d+) files\./, "$1 dosya eklenmedi: bu alan en çok $2 dosya alır.");
+        }
+        return (/^(Min|At l)/.test(m[1]) ? "En az " : "En çok ") + m[2] + (m[3] ? " karakter girin." : "");
+      }
+      function bdf_ozetYaz(n) {
+        bdf_yazi(summaryBox, `${n} field${n === 1 ? " is" : "s are"} missing or invalid.`, `${n} alan eksik ya da hatalı.`);
+      }
       function bdf_stageOff() { return !!window.__gxNoStage; }
       function bdf_stageRecordId() {
         var src = (window.BUBBLE_INPUTS || {}).BUBBLE_DATA_JSON;
@@ -9436,6 +9614,7 @@
       const BDF_FOOTER_COOLDOWN_MS = 10000;
       const BDF_ACTION_REQUIRES_FILES = { "Claim Hazırla": "Evraklar" };
       var bdfFooterLockUntil = 0;
+      var bdfFooterSentLock = -1;   // the press whose record went out: its buttons stay locked, but they no longer say "Saving…" beside "Record sent"
       // CLAIM-ONAY (23.11, mobil test 20.11: "Claim oluştururken hazırla tuşuna bastığımızda bir daha sorarsa daha iyi olur, yanlışlıkla
       // basılma şansı çok yüksek"): "Claim Hazırla" ilk basışta başlamaz; düğme BDF_ONAY_MS boyunca "Press again to start" olur, ikinci
       // basış başlatır. Süre dolunca düğme eski hâline döner. "Save only" tek basışta kalır. Kapatma: window.__bdfNoClaimOnay = true.
@@ -9472,23 +9651,44 @@
       }
 
       // Uyarı çubuğun içinde, düğmelerin üstünde (toast uzun formda görünür alanın dışına düşüyordu); 6 sn sonra kalkar.
+      // {ad} in the text: the customer's own words (file or field name), drawn as text and never translated. ok: good news, in green.
+      // kal: stays until the next press (the person may be looking away while the files upload).
       var bdfFooterMsgTimer = 0;
-      function bdf_footerMessage(text) {
+      function bdf_footerMessage(text, { ad = "", ok = false, kal = false } = {}) {
         const footer = byId("bdfCreateFooter");
-        if (!footer) { bdf_showToast(text, "err"); return; }
+        // an existing record has no footer (it is hidden there)
+        if (!footer || footer.hidden) { bdf_showToast(text.replace("{ad}", () => ad), ok ? "ok" : "err", kal ? 0 : 10000); return; }
         let m = byId("bdfCreateFooterMsg");
         if (!m || m.parentNode !== footer) {
           m = document.createElement("div");
           m.id = "bdfCreateFooterMsg";
-          m.setAttribute("role", "alert");
-          m.style.cssText = "flex-basis:100%;order:-1;font-size:13px;line-height:1.4;color:var(--gx-err,#dc2626);margin:0 0 6px;";
+          m.setAttribute("data-gx-notr", "1");   // written in the page's language here
+          m.style.cssText = "flex-basis:100%;order:-1;font-size:13px;line-height:1.4;margin:0 0 6px;overflow-wrap:anywhere;";
           footer.insertBefore(m, footer.firstChild);
         }
-        m.textContent = text;
+        m.setAttribute("role", ok ? "status" : "alert");
+        m.style.color = ok ? "#15803d" : "var(--gx-err,#dc2626)";
+        const [once, sonra] = text.split("{ad}");
+        m.textContent = once;
+        if (sonra !== undefined) {
+          const b = document.createElement("span");
+          b.setAttribute("translate", "no");
+          b.textContent = ad;
+          m.append(b, sonra);
+        }
         m.hidden = false;
         bdf_pinCreateFooter();
         if (bdfFooterMsgTimer) clearTimeout(bdfFooterMsgTimer);
-        bdfFooterMsgTimer = setTimeout(() => { m.hidden = true; bdf_pinCreateFooter(); }, 6000);
+        bdfFooterMsgTimer = kal ? 0 : setTimeout(bdf_footerMsgKapat, 6000);
+      }
+      function bdf_footerMsgKapat() {
+        if (bdfFooterMsgTimer) { clearTimeout(bdfFooterMsgTimer); bdfFooterMsgTimer = 0; }
+        const m = byId("bdfCreateFooterMsg");
+        if (m && !m.hidden) { m.hidden = true; bdf_pinCreateFooter(); }
+      }
+
+      function bdf_dosyaIste(alan) {
+        bdf_footerMessage(bdf_stageT('Upload files to "{ad}" first. A claim can\'t be prepared without documents.', 'Önce "{ad}" alanına dosya yükleyin. Claim belgesiz hazırlanamaz.'), { ad: alan });
       }
 
       function bdf_footerLocked() {
@@ -9500,9 +9700,10 @@
           try { console.log("[BDF] footer click ignored (saving / just saved)"); } catch (_) { }
           return;
         }
+        bdf_footerMsgKapat();
         const need = BDF_ACTION_REQUIRES_FILES[String(actionName || "").trim()];
         if (need && bdf_fieldFileCount(need) === 0) {
-          bdf_footerMessage(`Upload files to "${need}" first. A claim can't be prepared without documents.`);
+          bdf_dosyaIste(need);
           return;
         }
         const nm = String(actionName || "").trim();
@@ -9523,6 +9724,7 @@
       }
 
       function bdf_renderCreateFooter() {
+        if (_bdfToastKal && _bdfToastKal.uid !== readCurrentUniqueId()) bdf_toastBirak();
         const bdfCreateFooter = byId("bdfCreateFooter");
         if (!bdfCreateFooter) return;
         const options = (Array.isArray(actionOptions) ? actionOptions : [])
@@ -9541,6 +9743,7 @@
         }
         if (!show) {
           bdfCreateFooter.hidden = true;
+          bdf_footerMsgKapat();   // a message that stays belongs to the record that was on the screen
           return;
         }
         bdfCreateFooter.hidden = false;
@@ -9548,7 +9751,8 @@
         const uploadWaitLabel = bdf_uploadWaitLabel();
         const saving = !uploadWaitLabel && bdf_footerLocked();   // BOS-KAYIT
         const busy = Boolean(isWaitingForServerRefresh) || Boolean(uploadWaitLabel) || saving;
-        const busyLabel = isWaitingForServerRefresh ? "Loading…" : (uploadWaitLabel || (saving ? "Saving…" : ""));
+        const busyLabel = isWaitingForServerRefresh ? bdf_stageT("Loading…", "Yükleniyor…")
+          : (uploadWaitLabel || (saving && (isFormSaving || bdfFooterSentLock !== bdfFooterLockUntil) ? bdf_stageT("Saving…", "Kaydediliyor…") : ""));
 
         // Aksiyon listesi değişmediyse düğmeleri yeniden kurma; yalnız meşgul durumunu güncelle.
         const key = options.map((o) => `${o.id}|${o.name}`).join("¦");
@@ -9560,6 +9764,7 @@
             btn.type = "button";
             btn.className = i === 0 ? "bdf-cf-primary" : "bdf-cf-secondary";
             btn.dataset.label = String(option.name || option.id || "Action");
+            btn.setAttribute("translate", "no");   // the customer's own action name; the form writes its other states in the page's language
             btn.textContent = btn.dataset.label;
             btn.addEventListener("click", () => bdf_footerClick(() => selectActionAndTrigger(option), option.name));
             bdfCreateFooter.appendChild(btn);
@@ -9568,7 +9773,8 @@
           saveBtn.type = "button";
           saveBtn.className = options.length ? "bdf-cf-secondary" : "bdf-cf-primary";
           saveBtn.dataset.label = options.length ? "Save only" : "Create";
-          saveBtn.title = "Create the record without running an action";
+          bdf_yazi(saveBtn, "Create the record without running an action", "Kaydı eylem çalıştırmadan oluştur", "title");
+          saveBtn.dataset.labelTr = options.length ? "Yalnız kaydet" : "Oluştur";
           saveBtn.textContent = saveBtn.dataset.label;
           saveBtn.addEventListener("click", () => bdf_footerClick(() => triggerWithoutAction(), "Create"));
           bdfCreateFooter.appendChild(saveBtn);
@@ -9581,8 +9787,8 @@
           // Bekleme yazısı yalnız ilk (ana) düğmede görünür.
           const onay = !busy && bdf_onayBekliyor(btn.dataset.label);   // CLAIM-ONAY
           btn.classList.toggle("bdf-cf-onay", onay);
-          btn.textContent = (busy && i === 0 && busyLabel) ? busyLabel : (onay ? "Press again to start" : btn.dataset.label);
-          if (onay) btn.setAttribute("aria-label", `${btn.dataset.label}: press again to start`);
+          btn.textContent = (busy && i === 0 && busyLabel) ? busyLabel : (onay ? bdf_stageT("Press again to start", "Başlatmak için tekrar basın") : bdf_stageT(btn.dataset.label, btn.dataset.labelTr || btn.dataset.label));
+          if (onay) btn.setAttribute("aria-label", bdf_stageT(`${btn.dataset.label}: press again to start`, `${btn.dataset.label}: başlatmak için tekrar basın`));
           else btn.removeAttribute("aria-label");
         });
 
@@ -9598,7 +9804,9 @@
           document.addEventListener("scroll", schedulePin, { capture: true, passive: true });
           window.addEventListener("resize", schedulePin, { passive: true });
           if (typeof ResizeObserver !== "undefined" && formEl) {
-            try { new ResizeObserver(schedulePin).observe(formEl); } catch (_) { }
+            // The AI card is put above the form after the last pin and only pushes it down; the form's own size stays the same, so its
+            // parents are watched too (the buttons stayed below the screen until the first scroll).
+            try { const ro = new ResizeObserver(schedulePin); [formEl, formContainer, rootElement].forEach((el) => { if (el) ro.observe(el); }); } catch (_) { }
           }
           // Test kipi, düzenleme paneli gibi yollar çubukları stil ile gizler; alt çubuk onları izler.
           const mo = new MutationObserver(() => bdf_renderCreateFooter());
@@ -10077,10 +10285,6 @@
       }
       function bdf_calWeekdays() {
         return bdf_calTr() ? ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"] : ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-      }
-      function bdf_datePlaceholder(withTime) {
-        if (!bdf_calOn() || !bdf_calTr()) return withTime ? "DD.MM.YYYY HH:MM" : "DD.MM.YYYY";
-        return withTime ? "GG.AA.YYYY SS:DD" : "GG.AA.YYYY";
       }
 
       // Elle yazım: rakam + ayraç (. / - boşluk :) → "GG.AA.YYYY[ SS:DD]". Ayraçla kapanan tek haneli gün / ay / saat başına
@@ -11077,7 +11281,7 @@
           .filter((val) => typeof val === "string")
           .map((url) => ({
             url,
-            name: isDataUrl(url) ? (isPdfDataUrl(url) ? "file.pdf" : "image") : url.split("/").pop() || "file",
+            name: isDataUrl(url) ? (isPdfDataUrl(url) ? "file.pdf" : "image") : _bdfBaseName(url) || "file",   // shown as it was typed; the address stays as it is
             size: 0,
             type: isImageLike({ url }) ? "image/*" : isPdfDataUrl(url) ? "application/pdf" : "",
             lastModified: null,
@@ -12070,6 +12274,9 @@
         }
         return out;
       }
+      function bdf_bagTr(s) {
+        return { 'Open': 'Aç', 'Call': 'Ara', 'Email': 'E-posta', 'Open link in a new tab': 'Bağlantıyı yeni sekmede aç', 'Open WhatsApp chat': 'WhatsApp sohbetini aç', 'Call this number': 'Bu numarayı ara', 'Send an email': 'E-posta gönder' }[s] || s;
+      }
       function _bdfCreateLinkActionsHost() {
         var host = document.createElement('div');
         host.className = 'field-actions';
@@ -12094,8 +12301,8 @@
             var el = document.createElement('a');
             el.className = 'pill';
             el.href = href;
-            el.textContent = a.label;
-            el.setAttribute('aria-label', a.aria);
+            bdf_yazi(el, a.label, bdf_bagTr(a.label));
+            bdf_yazi(el, a.aria, bdf_bagTr(a.aria), 'aria-label');
             el.style.textDecoration = 'none';
             if (a.blank) { el.target = '_blank'; el.rel = 'noopener noreferrer'; }
             if (a.wa) { el.style.background = 'rgba(22, 163, 74, 0.12)'; el.style.color = '#15803d'; }
@@ -12385,8 +12592,8 @@
           search = document.createElement('input');
           search.type = 'text';
           search.className = 'field-input bdf-people-search';
-          search.placeholder = 'Search people';
-          search.setAttribute('aria-label', 'Search people');
+          bdf_yazi(search, 'Search people', 'Kişilerde ara', 'placeholder');
+          bdf_yazi(search, 'Search people', 'Kişilerde ara', 'aria-label');
           search.setAttribute('role', 'combobox');
           search.setAttribute('aria-autocomplete', 'list');
           search.setAttribute('aria-controls', listId);
@@ -12408,7 +12615,7 @@
             var doneBtn = document.createElement('button');
             doneBtn.type = 'button';
             doneBtn.className = 'secondary bdf-people-done';
-            doneBtn.textContent = 'Done';
+            bdf_yazi(doneBtn, 'Done', 'Tamam');
             doneBtn.addEventListener('click', function () { close(true); });
             foot.append(doneBtn);
             pop.append(foot);
@@ -12428,14 +12635,14 @@
           if (!ids.length) {
             var ph = document.createElement('span');
             ph.className = 'bdf-people-empty';
-            ph.textContent = editable ? 'Unassigned' : 'Empty';
+            bdf_yazi(ph, editable ? 'Unassigned' : 'Empty', editable ? 'Atanmamış' : 'Boş');
             chipsHost.append(ph);
           } else ids.forEach(function (id) { chipsHost.append(_bdfUserChip(id, field)); });
           var label = String(field.label || 'Person');
           var said = ids.map(function (id) {   // what the chips show, including the "You" / "Former" tags
             return _bdfUserShown(id, field) + (_bdfPeople.me && id === _bdfPeople.me ? ' (you)' : '') + (_bdfPeople.off.has(id) ? ' (former)' : '');
           }).join(', ');
-          face.setAttribute('aria-label', label + ': ' + (ids.length ? said : (editable ? 'Unassigned' : 'Empty')));
+          bdf_yazi(face, label + ': ' + (ids.length ? said : (editable ? 'Unassigned' : 'Empty')), label + ': ' + (ids.length ? said : (editable ? 'Atanmamış' : 'Boş')), 'aria-label');
         }
         function setActive(i) {
           var items = list ? list.querySelectorAll('.bdf-people-opt') : [];
@@ -12451,7 +12658,7 @@
           while (list.firstChild) list.removeChild(list.firstChild);
           var t = _bdfPeopleFold(term.trim()), n = 0;
           rows = [];
-          if (!t || _bdfPeopleFold('Unassigned').indexOf(t) >= 0 || _bdfPeopleFold('Nobody').indexOf(t) >= 0) rows.push({ id: '', name: 'Unassigned' });
+          if (!t || _bdfPeopleFold('Unassigned').indexOf(t) >= 0 || _bdfPeopleFold('Nobody').indexOf(t) >= 0 || (bdf_stageTr() && _bdfPeopleFold('Atanmamış').indexOf(t) >= 0)) rows.push({ id: '', name: 'Unassigned' });
           _bdfUserChoices(field, ids).forEach(function (c) {
             var shown = c.name || _bdfUserShown(c.id, field);
             if (t && _bdfPeopleFold(shown).indexOf(t) < 0 && !(c.id === _bdfPeople.me && 'you'.indexOf(t) === 0)) return;
@@ -12475,7 +12682,7 @@
               nav.textContent = '–';
               var nnm = document.createElement('span');
               nnm.className = 'bdf-user-name';
-              nnm.textContent = 'Unassigned';
+              bdf_yazi(nnm, 'Unassigned', 'Atanmamış');
               none.append(nav, nnm);
               item.append(none);
             }
@@ -12492,12 +12699,12 @@
           if (_bdfPeople.ask && !_bdfPeople.users.size && !_bdfUserOpts(field).length) msg = 'Loading your team…';
           else if (_bdfPeople.failed && !_bdfPeople.users.size && !_bdfUserOpts(field).length) msg = 'Could not load your team.';
           else if (t && !n) msg = 'No matching people';
-          status.textContent = msg;
+          status.textContent = bdf_stageT(msg, { 'Loading your team…': 'Ekibiniz yükleniyor…', 'Could not load your team.': 'Ekibiniz yüklenemedi.', 'No matching people': 'Eşleşen kişi yok' }[msg] || msg);
           if (msg === 'Could not load your team.') {
             var retry = document.createElement('button');
             retry.type = 'button';
             retry.className = 'ghost bdf-people-retry';
-            retry.textContent = 'Try again';
+            bdf_yazi(retry, 'Try again', 'Yeniden dene');
             retry.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
             retry.addEventListener('click', function () { _bdfPeopleEnsure(true); });
             status.append(' ', retry);
@@ -12851,7 +13058,7 @@
           #bdf-root .bdf-tp-eyebrow { font-size:9.5px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:#9aa4b2; margin:0 0 10px; }
           /* Source segmented (Manual / From a trigger) */
           #bdf-root .bdf-tp-seg { display:inline-flex; gap:3px; padding:3px; background:#f1f5f9; border-radius:11px; }
-          #bdf-root .bdf-tp-seg-btn { display:inline-flex; align-items:center; gap:7px; padding:8px 15px; border:none; background:transparent; color:#64748b; font-size:12px; font-weight:600; cursor:pointer; border-radius:8px; font-family:inherit; white-space:nowrap; transition:all .15s; }
+          #bdf-root .bdf-tp-seg-btn { display:inline-flex; align-items:center; gap:7px; padding:8px 15px; border:none; background:transparent; color:#64748b; font-size:12px; font-weight:600; cursor:pointer; border-radius:8px; font-family:inherit; white-space:nowrap; transition:background-color .15s, color .15s, box-shadow .15s; }
           #bdf-root .bdf-tp-seg-btn svg { width:14px; height:14px; opacity:.85; }
           #bdf-root .bdf-tp-seg-btn:hover:not(.active) { color:#475569; }
           #bdf-root .bdf-tp-seg-btn.active { background:#fff; color:#4338ca; box-shadow:0 1px 3px rgba(15,23,42,0.10), 0 0 0 1px rgba(67,56,202,0.06); }
@@ -14110,9 +14317,12 @@
         return true;
       }
       let _bdfToastTimer = null;
+      var _bdfToastKal = null;   // { uid } while a message stays until the next press (ms = 0)
       // Görünür toast; stil #bdf-root .bdf-toast kuralından gelir (inline cssText yok).
-      function bdf_showToast(message, kind = 'info') {
+      function bdf_showToast(message, kind = 'info', ms = 2800) {
         const safeKind = ['info', 'ok', 'err'].includes(kind) ? kind : 'info';
+        if (_bdfToastKal && ms && safeKind !== 'err') return;   // news of the app never replaces a message that waits for the person
+        _bdfToastKal = ms ? null : { uid: readCurrentUniqueId() };
         const host = formContainer || document.getElementById('formContainer') || document.getElementById('bdf-root') || document.body;
         let t = document.getElementById('bdf-test-toast');
         if (!t) {
@@ -14126,7 +14336,14 @@
         t.textContent = String(message ?? '');
         t.style.display = 'block';
         if (_bdfToastTimer) clearTimeout(_bdfToastTimer);
-        _bdfToastTimer = setTimeout(() => { if (t) t.style.display = 'none'; }, 2800);
+        _bdfToastTimer = ms ? setTimeout(() => { if (t) t.style.display = 'none'; }, ms) : null;
+      }
+      // the next press, a file added again or another record on the screen: the message that stays goes away
+      function bdf_toastBirak() {
+        if (!_bdfToastKal) return;
+        _bdfToastKal = null;
+        const t = document.getElementById('bdf-test-toast');
+        if (t) t.style.display = 'none';
       }
       function _bdfShowTestToast(msg) { bdf_showToast(msg, 'info'); }
 
@@ -15504,7 +15721,7 @@
               }
               #bdf-aiws-header .h-status {
                 margin-left: auto;
-                font-size: 10px; color: var(--gx-ink-3, #94a3b8);
+                font-size: 12px; color: var(--gx-ink-2, #475569);
                 font-weight: 500;
               }
               .bdf-aiws-slot {
@@ -15526,7 +15743,7 @@
                 flex: 1; min-width: 0;
               }
               #bdf-aiws-ai-msg .ai-msg-label {
-                color: var(--gx-primary, #6366f1); font-size: 10px; font-weight: 700;
+                color: var(--gx-primary-deep, #4f46e5); font-size: 12px; font-weight: 700;
                 letter-spacing: 0.07em; text-transform: uppercase;
                 margin-bottom: 4px;
               }
@@ -15571,7 +15788,7 @@
                 margin-bottom: 5px;
               }
               #bdf-aiws-input .input-label-text {
-                color: var(--gx-ink-3, #94a3b8); font-size: 10px; font-weight: 700;
+                color: var(--gx-ink-2, #475569); font-size: 12px; font-weight: 700;
                 letter-spacing: 0.07em; text-transform: uppercase;
               }
               #bdf-aiws-input textarea#bdf-user-note-input {
@@ -15588,14 +15805,14 @@
                 min-height: 44px; max-height: 240px;
                 transition: border-color 0.18s, background 0.18s, box-shadow 0.18s;
               }
-              #bdf-aiws-input textarea#bdf-user-note-input::placeholder { color: var(--gx-ink-3, #94a3b8); }
+              #bdf-aiws-input textarea#bdf-user-note-input::placeholder { color: var(--gx-ink-2, #475569); opacity: 1; }
               #bdf-aiws-input textarea#bdf-user-note-input:hover {
                 border-color: var(--gx-ink-3, #94a3b8);
               }
               #bdf-aiws-input textarea#bdf-user-note-input:focus {
                 border-color: var(--gx-primary, #6366f1);
                 background: var(--gx-surface, #ffffff);
-                box-shadow: var(--gx-ring, 0 0 0 3px rgba(99,102,241,0.12));
+                box-shadow: 0 0 0 1px var(--gx-primary, #6366f1), var(--gx-ring, 0 0 0 3px rgba(99,102,241,0.12));
               }
 
               @keyframes bdf-aiws-pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.78; } }
@@ -15650,7 +15867,7 @@
                   <span class="think-spark">✨</span>
                   <div>
                     <div class="think-text">Thinking<span class="think-dots"></span></div>
-                    <div style="color:var(--gx-ink-3, #94a3b8); font-size:11px; margin-top:2px;">Analyzing your request — please wait.</div>
+                    <div style="color:var(--gx-ink-3t, #64748b); font-size:11px; margin-top:2px;">Analyzing your request — please wait.</div>
                   </div>
                 </div>
               `;
@@ -16251,6 +16468,13 @@
           return Array.isArray(v) ? v.filter(Boolean).length : 0;
         } catch (_) { return 0; }
       }
+      // EVRAK-KISA: the files a field had and whether its list was opened, kept while the same record is open (also when the form is redrawn)
+      var bdfDosyaGor = null;
+      function bdf_dosyaGor(key) {
+        const id = readCurrentUniqueId();
+        if (!bdfDosyaGor || bdfDosyaGor.id !== id) bdfDosyaGor = { id, alan: {} };
+        return bdfDosyaGor.alan[key] || (bdfDosyaGor.alan[key] = { adresler: [], hepsi: false });
+      }
       function bdf_klasorBaslik(wrapper, field) {
         if (!wrapper || !field) return;
         wrapper.classList.add("bdf-klasor");
@@ -16259,16 +16483,17 @@
           bas = document.createElement("div");
           bas.className = "bdf-klasor-bas";
           const t = document.createElement("div"); t.className = "bdf-klasor-t";
-          const ad = document.createElement("span"); ad.className = "bdf-klasor-ad"; ad.textContent = "Document folder";
+          const ad = document.createElement("span"); ad.className = "bdf-klasor-ad"; bdf_yazi(ad, "Document folder", "Belge klasörü");
           const n = document.createElement("span"); n.className = "bdf-klasor-n";
           const not = document.createElement("div"); not.className = "bdf-klasor-not";
-          not.textContent = "All documents of this file. Add new ones any time: they are saved as soon as they upload, only the new ones are read and the claim is completed.";
+          bdf_yazi(not, "All documents of this file. Add new ones any time: they are saved as soon as they upload, only the new ones are read and the claim is completed.",
+            "Bu dosyanın bütün belgeleri. İstediğiniz zaman yenisini ekleyin: yüklenir yüklenmez kaydedilir, yalnız yeniler okunur ve claim tamamlanır.");
           t.append(ad, n); bas.append(t, not);
           wrapper.insertBefore(bas, wrapper.firstChild);
         }
         const n = bdf_klasorSayi(field);
         const ne = bas.querySelector(".bdf-klasor-n");
-        if (ne) ne.textContent = n ? `${n} document${n === 1 ? "" : "s"}` : "";
+        if (ne) bdf_yazi(ne, n ? `${n} document${n === 1 ? "" : "s"}` : "", n ? `${n} belge` : "");
       }
       // düzenleme panelinde sabit yuva (#bdfKlasorPin, aşama düzeninin hemen üstü); alanın güncel sarmalayıcısı oraya taşınır ve aşama
       // alanlarındaki dosya alanlarıyla aynı yoldan Bubble yükleyicisine bağlanır. Alan yoksa yuva boşalır ve gizlenir.
@@ -16474,9 +16699,9 @@
             BDF.__gorunumKaydetT = 0;
             if (isEditPanelOpen || !changedFieldKeys.size) return;
             if (isFormSaving) { BDF.__gorunumKaydetT = setTimeout(kaydet, 1500); return; }
-            if (bdf_deferUntilUploadsSettle(() => bdf_gorunumDosyaKaydet(key), "Saving")) return;
+            if (bdf_deferUntilUploadsSettle(() => bdf_gorunumDosyaKaydet(key), "Saving", true)) return;
             console.log("[BDF] GORUNUM-DOSYA-KAYDET: saving the files added in view mode", { fieldKey: key });
-            bdf_showToast("Saving the new documents...", "info");
+            bdf_showToast(bdf_stageT("Saving the new documents...", "Yeni belgeler kaydediliyor..."), "info");
             runSubmitFlow({ autosave: true, forceSubmit: true, trigger: "view-file-add", modeHint: getSubmitModeHint() });
           }, 1200);
         } catch (e) { console.warn("[BDF] view-file-add", e); }
@@ -17213,7 +17438,13 @@
         }
         if (success && shouldResetAfterSubmit({ autosave })) {
           try { bdf_bulkMarkSubmitted(); } catch (_) { }
+          bdfFooterSentLock = bdfFooterLockUntil;
           resetFormAfterSuccessfulSubmit();
+          // The form only empties; say that the record went out ("sent": Bubble has it, the server has not answered yet)
+          if (!(window.__gxBulk && window.__gxBulk.running)) {
+            bdf_footerMessage(bdf_stageT("Record sent. The form is ready for a new one.", "Kayıt gönderildi. Form yeni kayıt için hazır."), { ok: true });
+            bdf_renderCreateFooter();
+          }
         }
         flushPendingIncomingAfterSubmit();
         flushQueuedStartCloseAutosave();
@@ -17262,6 +17493,7 @@
             return;
           }
           BDF.__lastManualSubmitAt = nowTs;
+          bdf_toastBirak();
         }
         if (isWaitingForServerRefresh && !autosave && !forceSubmit) {
           traceAutosave("runSubmitFlow:skip-waiting-server-refresh", { trigger });
@@ -17364,7 +17596,7 @@
           const invalidCount = Object.values(state.validMap).filter((val) => !val).length;
           if (invalidCount > 0) {
             summaryBox.style.display = "block";
-            summaryBox.textContent = `${invalidCount} fields are missing or invalid.`;
+            bdf_ozetYaz(invalidCount);
           } else {
             summaryBox.style.display = "none";
           }
@@ -18105,6 +18337,7 @@
             if (typeof window.__bdfActiveEvaluateUniqueIdTransition === "function") window.__bdfActiveEvaluateUniqueIdTransition();
           } catch (_) { }
           try { if (typeof window.__bdfActiveAiRunTick === "function") window.__bdfActiveAiRunTick(); } catch (_) { }
+          try { bdf_dilTaze(); } catch (_) { }
         }, 300);
       }
 
@@ -19261,7 +19494,7 @@
           const applyAiBtn = document.createElement("button");
           applyAiBtn.type = "button";
           applyAiBtn.className = "pill";
-          applyAiBtn.textContent = "Use AI value";
+          bdf_yazi(applyAiBtn, "Use AI value", "AI değerini kullan");
           applyAiBtn.style.display = "none";
           applyAiBtn.addEventListener("click", () => {
             const aiValue = aiData[field.key];
@@ -19277,7 +19510,7 @@
           const revertAiBtn = document.createElement("button");
           revertAiBtn.type = "button";
           revertAiBtn.className = "pill";
-          revertAiBtn.textContent = "Use AI value";
+          bdf_yazi(revertAiBtn, "Use AI value", "AI değerini kullan");
           revertAiBtn.style.display = "none";
           revertAiBtn.addEventListener("click", () => {
             if (isEmptyValue(aiData[field.key])) return;
@@ -19392,7 +19625,8 @@
             inputEl.className = "field-input";
             inputEl.id = `field-${field.key}`;
             inputEl.setAttribute("aria-describedby", `error-${field.key}`);
-            inputEl.placeholder = field.placeholder || "Empty";
+            if (field.placeholder) inputEl.placeholder = field.placeholder;
+            else bdf_yazi(inputEl, "Empty", "Boş", "placeholder");
             if (field.type === "password") inputEl.type = "password";
             if (field.type === "email") inputEl.type = "email";
             if (field.type === "url") inputEl.type = "url";
@@ -19493,7 +19727,8 @@
             inputEl.className = "field-input";
             inputEl.id = `field-${field.key}`;
             inputEl.setAttribute("aria-describedby", `error-${field.key}`);
-            inputEl.placeholder = field.placeholder || "Empty";
+            if (field.placeholder) inputEl.placeholder = field.placeholder;
+            else bdf_yazi(inputEl, "Empty", "Boş", "placeholder");
             inputEl.value = effectiveInitial || "";
             if (textareaLinkHost) _bdfUpdateFieldLinkActions(field, effectiveInitial, textareaLinkHost);
             setValue = (value) => {
@@ -19535,7 +19770,7 @@
               select.innerHTML = "";
               const emptyOption = document.createElement("option");
               emptyOption.value = "";
-              emptyOption.textContent = "Empty";
+              bdf_yazi(emptyOption, "Empty", "Boş");
               select.append(emptyOption);
               const groups = {};
               (field.options || []).forEach((opt) => {
@@ -19580,7 +19815,7 @@
               if (v && !Array.from(select.options).some((opt) => opt.value === v)) {
                 const extra = document.createElement("option");
                 extra.value = v;
-                extra.textContent = `${v} (not in list)`;
+                bdf_yazi(extra, `${v} (not in list)`, `${v} (listede yok)`);
                 extra.setAttribute("data-bdf-not-in-list", "1");
                 select.append(extra);
               }
@@ -19619,12 +19854,13 @@
             };
             const renderOptions = () => {
               optionsWrapper.innerHTML = "";
+              optionsWrapper.classList.toggle("is-uzun", (field.options || []).length > 8);
               if ((field.options || []).length > 8) {
                 const filterInput = document.createElement("input");
                 filterInput.type = "text";
                 filterInput.className = "field-input multiselect-filter";
-                filterInput.placeholder = "Filter options";
-                filterInput.setAttribute("aria-label", "Filter options");
+                bdf_yazi(filterInput, "Filter options", "Seçenekleri filtrele", "placeholder");
+                bdf_yazi(filterInput, "Filter options", "Seçenekleri filtrele", "aria-label");
                 filterInput.value = multiFilterTerm;
                 filterInput.addEventListener("input", () => {
                   multiFilterTerm = filterInput.value;
@@ -19668,7 +19904,7 @@
                 const removeBtn = document.createElement("button");
                 removeBtn.type = "button";
                 removeBtn.textContent = "×";
-                removeBtn.setAttribute("aria-label", `Remove ${opt ? opt.label : val}`);
+                bdf_yazi(removeBtn, `Remove ${opt ? opt.label : val}`, `Kaldır: ${opt ? opt.label : val}`, "aria-label");
                 removeBtn.addEventListener("click", () => {
                   selectedValues = selectedValues.filter((v) => v !== val);
                   renderChips();
@@ -19695,7 +19931,8 @@
             dateInput.className = "field-input is-date-input";
             dateInput.id = `field-${field.key}`;
             dateInput.setAttribute("aria-describedby", `error-${field.key}`);
-            dateInput.placeholder = field.placeholder || bdf_datePlaceholder(false);
+            if (field.placeholder) dateInput.placeholder = field.placeholder;
+            else bdf_yazi(dateInput, "DD.MM.YYYY", bdf_calOn() ? "GG.AA.YYYY" : "DD.MM.YYYY", "placeholder");
             dateInput.autocomplete = "off";
             dateInput.inputMode = "numeric";
             inputEl = dateInput;
@@ -19832,7 +20069,8 @@
             datetimeInput.className = "field-input is-date-input";
             datetimeInput.id = `field-${field.key}`;
             datetimeInput.setAttribute("aria-describedby", `error-${field.key}`);
-            datetimeInput.placeholder = field.placeholder || bdf_datePlaceholder(true);
+            if (field.placeholder) datetimeInput.placeholder = field.placeholder;
+            else bdf_yazi(datetimeInput, "DD.MM.YYYY HH:MM", bdf_calOn() ? "GG.AA.YYYY SS:DD" : "DD.MM.YYYY HH:MM", "placeholder");
             datetimeInput.autocomplete = "off";
             datetimeInput.inputMode = "numeric";
             inputEl = datetimeInput;
@@ -20073,7 +20311,8 @@
             timeInput.className = "field-input";
             timeInput.id = `field-${field.key}`;
             timeInput.setAttribute("aria-describedby", `error-${field.key}`);
-            timeInput.placeholder = field.placeholder || "HH:MM";
+            if (field.placeholder) timeInput.placeholder = field.placeholder;
+            else bdf_yazi(timeInput, "HH:MM", "SS:DD", "placeholder");
             timeInput.inputMode = "numeric";
             inputEl = timeInput;
 
@@ -20193,8 +20432,9 @@
             const maxFiles = bdf_getUploaderMaxFiles(field, allowMultiple);
             // FOLDER-UP: çoklu alanda masaüstünde klasör de alınır (sürükle-bırak + "Choose a folder").
             const folderPicking = allowMultiple && bdf_canPickFolders();
-            const dropPrompt = folderPicking ? "Drop files or a folder, or tap to upload" : "Drop a file or tap to upload";
-            drop.textContent = dropPrompt;
+            const dropPrompt = folderPicking ? ["Drop files or a folder, or tap to upload", "Dosya ya da klasör bırakın veya yüklemek için dokunun"]
+              : ["Drop a file or tap to upload", "Bir dosya bırakın veya yüklemek için dokunun"];
+            bdf_yazi(drop, ...dropPrompt);
 
             // submit aşamasında limit uygulamak için sakla
             state.externalUploaderAllowMultipleByField[field.key] = Boolean(allowMultiple);
@@ -20242,7 +20482,8 @@
                 meta.className = "file-meta";
                 // F15: file names are text, never markup (a name like <img onerror=…>.png must not run).
                 const metaName = document.createElement("strong");
-                metaName.textContent = String(file.name ?? "");
+                metaName.setAttribute("translate", "no");
+                metaName.title = metaName.textContent = String(file.name ?? "");
                 const metaSize = document.createElement("span");
                 // 27.11 test: 1 KB files showed "0 KB", then "0 B": an uploaded file's entry often carries no size. Shown only when known.
                 { const by = Number(file.size) || Number(file.raw && file.raw.size) || Number(file.file && file.file.size) || 0; metaSize.textContent = !by ? "" : by < 1024 ? `${by} B` : by < 1048576 ? `${Math.round(by / 1024)} KB` : `${(by / 1048576).toFixed(1)} MB`; }
@@ -20253,6 +20494,8 @@
                   thumbWrap.className = "file-thumb-wrap";
                   const thumb = document.createElement("img");
                   thumb.className = isImageGrid ? "file-thumb large" : "file-thumb";
+                  thumb.loading = "lazy";
+                  thumb.decoding = "async";
                   thumb.src = file.preview || file.url || "";
                   thumb.alt = file.name || "image";
                   const overlay = document.createElement("div");
@@ -20280,7 +20523,7 @@
                     const previewBtn = document.createElement("button");
                     previewBtn.type = "button";
                     previewBtn.className = "preview-btn";
-                    previewBtn.textContent = "Preview";
+                    bdf_yazi(previewBtn, "Preview", "Önizleme");
                     previewBtn.addEventListener("click", () => openFilePreview(_bdfHrefForUrl(file.url)));
                     left.append(previewBtn);
                   }
@@ -20291,7 +20534,23 @@
                 removeBtn.type = "button";
                 removeBtn.className = "file-remove";
                 removeBtn.textContent = "×";
+                bdf_yazi(removeBtn, `Remove ${file.name}`, `Kaldır: ${file.name}`, "aria-label");
                 removeBtn.addEventListener("click", () => {
+                  // EVRAK-SOR (30.12): closing the panel saves, so one stray tap took a document off the record. A file that is already
+                  // uploaded asks once, the same way as "Clear" (second press within 3 s).
+                  if (file.url && removeBtn.dataset.confirm !== "1") {
+                    removeBtn.dataset.confirm = "1";
+                    removeBtn.classList.add("is-danger");
+                    bdf_yazi(removeBtn, "Remove?", "Kaldırılsın mı?");
+                    bdf_yazi(removeBtn, `Press again to remove ${file.name}`, `Kaldırmak için yeniden basın: ${file.name}`, "aria-label");
+                    setTimeout(() => {
+                      delete removeBtn.dataset.confirm;
+                      removeBtn.classList.remove("is-danger");
+                      bdf_yazi(removeBtn, "×", "×");
+                      bdf_yazi(removeBtn, `Remove ${file.name}`, `Kaldır: ${file.name}`, "aria-label");
+                    }, 3000);
+                    return;
+                  }
                   console.log("[BDF] internal-remove-btn clicked:", { fieldKey: field.key, idx, fileUrl: file.url, bufferSizeBefore: files.length });
                   state.fileBuffers[field.key] = files.filter((_, fileIdx) => fileIdx !== idx);
                   renderFiles();
@@ -20338,6 +20597,29 @@
 
                 list.append(row);
               });
+
+              // EVRAK-KISA (30.12): 42 documents pushed the first field five screens down. Six are drawn and the rest wait behind one button;
+              // when a file is added the list opens itself, so it is never hidden. Only drawing: every file stays in the record.
+              const gor = bdf_dosyaGor(field.key);
+              const adresler = files.map((f) => f && (f.url || f.name));
+              // the same list with more in it (0 -> 42 on opening and another record's list are not additions)
+              if (gor.adresler.length && adresler.length > gor.adresler.length && gor.adresler.every((u) => adresler.includes(u))) gor.hepsi = true;
+              gor.adresler = adresler;
+              if (files.length > 8 && !gor.hepsi) {
+                Array.from(list.children).slice(6).forEach((x) => { x.style.display = "none"; });
+                const hepsi = document.createElement("button");
+                hepsi.type = "button";
+                hepsi.className = "file-folder-btn file-show-all";
+                bdf_yazi(hepsi, `Show all ${files.length} files`, `${files.length} dosyanın tümünü göster`);
+                hepsi.addEventListener("click", (event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  gor.hepsi = true;
+                  renderFiles();
+                  try { list.children[6].querySelector("button").focus({ preventScroll: true }); } catch (_) { }
+                });
+                list.append(hepsi);
+              }
             };
 
             const handleFilesNow = async (fileList) => {
@@ -20423,8 +20705,9 @@
               // 30.07: sınır aşımı GÖRÜNÜR olmalı — eskiden 16 dosyanın 6'sı iz bırakmadan
               // atılıyordu, ajan da "evrak yok" sanıyordu. Değer SİLİNMEZ (setFieldValue yok),
               // yalnız hata şeridinde bildirilir.
+              if (accepted.length) bdf_dosyaGor(field.key).hepsi = true;   // EVRAK-KISA
               if (capSkipped > 0) {
-                const capMsg = `${capSkipped} file(s) were not added — this field accepts up to ${maxFiles} files.`;
+                const capMsg = `${capSkipped} file${capSkipped === 1 ? " was" : "s were"} not added: this field accepts up to ${maxFiles} files.`;
                 state.errors[field.key] = state.errors[field.key] ? `${state.errors[field.key]} ${capMsg}` : capMsg;
                 console.warn(`[BDF] file cap: "${field.key}" — ${capSkipped} dosya ${maxFiles} sınırına takıldı`);
               }
@@ -20715,7 +20998,8 @@
                 const folderBtn = document.createElement("button");
                 folderBtn.type = "button";
                 folderBtn.className = "file-folder-btn";
-                folderBtn.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Choose a folder</span>';
+                folderBtn.innerHTML = '<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span></span>';
+                bdf_yazi(folderBtn.lastElementChild, "Choose a folder", "Klasör seçin");
                 folderBtn.addEventListener("click", (event) => {
                   event.preventDefault();
                   event.stopPropagation();
@@ -20843,7 +21127,7 @@
 
               const ph = document.createElement("div");
               ph.className = "bubble-uploader-placeholder";
-              ph.textContent = dropPrompt;
+              bdf_yazi(ph, ...dropPrompt);
               externalMount._bdfPlaceholder = ph;
               externalMount.appendChild(ph);
 
@@ -21136,7 +21420,7 @@
           return;
         }
         const error = state.errors[field.key] || "";
-        errorText.textContent = error;
+        bdf_yazi(errorText, error, bdf_hataTr(error));
         if (error) {
           control.classList.add("invalid");
         } else {
@@ -21154,7 +21438,7 @@
           if (summaryBox && summaryBox.style.display !== "none") {
             const invalidCount = Object.keys(state.validMap || {}).filter((key) => !state.validMap[key]).length;
             if (invalidCount > 0) {
-              summaryBox.textContent = `${invalidCount} fields are missing or invalid.`;
+              bdf_ozetYaz(invalidCount);
             } else {
               summaryBox.style.display = "none";
             }
@@ -21270,6 +21554,7 @@
             .map(([k, v]) => [k, Array.from(v)])
         );
         console.trace("[BDF] resetAllStores called | removedUrlsBefore:", JSON.stringify(_removedBeforeReset));
+        bdf_footerMsgKapat();
         humanData = {};
         aiData = {};
         aiExplicitFieldKeys = new Set();
@@ -21388,6 +21673,7 @@
 
         bdf_bindDomListenerOnce(toggleInlineEditBtn, "toggleInlineEditClick", "click", (event) => {
           event.preventDefault();
+          bdf_toastBirak();
           if (isEditPanelOpen && bdf_klasorDone()) return;   // EVRAK-DONE: klasöre eklenen dosyalar önce kaydedilir
           setInlineEditPanelOpen(!isEditPanelOpen);
         });
@@ -21520,7 +21806,7 @@
         if (invalidCount > 0) {
           if (summaryBox) {
             summaryBox.style.display = "block";
-            summaryBox.textContent = `${invalidCount} fields are missing or invalid.`;
+            bdf_ozetYaz(invalidCount);
           }
           if (String(state.config.requiredPolicy || "strict") === "strict") { focusFirstInvalid(); return; }
         } else if (summaryBox) {
@@ -22306,6 +22592,7 @@
             return;
           }
 
+          if (urls.some((u) => !currentUrls.includes(u))) bdf_dosyaGor(key).hepsi = true;   // EVRAK-KISA: the person added a file
           // URL tabanlı güncelleme: staging'i temizle, buffers'ı URL preview'e çevir
           state.fileStaging[key] = [];
           state.fileBuffers[key] = parseInitialFiles(allowMultiple ? urls : urls[0] || "", allowMultiple, field);
@@ -22818,7 +23105,7 @@
 
     #bdf-root .gx-cal .picker-weekday {
       font-size: 0.7rem;
-      color: var(--gx-ink-3, #94a3b8);
+      color: var(--gx-ink-3t, #64748b);
       padding: 2px 0 4px;
     }
 
@@ -23404,7 +23691,35 @@
 
     #bdf-root .field-search-input:focus {
       border-color: var(--gx-primary, #6366f1) !important;
-      box-shadow: var(--gx-ring, 0 0 0 3px rgba(99, 102, 241, .12)) !important;
+      box-shadow: 0 0 0 1px var(--gx-primary, #6366f1), var(--gx-ring, 0 0 0 3px rgba(99, 102, 241, .12)) !important;
+    }
+  </style>
+
+  <style data-bdf-dokunma-hareket>
+    /* DOKUNMA (30.12): a phone needs 44 px to hit the right option, link or document. Up to eight options are all shown; a longer list
+       has its own search box and scrolls. */
+    @media (hover: none) and (pointer: coarse) {
+      #bdf-root .field-control .multiselect-options { gap: 0; max-height: none; }
+      #bdf-root .field-control .multiselect-options.is-uzun { max-height: 264px; }
+      #bdf-root .field-control .multiselect-option { min-height: 44px; align-items: center; }
+      #bdf-root .multiselect-option input[type="checkbox"], #bdf-root .field-control.toggle input[type="checkbox"] { width: 20px; height: 20px; flex: 0 0 auto; }
+      #bdf-root .field-control.toggle { position: relative; min-height: 44px; }
+      #bdf-root .field-control.toggle input[type="checkbox"]::after { content: ""; position: absolute; left: -12px; top: 0; width: 44px; height: 44px; }
+      #bdf-root a.pill { min-height: 44px; padding: 0 14px; font-size: 13px; }
+      #bdf-root .field-control .chip-row { row-gap: 8px; }
+      #bdf-root .field-control .chip { min-height: 36px; }
+      #bdf-root .field-control .chip button { position: relative; min-width: 28px; min-height: 28px; }
+      #bdf-root .field-control .chip button::after { content: ""; position: absolute; inset: -8px; }
+      #bdf-root .file-item .preview-btn, #bdf-root .file-remove, #bdf-root .file-folder-btn { min-width: 44px; min-height: 44px; }
+      #bdf-root .file-item .preview-btn { padding: 4px 10px; font-size: 12px; }
+      #bdf-root .bdf-create-footer button { min-height: 44px; }
+    }
+    /* Reduced motion: nothing slides or pulses. The spinner only turns slowly, so waiting still looks like waiting. */
+    @media (prefers-reduced-motion: reduce) {
+      #bdf-root .search-transition, #bdf-root .edit-skeleton-row, #bdf-root .edit-stage-fields-skeleton .line, #bdf-root .bdf-test-spark,
+      #bdf-root .bdf-test-dots::after, #bdf-root .think-spark, #bdf-root .think-dots::after, #bdf-aiws-thinking[data-active="1"] { animation: none !important; }
+      #bdf-root .edit-mode-spinner, #bdf-root .bdf-tp-state .spin, #bdf-root .bdf-tp-refresh.spinning svg { animation-duration: 2s !important; }
+      #bdf-root .bdf-people-caret { transition: none; }
     }
   </style>
 
@@ -23428,7 +23743,7 @@
     #bdf-root .action-main.has-stage .action-split { min-width: 0; flex: 0 1 auto; }
     #bdf-root .action-main.has-stage .action-trigger-btn { min-width: 0; }
     #bdf-root button.bdf-stage-chip:hover:not(:disabled) { background: #e0e7ff; }
-    #bdf-root button.bdf-stage-chip:focus-visible { outline: none; box-shadow: var(--gx-ring, 0 0 0 3px rgba(99,102,241,.25)); }
+    #bdf-root button.bdf-stage-chip:focus-visible { outline: 2px solid var(--gx-primary, #6366f1); outline-offset: 2px; }
     #bdf-root button.bdf-stage-chip:disabled { cursor: default; opacity: 1; }
     #bdf-root button.bdf-stage-chip.is-static .bdf-stage-chip-caret { display: none; }
     #bdf-root .bdf-stage-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -23524,7 +23839,10 @@
       var g = W.__gxFormOpen;
       var name = (id && g && g.id === id && g.title) ? g.title : (id ? fieldName() : '');
       var isNew = !id;
-      if (isNew) name = 'New record';
+      var tr = !!(W.__gxTr && W.__gxTr.lang === 'tr');   // the layer skips the head (record names live there)
+      if (isNew) name = tr ? 'Yeni kayıt' : 'New record';
+      var kicker = head.querySelector('.bdf-rec-kicker'), kt = tr ? 'Kayıt' : 'Record';
+      if (kicker && kicker.textContent !== kt) kicker.textContent = kt;
       var key = id + '|' + name;
       if (key === lastKey) return;
       var changedRecord = !lastKey || lastKey.split('|')[0] !== id;

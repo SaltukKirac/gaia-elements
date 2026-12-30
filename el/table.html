@@ -13,6 +13,7 @@
   --gx-primary-deep: #4f46e5;
   --gx-grad: linear-gradient(135deg, #6366f1, #8b5cf6);
   --gx-ink: #0f172a;  --gx-ink-2: #475569;  --gx-ink-3: #94a3b8;
+  --gx-ink-3t: #64748b;   /* 30.12: quiet text that must be read (4.76:1 on white); --gx-ink-3 is for lines and icons */
   --gx-line: #e2e8f0; --gx-line-soft: #eef2f7;
   --gx-bg: #f8fafc;   --gx-surface: #ffffff; --gx-field: #f6f7f9;
   --gx-ok: #16a34a;   --gx-ok-bg: #f0fdf4;
@@ -104,6 +105,9 @@
   }
 }
 
+/* one typeface: browsers give buttons and boxes their own (Arial) */
+#dynamic-table-wrapper :where(button, select, input, textarea) { font-family: inherit; }
+
 #dynamic-table-wrapper .dt-icon-btn,
 #dynamic-table-wrapper .dt-action-btn {
   height: var(--dt-ctl-h);
@@ -155,6 +159,7 @@
 #dynamic-table-wrapper .dt-toolbar .dt-icon-btn[data-tip]:hover::after,
 #dynamic-table-wrapper .dt-toolbar .dt-icon-btn[data-tip]:focus-visible::after { opacity: 1; }
 @media (hover: none) { #dynamic-table-wrapper .dt-toolbar .dt-icon-btn[data-tip]::after { display: none; } }
+#dynamic-table-wrapper .dt-toolbar .dt-icon-btn[aria-expanded="true"]::after { display: none; }   /* not over the menu / box it has just opened */
 
 #dynamic-table-wrapper .dt-icon-btn--sm {
   width: 32px;
@@ -213,7 +218,6 @@
 
 /* Klavye odağı — menü/panel öğeleri (tek kural) */
 #dynamic-table-wrapper .dt-column-menu-item:focus-visible,
-#dynamic-table-wrapper .dt-sort-option:focus-visible,
 #dynamic-table-wrapper .dt-filter-btn:focus-visible,
 #dynamic-table-wrapper .dt-filter-link:focus-visible,
 #dynamic-table-wrapper .dt-toolbar-more-item:focus-visible,
@@ -529,8 +533,6 @@
 #dynamic-table-wrapper .dt-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 #dynamic-table-wrapper #dt-btn-folders,
-#dynamic-table-wrapper #dt-btn-import,
-#dynamic-table-wrapper #dt-btn-download,
 #dynamic-table-wrapper #dt-btn-more {
   padding: 0;
 }
@@ -585,13 +587,15 @@
   max-width: 360px;
   overflow: hidden;
   opacity: 0;
+  visibility: hidden;   /* closed: no tab stop */
   pointer-events: none;
-  transition: width 180ms ease, opacity 180ms ease;
+  transition: opacity 180ms ease;
 }
 
 #dynamic-table-wrapper .dt-search-wrap.is-open {
   width: min(52vw, 340px);
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
 }
 
@@ -624,9 +628,8 @@
 
 #dynamic-table-wrapper .dt-action-btn:focus-visible,
 #dynamic-table-wrapper .dt-icon-btn:focus-visible {
-  outline: none;
-  border-color: var(--gx-primary, #6366f1);
-  box-shadow: var(--gx-ring, 0 0 0 3px rgba(99,102,241,.12));
+  outline: 2px solid var(--gx-primary, #6366f1);
+  outline-offset: 2px;
 }
 
 #dynamic-table-wrapper .dt-icon-btn-danger {
@@ -682,7 +685,7 @@
   font-family: inherit; font-size: 12.5px; font-weight: 600; color: var(--gx-ink, #0f172a); cursor: pointer;
 }
 #dynamic-table-wrapper .dt-stage-btn.is-primary { background: var(--gx-primary, #6366f1); border-color: var(--gx-primary, #6366f1); color: #fff; }
-#dynamic-table-wrapper .dt-stage-btn:focus-visible { outline: none; box-shadow: var(--gx-ring, 0 0 0 3px rgba(99,102,241,.12)); }
+#dynamic-table-wrapper .dt-stage-btn:focus-visible { outline: 2px solid var(--gx-primary, #6366f1); outline-offset: 2px; }
 #dynamic-table-wrapper .dt-stage-spin { width: 14px; height: 14px; flex: 0 0 14px; border-radius: 50%; border: 2px solid #c7d2fe; border-top-color: var(--gx-primary, #6366f1); animation: dt-stage-spin .8s linear infinite; }
 @keyframes dt-stage-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #dynamic-table-wrapper .dt-stage-spin { animation-duration: 2.4s; } }
@@ -747,7 +750,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: .06em;
-  color: var(--gx-ink-3, #94a3b8);
+  color: var(--gx-ink-3t, #64748b);
   padding: 6px 12px 4px;
 }
 
@@ -1105,8 +1108,9 @@
   width: 0;
   overflow: hidden;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: width 180ms ease, opacity 180ms ease;
+  transition: opacity 180ms ease;
   background: #eef2ff;
   border: 1px solid rgba(99, 102, 241, .35);
   border-radius: var(--gx-r-md, 10px);
@@ -1117,6 +1121,7 @@
 #dynamic-table-wrapper .dt-due-date-wrap.is-open {
   width: 236px;
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
   padding: 0 6px 0 10px;
 }
@@ -1266,47 +1271,13 @@
 }
 
 
-#dynamic-table-wrapper .dt-sort-panel {
-  position: fixed;
-  top: 0;
-  left: 0;
-  min-width: 220px;
-  max-height: calc(100vh - 16px);
-  overflow-y: auto;
-  display: none;
-  border: 1px solid var(--gx-line-soft, #eef2f7);
-  border-radius: var(--gx-r-lg, 16px);
-  background: #fff;
-  box-shadow: var(--gx-shadow-md, 0 8px 24px -12px rgba(15,23,42,.18));
-  padding: 8px;
-  z-index: 260;
+/* the order in force: a check on its menu item (30.12, the two orders stand in the menu itself) */
+#dynamic-table-wrapper .dt-column-menu-item[aria-checked="true"] { color: var(--gx-primary-deep, #4f46e5); font-weight: 600; }
+#dynamic-table-wrapper .dt-column-menu-item[aria-checked="true"]::after {
+  content: ''; flex: 0 0 auto; width: 5px; height: 10px; margin: -2px 4px 0 0; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
-
-#dynamic-table-wrapper .dt-sort-panel.is-open {
-  display: block;
-}
-
-#dynamic-table-wrapper .dt-sort-option {
-  width: 100%;
-  border: 1px solid var(--gx-line, #e2e8f0);
-  background: #fff;
-  color: var(--gx-ink, #0f172a);
-  border-radius: var(--gx-r-md, 10px);
-  padding: 10px 12px;
-  min-height: 40px;
-  text-align: left;
-  font-size: 13px;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-#dynamic-table-wrapper .dt-sort-option + .dt-sort-option {
-  margin-top: 8px;
-}
-
-#dynamic-table-wrapper .dt-sort-option:hover {
-  background: var(--gx-bg, #f8fafc);
-}
+#dynamic-table-wrapper .dt-column-menu:focus { outline: none; }   /* its items have their own ring */
+#dynamic-table-wrapper .dt-column-menu.is-key .dt-column-menu-item:focus { outline: 2px solid var(--gx-primary, #6366f1); outline-offset: 2px; }   /* opened with Alt + arrow down: Chromium does not count that as keyboard use */
 
 #dynamic-table-wrapper .dt-menu-backdrop {
   position: fixed;
@@ -1371,7 +1342,6 @@
   #dynamic-table-wrapper .dt-filter-value-item,
   #dynamic-table-wrapper .dt-dd-field-item,
   #dynamic-table-wrapper .dt-column-menu-item,
-  #dynamic-table-wrapper .dt-sort-option,
   #dynamic-table-wrapper .dt-filter-link,
   #dynamic-table-wrapper .dt-filter-select,
   #dynamic-table-wrapper .dt-filter-search,
@@ -1417,8 +1387,7 @@
     transform: translateY(0);
   }
 
-  #dynamic-table-wrapper .dt-filter-panel,
-  #dynamic-table-wrapper .dt-sort-panel {
+  #dynamic-table-wrapper .dt-filter-panel {
     left: 0 !important;
     right: 0;
     top: auto !important;
@@ -1437,8 +1406,7 @@
     padding-bottom: max(14px, env(safe-area-inset-bottom));
   }
 
-  #dynamic-table-wrapper .dt-filter-panel.is-open,
-  #dynamic-table-wrapper .dt-sort-panel.is-open {
+  #dynamic-table-wrapper .dt-filter-panel.is-open {
     display: block;
     transform: translateY(0);
   }
@@ -1489,7 +1457,31 @@
   }
 }
 
+/* 30.12 (P0): a touch that selected a row brought "1 selected" and the bin, the toolbar became two lines and the grid dropped 50 px
+   under the finger: the touch then opened / deleted the record above. The bin has its place from the start (unseen while nothing is
+   selected) and the count is spoken only, so the toolbar has one height with and without a selection. "Process" keeps its word
+   (Saltuk 20.11: always there); New is a plus. */
+@media (max-width: 768px) {
+  #dynamic-table-wrapper .dt-toolbar-right { min-width: 0; max-width: 100%; }
+  #dynamic-table-wrapper .dt-toolbar #dt-btn-delete.dt-hidden { display: inline-flex !important; visibility: hidden; }
+  #dynamic-table-wrapper .dt-toolbar #dt-selection-count.dt-hidden { display: inline-block !important; }
+  #dynamic-table-wrapper .dt-toolbar #dt-selection-count { flex: 0 0 auto; min-width: 76px; text-align: right; }
+}
+@media (max-width: 640px) {
+  #dynamic-table-wrapper .dt-toolbar,
+  #dynamic-table-wrapper .dt-toolbar-left,
+  #dynamic-table-wrapper .dt-toolbar-right { column-gap: 4px; }
+  #dynamic-table-wrapper .dt-toolbar #dt-selection-count,
+  #dynamic-table-wrapper .dt-toolbar #dt-btn-new > span { position: absolute; width: 1px; min-width: 0; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #dynamic-table-wrapper .dt-toolbar #dt-btn-new { position: relative; width: 44px; min-width: 44px; padding: 0; }
+  #dynamic-table-wrapper .dt-toolbar #dt-btn-new .dt-svg-icon { width: 20px; height: 20px; }
+}
+@media (max-width: 374px) {   /* one line at 360 px too */
+  #dynamic-table-wrapper .dt-toolbar { padding-left: 8px; padding-right: 8px; }
+  #dynamic-table-wrapper .dt-toolbar #dt-btn-due-date { padding: 0 3px; }
+}
 @media (max-width: 480px) {
+  #dynamic-table-wrapper .dt-toolbar #dt-btn-stage { padding: 0 8px; gap: 4px; }
   #dynamic-table-wrapper #dt-wake-label {
     display: none;
   }
@@ -1898,7 +1890,7 @@
   color: #fff;
 }
 #dynamic-table-wrapper .dt-row-sirali:focus-visible {
-  outline: 2px solid var(--gx-ring, rgba(99, 102, 241, .45));
+  outline: 2px solid var(--gx-primary, #6366f1);   /* --gx-ring is a shadow, not a colour */
   outline-offset: 1px;
 }
 #dynamic-table-wrapper .dt-row-sirali.is-busy,
@@ -1952,7 +1944,7 @@
   cursor: pointer;
 }
 #dynamic-table-wrapper .dt-sirali-geri:focus-visible {
-  outline: 2px solid var(--gx-ring, rgba(99, 102, 241, .45));
+  outline: 2px solid var(--gx-primary, #6366f1);   /* --gx-ring is a shadow, not a colour */
   outline-offset: 1px;
   border-radius: 4px;
 }
@@ -1993,7 +1985,7 @@
   background: var(--dt-highlight, #eef2ff);
 }
 #dynamic-table-wrapper .handsontable th .dt-rh-gez:focus-visible {
-  outline: 2px solid var(--gx-ring, rgba(99, 102, 241, .45));
+  outline: 2px solid var(--gx-primary, #6366f1);   /* --gx-ring is a shadow, not a colour */
   outline-offset: 1px;
 }
 /* KLASOR-BAK (30.12): the pointer rests on the folder icon of a row: the record's folder grows out of it, frosted glass with the
@@ -2171,8 +2163,8 @@
 #dynamic-table-wrapper .dt-gez-act.is-primary,
 #dynamic-table-wrapper .dt-gez-btn.is-primary,
 #dynamic-table-wrapper .dt-gez-act.is-done {
-  border-color: var(--gx-primary, #6366f1);
-  background: var(--gx-primary, #6366f1);
+  border-color: var(--gx-primary-deep, #4f46e5);
+  background: var(--gx-primary-deep, #4f46e5);   /* white words: 4.47:1 on #6366f1, 6.29:1 here */
   color: #fff;
 }
 #dynamic-table-wrapper .dt-gez-act.is-busy {
@@ -2195,7 +2187,7 @@
 #dynamic-table-wrapper .dt-gez-folder:focus-visible,
 #dynamic-table-wrapper .dt-gez-name:focus-visible,
 #dynamic-table-wrapper .dt-gez-crumb-btn:focus-visible {
-  outline: 2px solid var(--gx-ring, rgba(99, 102, 241, .45));
+  outline: 2px solid var(--gx-primary, #6366f1);   /* --gx-ring is a shadow, not a colour */
   outline-offset: 1px;
 }
 #dynamic-table-wrapper .dt-gez-crumb {
@@ -2223,7 +2215,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--gx-primary, #6366f1);
+  color: var(--gx-primary-deep, #4f46e5);
   font: inherit;
   cursor: pointer;
 }
@@ -2311,7 +2303,7 @@
 /* EVRAK-DUZEN-NOT (16.11): the Folder rules box in the document browser */
 #dynamic-table-wrapper .dt-gez-act.is-on {
   border-color: var(--gx-accent, #6366f1);
-  color: var(--gx-accent, #6366f1);
+  color: var(--gx-primary-deep, #4f46e5);
 }
 #dynamic-table-wrapper .dt-gez-kural {
   display: flex;
@@ -2430,6 +2422,9 @@
   white-space: nowrap;
   font-weight: 500;
 }
+#dynamic-table-wrapper .dt-gez-say { flex: 0 0 auto; color: var(--gx-ink-2, #475569); font-size: 12px; font-variant-numeric: tabular-nums; }
+#dynamic-table-wrapper .dt-gez-btn.is-ok { width: 32px; padding: 0; }
+#dynamic-table-wrapper .dt-gez-btn.is-ok[disabled] { opacity: .4; cursor: default; }
 #dynamic-table-wrapper .dt-gez-frame {
   flex: 1 1 auto;
   width: 100%;
@@ -2625,15 +2620,24 @@
   #dynamic-table-wrapper .dt-gez-crumb,
   #dynamic-table-wrapper .dt-gez-pbar,
   #dynamic-table-wrapper .dt-gez-foot { padding-left: 16px; padding-right: 16px; }
-  #dynamic-table-wrapper .dt-gez-item { flex-wrap: wrap; padding: 6px 12px 6px 16px; }
-  #dynamic-table-wrapper .dt-gez-name { flex-basis: calc(100% - 30px); }
-  #dynamic-table-wrapper .dt-gez-btns { margin-left: 26px; }
+  /* 30.12: one file = one line (it was 85 px): the name opens the preview, so the list needs no Preview button beside Download */
+  #dynamic-table-wrapper .dt-gez-item { padding: 6px 12px 6px 16px; }
+  #dynamic-table-wrapper .dt-gez-item .dt-gez-btn[data-gez-act="preview"] { display: none; }
+  #dynamic-table-wrapper .dt-gez-name { min-height: 44px; }
+  #dynamic-table-wrapper .dt-gez-fname,
+  #dynamic-table-wrapper .dt-gez-name > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
+  #dynamic-table-wrapper .dt-gez-btn.is-ok { width: 44px; }
   #dynamic-table-wrapper .dt-gez-act,
   #dynamic-table-wrapper .dt-gez-btn,
   #dynamic-table-wrapper .dt-gez-x { min-height: 44px; }
   #dynamic-table-wrapper .dt-gez-x { width: 44px; }
   #dynamic-table-wrapper .dt-gez-pbar { flex-wrap: wrap; }
   #dynamic-table-wrapper .dt-gez-pname { flex-basis: 100%; order: -1; }
+  /* 30.12: previous, the name, 3 of 8, next on the first line; Back, Open in new tab, Download on the second */
+  #dynamic-table-wrapper .dt-gez-pbar.is-sira .dt-gez-pname { flex: 1 1 calc(100% - 164px); order: -3; }
+  #dynamic-table-wrapper .dt-gez-pbar.is-sira [data-gez-act="prev"] { order: -4; }
+  #dynamic-table-wrapper .dt-gez-pbar.is-sira .dt-gez-say { order: -2; }
+  #dynamic-table-wrapper .dt-gez-pbar.is-sira [data-gez-act="next"] { order: -1; }
 }
 
 /* ── Yatay kaydırma (25.09) ──────────────────────────────────────────────────
@@ -2781,6 +2785,11 @@
     width: 34px;
     height: 34px;
   }
+  /* 30.12: a touch between the two icons selected the row; the icons keep their look, their touch areas now share the whole cell */
+  #dynamic-table-wrapper .handsontable tbody th .dt-rh-gez,
+  #dynamic-table-wrapper .handsontable tbody th .dt-rh-open { position: relative; }
+  #dynamic-table-wrapper .handsontable tbody th .dt-rh-gez::before,
+  #dynamic-table-wrapper .handsontable tbody th .dt-rh-open::before { content: ''; position: absolute; inset: -12px -2px; }
   #dynamic-table-wrapper input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
   #dynamic-table-wrapper select,
   #dynamic-table-wrapper textarea,
@@ -2806,7 +2815,8 @@
 }
 
 /* T3: typed cells — status pills (single dropdown), chips (multi), links (url/email/phone/file) */
-#dynamic-table-wrapper .dt-pills { display: inline-block; max-width: 100%; vertical-align: middle; }
+/* 30.12: "middle" made the row 0.17 to 0.39 px taller than the whole pixels Handsontable gives the frozen column: the rows slid apart */
+#dynamic-table-wrapper .dt-pills { display: inline-block; max-width: 100%; vertical-align: top; line-height: 20px; }
 #dynamic-table-wrapper .dt-pill {
   display: inline-block;
   padding: 0 8px;
@@ -2817,7 +2827,7 @@
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  vertical-align: middle;
+  vertical-align: top;
   background: #f1f5f9;
   color: #334155;
 }
@@ -2838,7 +2848,7 @@
 /* GX-USERS (06.10): User cells — initials avatar + name chip. The chip takes its colours from the gx tokens only, so a
    dark token set restyles it with no extra rule; the avatar hue is per person (gxToneIndex of the id, the pill palette's
    deep shades, tone 7 fuchsia) and its white initials read on light and dark. 20 px tall = the pill height (36 px row). */
-#dynamic-table-wrapper .dt-users { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; vertical-align: middle; }
+#dynamic-table-wrapper .dt-users { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; vertical-align: top; }   /* 30.12: top, as .dt-pills: whole pixels, the rows stay level with the frozen column */
 #dynamic-table-wrapper .dt-user {
   display: inline-flex;
   align-items: center;
@@ -2880,7 +2890,7 @@
 #dynamic-table-wrapper .dt-user-av[data-tone="7"] { background: #a21caf; }   /* not the pill's lime: two greens side by side read as one */
 #dynamic-table-wrapper .dt-user-av[data-tone="8"] { background: #334155; }
 #dynamic-table-wrapper .dt-user-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#dynamic-table-wrapper .dt-user--unknown { background: transparent; border-style: dashed; color: var(--gx-ink-3, #94a3b8); font-weight: 400; }
+#dynamic-table-wrapper .dt-user--unknown { background: transparent; border-style: dashed; color: var(--gx-ink-3t, #64748b); font-weight: 400; }
 /* the avatar keeps the person's tone (review 06.10: a grey avatar made every unknown person look the same), only faded */
 #dynamic-table-wrapper .dt-user--unknown .dt-user-av { opacity: .6; }
 /* GX-PEOPLE (07.10): the collaborative layer — "You" marker, people bar (facepile + counts), "+N" list, hover card.
@@ -2899,7 +2909,7 @@
   font-weight: 600;
   line-height: 14px;
 }
-#dynamic-table-wrapper .dt-user--off .dt-user-name { color: var(--gx-ink-3, #94a3b8); }
+#dynamic-table-wrapper .dt-user--off .dt-user-name { color: var(--gx-ink-3t, #64748b); }
 /* GX-PEOPLE-COMPACT (08.10): the people controls are ONE inline group at the start of the toolbar's right side (founder:
    "no new heading, one line, the grid starts too far down"). No row of its own, no text label, never wraps: dtPeopleFit
    picks the widest level that keeps the toolbar's height (data-fit 0 = 4 avatars, 1 = 2 avatars, 2 = people icon + Me /
@@ -3058,8 +3068,8 @@
   color: var(--gx-ink, #0f172a);
   box-shadow: var(--gx-shadow-md, 0 8px 24px -12px rgba(15,23,42,.18));
 }
-#dynamic-table-wrapper .dt-people-h { padding: 8px 8px 4px; color: var(--gx-ink-3, #94a3b8); font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
-#dynamic-table-wrapper .dt-people-empty { padding: 4px 8px 8px; color: var(--gx-ink-3, #94a3b8); font-size: 12px; }
+#dynamic-table-wrapper .dt-people-h { padding: 8px 8px 4px; color: var(--gx-ink-3t, #64748b); font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; }
+#dynamic-table-wrapper .dt-people-empty { padding: 4px 8px 8px; color: var(--gx-ink-3t, #64748b); font-size: 12px; }
 #dynamic-table-wrapper .dt-people-item {
   display: flex;
   align-items: center;
@@ -3079,7 +3089,7 @@
 #dynamic-table-wrapper .dt-people-item:focus-visible { background: var(--gx-field, #f6f7f9); outline: none; }
 #dynamic-table-wrapper .dt-people-item[aria-pressed="true"] { background: var(--gx-field, #f6f7f9); font-weight: 600; }
 #dynamic-table-wrapper .dt-people-item[disabled] { cursor: default; color: var(--gx-ink-2, #475569); }
-#dynamic-table-wrapper .dt-people-item.is-off { color: var(--gx-ink-3, #94a3b8); }
+#dynamic-table-wrapper .dt-people-item.is-off { color: var(--gx-ink-3t, #64748b); }
 #dynamic-table-wrapper .dt-people-iav,
 #dynamic-table-wrapper .dt-pcard-av {
   flex: 0 0 auto;
@@ -3094,7 +3104,7 @@
 }
 #dynamic-table-wrapper .dt-people-iav { width: 22px; height: 22px; font-size: 9.5px; }
 #dynamic-table-wrapper .dt-people-iname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#dynamic-table-wrapper .dt-people-imeta { flex: 0 0 auto; color: var(--gx-ink-3, #94a3b8); font-size: 12px; font-variant-numeric: tabular-nums; }
+#dynamic-table-wrapper .dt-people-imeta { flex: 0 0 auto; color: var(--gx-ink-3t, #64748b); font-size: 12px; font-variant-numeric: tabular-nums; }
 #dynamic-table-wrapper .dt-pcard {
   position: absolute;
   z-index: 1001;
@@ -3244,6 +3254,7 @@
   opacity: .55;
 }
 
+#dynamic-table-wrapper .handsontable thead th { vertical-align: middle; }   /* the names sat 5.5 px above the + and ... beside them */
 #dynamic-table-wrapper .handsontable thead th .relative {
   position: relative;
   overflow: visible;
@@ -3273,9 +3284,15 @@
   padding-right: 0;
   text-overflow: clip;
 }
+/* 30.12: on a phone 32 of the first column's 72 px were kept for an arrow that is not there: "Plaka" read "Pla..." */
+@media (max-width: 640px) {
+  #dynamic-table-wrapper .handsontable thead th .colHeader { padding-right: 0; }
+  #dynamic-table-wrapper .handsontable thead th .dt-header-caret:not(.is-sorted) { display: none; }
+}
 
 #dynamic-table-wrapper .dt-colheader-content {
   display: inline-flex;
+  vertical-align: top;   /* one height for every name: a drawn type icon has another baseline than "Aa" / "#" */
   align-items: center;
   min-width: 0;
   width: 100%;
@@ -3331,8 +3348,8 @@
 }
 
 /* TIDY-CLAIMWAIT (29.10): where an empty claim is (Queued / Preparing / Failed); Queued keeps the base grey */
-#dynamic-table-wrapper .dt-claim-wait { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 20px; color: var(--gx-ink-3, #94a3b8); }
-#dynamic-table-wrapper .dt-claim-wait--preparing { color: var(--gx-primary, #6366f1); font-weight: 500; }
+#dynamic-table-wrapper .dt-claim-wait { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 20px; color: var(--gx-ink-3t, #64748b); }
+#dynamic-table-wrapper .dt-claim-wait--preparing { color: var(--gx-primary-deep, #4f46e5); font-weight: 500; }
 #dynamic-table-wrapper .dt-claim-wait--failed { color: var(--gx-err, #dc2626); font-weight: 500; }
 #dynamic-table-wrapper .dt-claim-retry { margin-left: 4px; padding: 0 8px; font: 500 11px/18px inherit; color: var(--gx-primary, #6366f1); background: var(--gx-surface, #fff); border: 1px solid var(--gx-line, #e2e8f0); border-radius: 999px; cursor: pointer; }
 #dynamic-table-wrapper .dt-claim-retry:hover, #dynamic-table-wrapper .dt-claim-retry:focus-visible { border-color: var(--gx-primary, #6366f1); outline: none; }
@@ -3666,9 +3683,15 @@
 #dynamic-table-wrapper .dt-filter-chip:hover { background: rgba(99, 102, 241, .16); }
 #dynamic-table-wrapper .dt-filter-chip:focus-visible { outline: 2px solid var(--gx-primary, #6366f1); outline-offset: 2px; }
 #dynamic-table-wrapper .dt-filter-chip svg { width: 12px; height: 12px; flex: none; }
-#dynamic-table-wrapper .dt-filter-chip-text { overflow: hidden; text-overflow: ellipsis; }
+#dynamic-table-wrapper .dt-filter-chip-text { overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
 #dynamic-table-wrapper .dt-filter-chip-x { font-weight: 500; opacity: .8; padding-left: 6px; border-left: 1px solid rgba(99, 102, 241, .3); }
-@media (max-width: 767px) { #dynamic-table-wrapper .dt-filter-chip { max-width: 170px; height: 32px; } }
+@media (max-width: 768px) { #dynamic-table-wrapper .dt-filter-chip { height: 44px; max-width: 220px; min-width: 0; } }
+/* 30.12: on a phone the filter's own line has room beside due date and search: the chip stands there, whole, instead of pushing New out */
+@media (max-width: 640px) {
+  #dynamic-table-wrapper .dt-toolbar { position: relative; }
+  #dynamic-table-wrapper .dt-toolbar-right:has(> .dt-filter-chip:not([hidden])) { flex: 1 0 100%; justify-content: flex-end; }
+  #dynamic-table-wrapper .dt-toolbar-left:not(:has(.is-open)) + .dt-toolbar-right > .dt-filter-chip { position: absolute; top: 8px; right: 12px; max-width: calc(100% - 144px); }
+}
 /* GX-ARAMA-FILTRE (19.11): search + filter together → the chip is filled, and a line above the grid says so */
 #dynamic-table-wrapper .dt-filter-chip.is-loud { background: var(--gx-primary, #6366f1); border-color: var(--gx-primary, #6366f1); color: #fff; }
 #dynamic-table-wrapper .dt-filter-chip.is-loud:hover { background: var(--gx-primary-deep, #4f46e5); }
@@ -3718,7 +3741,7 @@
 #dynamic-table-wrapper .handsontable td.dt-row--outside { background: #f8fafc !important; color: #64748b !important; }   /* the base td rule is !important */
 #dynamic-table-wrapper .handsontable td.dt-row--outside-first,
 #dynamic-table-wrapper .handsontable th.dt-row--outside-first { box-shadow: inset 0 2px 0 var(--gx-primary, #6366f1); }
-#dynamic-table-wrapper .handsontable th.dt-row--outside .dt-rh-num { color: #94a3b8; }
+#dynamic-table-wrapper .handsontable th.dt-row--outside .dt-rh-num { color: #64748b; }
 
 /* ── First-run banner (updateFirstRunBanner ile dinamik eklenir) ─────────── */
 #dynamic-table-wrapper #dt-first-run-banner {
@@ -3765,7 +3788,25 @@
     animation: none !important;
     transition: none !important;
   }
+  /* 30.12: the sheets, the search and due date boxes and the buttons that lift do not move either; a loading ring turns slowly */
+  #dynamic-table-wrapper .dt-column-menu,
+  #dynamic-table-wrapper .dt-filter-panel,
+  #dynamic-table-wrapper .dt-menu-backdrop,
+  #dynamic-table-wrapper .dt-search-wrap,
+  #dynamic-table-wrapper .dt-due-date-wrap,
+  #dynamic-table-wrapper .dt-action-btn-primary,
+  #dynamic-table-wrapper #dt-btn-wake,
+  #dynamic-table-wrapper #dt-btn-edit-agent,
+  #dynamic-table-wrapper .dt-people-av,
+  #dynamic-table-wrapper .dt-filter-advanced > summary::before { transition: none; }
+  #dynamic-table-wrapper .dt-action-btn-primary:hover,
+  #dynamic-table-wrapper .dt-action-btn-primary:active { transform: none; }
+  #dynamic-table-wrapper #dt-btn-wake .dt-wake-spin,
+  #dynamic-table-wrapper #dt-empty-state.is-loading .dt-empty-icon::after { animation-duration: 2s; }
 }
+/* 30.12: check marks and radios in the app's colour, not the browser's blue */
+#dynamic-table-wrapper input[type="checkbox"],
+#dynamic-table-wrapper input[type="radio"] { accent-color: var(--gx-primary, #6366f1); }
 </style>
 
 <div id="dynamic-table-wrapper">
@@ -3835,17 +3876,14 @@
     <div id="dt-menu-backdrop" class="dt-menu-backdrop" aria-hidden="true"></div>
     <div id="dt-column-menu" class="dt-column-menu" role="menu" aria-hidden="true" tabindex="-1">
       <div class="dt-sheet-handle" data-sheet-handle="menu"></div>
-      <div class="dt-column-menu-title" id="dt-column-menu-title">Field menu</div>
+      <div class="dt-column-menu-title" id="dt-column-menu-title" translate="no">Field menu</div>
+      <button id="dt-sort-asc" class="dt-column-menu-item" type="button" role="menuitemradio" aria-checked="false"><span>Sort ascending</span></button>
+      <button id="dt-sort-desc" class="dt-column-menu-item" type="button" role="menuitemradio" aria-checked="false"><span>Sort descending</span></button>
+      <button id="dt-sort-clear" class="dt-column-menu-item dt-hidden" type="button" role="menuitem"><span>Clear sort</span></button>
+      <button id="dt-column-menu-filter" class="dt-column-menu-item" type="button" role="menuitem"><span>Filter</span><span aria-hidden="true">›</span></button>
+      <hr class="dt-column-menu-divider" />
       <button id="dt-column-menu-insert-left" class="dt-column-menu-item" type="button" role="menuitem">Insert left</button>
       <button id="dt-column-menu-insert-right" class="dt-column-menu-item" type="button" role="menuitem">Insert right</button>
-      <hr class="dt-column-menu-divider" />
-      <button id="dt-column-menu-filter" class="dt-column-menu-item" type="button" role="menuitem"><span>Filter</span><span>›</span></button>
-      <button id="dt-column-menu-sort" class="dt-column-menu-item" type="button" role="menuitem"><span>Sort</span><span>›</span></button>
-      <div id="dt-sort-panel" class="dt-sort-panel">
-        <div class="dt-sheet-handle" data-sheet-handle="sort"></div>
-        <button id="dt-sort-asc" class="dt-sort-option" type="button">Sort ascending</button>
-        <button id="dt-sort-desc" class="dt-sort-option" type="button">Sort descending</button>
-      </div>
       <div id="dt-filter-panel" class="dt-filter-panel">
         <div class="dt-sheet-handle" data-sheet-handle="filter"></div>
         <label class="dt-filter-label" for="dt-filter-search">Filter by value:</label>
@@ -4279,6 +4317,17 @@
   /* ==== /GX-TYPES v1 ==== */
 
   /* ---- GX table helpers (typed cells: T3 T5 T6 T7) — table only; function declarations + var only ---- */
+  // GX-DURUM-RENK (30.12): a choice whose whole text is a common status word has the colour of its meaning (Paid was red, Failed looked
+  // like Completed). Every other choice keeps its colour; people always use gxToneIndex. Words and cells are folded by the same function.
+  var DT_PILL_TONES = {};
+  [[2, 'done|completed|approved|paid|won|ready|tamamlandı|onaylandı|ödendi'],                                   // green
+    [3, 'pending|waiting|waiting for reply|on hold|in review|bekliyor|beklemede'],                             // amber
+    [4, 'rejected|failed|overdue|lost|reddedildi|başarısız|gecikti'],                                          // red
+    [5, 'in progress|open|devam ediyor'],                                                                      // blue
+    [8, 'new|draft|cancelled|canceled|closed|yeni|taslak|iptal']                                               // grey
+  ].forEach(function (x) { x[1].split('|').forEach(function (w) { DT_PILL_TONES[dtPillKey(w)] = x[0]; }); });
+  function dtPillKey(s) { return gxFold(s).toLocaleLowerCase('tr-TR').replace(/ı/g, 'i'); }   // "In progress" is "ın progress" in Turkish small letters
+  function dtPillTone(s) { var k = dtPillKey(s); return Object.prototype.hasOwnProperty.call(DT_PILL_TONES, k) ? DT_PILL_TONES[k] : gxToneIndex(s); }
   var _dtCollator = null;
   var DT_NUMBER_TYPES = { number: 1, integer: 1, currency: 1, percent: 1 };
   var DT_FILE_TYPES = { file: 1, multifile: 1, image: 1 };
@@ -4543,15 +4592,23 @@
       return c * dir;
     };
   }
+  // PLAKA-ARAMA (23.12, the office: "the plate is on the screen, the search says not found"): the form both sides of a search are
+  // compared in. İ / I / ı / i are one letter (caps lock on a Turkish keyboard writes İ, plates are written with I), and invisible
+  // characters pasted from a message or a portal do not count. The mirror's search has the same rule (server.js textClean + norm).
+  function dtSearchKey(s) {
+    return String(s == null ? '' : s).replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '')
+      .replace(/[\u2010-\u2015\u2212]/g, '-').replace(/i\u0307|[İIı]/g, 'i').toLowerCase();
+  }
   // T7: display text + raw value + dropdown tokens; compact match (plates, phones, dates) when the term has ≥3 chars
   function dtRowMatchesSearch(row, term) {
-    var ct = gxCompact(term), useCompact = ct.length >= 3;
+    var t = dtSearchKey(term).trim(), ct = gxCompact(t), useCompact = ct.length >= 3;
+    if (!t) return true;
     return state.columns.some(function (col) {
       var raw = pickValue(row, col), cands;
       if (raw == null || raw === '') return false;
       cands = [dtRawText(raw), dtCellText(col, dtTypedValue(col, raw))];
       if (col.type === 'dropdown') cands = cands.concat(dtDropdownTokens(col, raw));
-      return cands.some(function (c) { return !!c && (foldMatch(c, term) || (useCompact && foldMatch(gxCompact(c), ct))); });
+      return cands.some(function (c) { if (!c) return false; c = dtSearchKey(c); return c.includes(t) || (useCompact && gxCompact(c).includes(ct)); });
     });
   }
   // T3 DOM helpers: textContent + validated href only (http/https/mailto/tel)
@@ -4589,7 +4646,7 @@
     tokens.slice(0, 1).forEach(function (t) {
       var p = document.createElement('span');
       p.className = 'dt-pill';
-      p.setAttribute('data-tone', String(gxToneIndex(t)));
+      p.setAttribute('data-tone', String(dtPillTone(t)));
       p.textContent = t;
       wrap.appendChild(p);
     });
@@ -4888,10 +4945,9 @@
     columnMenuInsertLeftButton: document.getElementById('dt-column-menu-insert-left'),   // mr18 (was Add field)
     columnMenuInsertRightButton: document.getElementById('dt-column-menu-insert-right'), // mr18 (was Manage field → More › Manage fields)
     columnMenuFilterButton: document.getElementById('dt-column-menu-filter'),
-    columnMenuSortButton: document.getElementById('dt-column-menu-sort'),
-    sortPanel: document.getElementById('dt-sort-panel'),
     sortAscButton: document.getElementById('dt-sort-asc'),
     sortDescButton: document.getElementById('dt-sort-desc'),
+    sortClearButton: document.getElementById('dt-sort-clear'),
     filterPanel: document.getElementById('dt-filter-panel'),
     menuBackdrop: document.getElementById('dt-menu-backdrop'),
     filterConditionSelect: document.getElementById('dt-filter-condition'),
@@ -5126,7 +5182,13 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
      per document in Evraklar (±3 min; 1 document ~2 min, 70 documents ~12 min). The start is when the row's Durum last changed:
      Bubble's Modified Date when GX-DIRECT read it (_gxDurumMod), else the row's _modified (a GX-PEND row: its save time); the
      earliest one seen for the same record and state is kept, so a later write on the row does not reset the clock. Past the
-     estimate the cell shows only the elapsed time (no promise it cannot keep). Off: window.__gxNoClaimTime = true. */
+     estimate the cell shows only the elapsed time (no promise it cannot keep). Off: window.__gxNoClaimTime = true.
+     CLAIM-SURE (11.12.2026, Saltuk: "tahmini süre güncel olmayan hali ile hesaplanıyor"): the estimate is 4 min + 1.1 × √documents,
+     fitted on the claim line machine (HAZ) since 07.12: 98 claims, start → written 5 min (1-20 documents) to 15 min (130+). The old
+     2 + 0.25 × n (07.12, one 186-document test on the previous machine) said ~43 min for files that took 15-19 and ~4 for ones that took
+     7: off by 9.5 min on average, now 2.6, and still met 84 % of the time. Time grows slower than the document count: images are
+     shrunk to one budget and the agent reads them in parallel. */
+  function dtClaimEst(n) { return Math.max(5, Math.round(4 + 1.1 * Math.sqrt(n))); }
   const _dtWaitStart = new Map();   // id|state → earliest start seen (ms)
   function dtEvrakCount(row) {
     try {
@@ -5237,7 +5299,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const n = dtEvrakCount(row);
     // EK-SAYIM: the line waits 3 min for the upload to settle, then reads only the new documents (13.11 / 16.11: 2-3 min)
     const est = st === 'completing' ? Math.max(5, Math.round(5 + 0.15 * dtEkSayi(row)))
-      : (n && n > 0) ? Math.max(2, Math.round(2 + 0.25 * n)) : null;   // 07.12 test (Ömer, madde 8): 186 documents took over 48 min (about 15 s each), 9 s said ~29
+      : (n && n > 0) ? dtClaimEst(n) : null;
     if (min === null || min < 1) return est ? '~' + est + ' min' : '';
     if (est && min < est) return min + ' / ~' + est + ' min';
     return min + ' min in';
@@ -5952,6 +6014,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const k = event.key, mod = event.ctrlKey || event.metaKey;
     const stop = () => { event.preventDefault(); try { Handsontable.dom.stopImmediatePropagation(event); } catch (e) { event.stopImmediatePropagation(); } };
     if (mod && event.shiftKey && !event.altKey && (k === 'c' || k === 'C')) { stop(); dtXlCopyHeaders(); return; }
+    if (event.altKey && k === 'ArrowDown' && !mod) { const a = dtXlHighlight(); if (a && dtMenuByKey(a.col)) stop(); return; }   // 30.12: sort / filter by keyboard, as in Excel
     if (window.__gxNoXlEdit || event.altKey || event.isComposing) return;
     const h = dtXlHighlight();
     if (!h) return;
@@ -5964,6 +6027,22 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (!kind || kind === 'bool') return;
       stop(); dtXlOpen(h.row, h.col, k, false);
     }
+  }
+  // the field menu of the selected cell's column, the focus on its first action (the keys go back to the grid when it closes: closeColumnMenu)
+  function dtMenuByKey(visualCol) {
+    const hot = state.hot, col = dtXlCol(visualCol);
+    if (!hot || !col) return false;
+    let th = null; try { th = hot.getCell(-1, visualCol, true); } catch (e) {}
+    if (!th) return false;
+    openColumnMenu(hot.toPhysicalColumn(visualCol), th.getBoundingClientRect(), col.header || '', th);
+    state._menuByKey = true;
+    els.columnMenu.classList.add('is-key');
+    try { hot.unlisten(); } catch (e) {}
+    setTimeout(() => {
+      const first = els.columnMenu && els.columnMenu.classList.contains('is-open') ? els.columnMenu.querySelector('.dt-column-menu-item:not(:disabled)') : null;
+      if (first) try { first.focus({ preventScroll: true }); } catch (e) {}
+    }, 0);
+    return true;
   }
   // ── right-click menu ──
   function dtXlMenu() {
@@ -6080,6 +6159,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const what = names.length === 1 ? names[0] : names.length + ' fields';
     const q = term.length > 40 ? term.slice(0, 40) + '...' : term;
     const many = (n, one, more) => n + ' ' + (n === 1 ? one : more);
+    // PLAKA-ARAMA (23.12): the portal entry button (Ready to enter / Missing / Entered) is on and the record is not in that list
+    if (term && none && o.girisOut > 0) return { title: 'No matches with filters on', desc: many(o.girisOut, 'more match', 'more matches') + ' outside your filters.', action: 'giris', label: 'Show them' };
     if (term && names.length) {
       if (o.outside > 0) {
         return o.inside === 0
@@ -6113,10 +6194,14 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       } else visible = rows;
       if (!rows) { visible = 0; hidden = -1; }   // nothing to show at all (the grid may still hold the last mount)
       const out = dtOutNow();   // GX-ARAMA-DIS
+      // PLAKA-ARAMA: the portal entry button is a filter too; the line said "Try another word" and never named it
+      const giris = !!(term && state.girisF && dtGirisOn());
+      if (giris && windowed) names = names.concat(['Claim']);   // paged: the line offers "Search all records" (the pause drops this condition too)
+      const girisOut = (giris && !windowed && !rows) ? (state.rawRows || []).filter(r => dtRowMatchesSearch(r, term)).length : 0;
       const m = shown ? dtSearchHintModel({
         term, names, visible, hidden, loading: hold === 'loading' || !!state._mounting,
         outside: out ? out.sids.size : 0, inside: out ? out.inside : -1, held: !!(term && state._gxOutHeld),
-        windowed, paused: !!(windowed && term && state._gxPause),
+        windowed, paused: !!(windowed && term && state._gxPause), girisOut,
         elsewhere: (typeof _dtElse !== 'undefined' && _dtElse.key && !_dtElse.loading && _dtElse.rows) ? _dtElse.rows.length : 0   // GX-ARAMA-SUREC
       }) : null;
       if (!m) { if (h) h.remove(); return; }
@@ -6129,6 +6214,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
           e.preventDefault();
           const a = h.dataset.action;
           if (a === 'search') { closeSearch(true); dtSearchHintSync(); }
+          else if (a === 'giris') { state.girisF = ''; applySearch(dtOutTerm()); dtSearchHintSync(); }   // PLAKA-ARAMA
           else if (a === 'filters') dtClearAllFilters();   // only "No rows match the filter" (no search): the filter is the only thing on
           else dtOutAction(a);   // GX-ARAMA-DIS: hide / show / pause / resume, the filters stay
         });
@@ -6457,7 +6543,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       b.appendChild(document.createTextNode(time));
       b.setAttribute('aria-label', 'Preparing the claim, ' + time);
     } else if (time) { const tm = document.createElement('span'); tm.className = 'dt-claim-time'; tm.textContent = time; b.appendChild(tm); }
-    if (st === 'preparing') { const n = dtEvrakCount(row); td.title = dtElseT('Preparing the claim', 'Claim hazırlanıyor') + (time ? ' (' + time + ').' : '.') + (n ? dtElseT(' Usually about 2 min plus 15 s per document (' + n + ' here), give or take 3 min.', ' Genellikle 2 dk artı belge başına 15 sn (burada ' + n + ' belge), 3 dk aşağı yukarı.') : ''); }
+    if (st === 'preparing') { const n = dtEvrakCount(row); td.title = dtElseT('Preparing the claim', 'Claim hazırlanıyor') + (time ? ' (' + time + ').' : '.') + (n ? dtElseT(' With ' + n + ' documents it usually takes about ' + dtClaimEst(n) + ' min.', ' ' + n + ' belgeyle genellikle ' + dtClaimEst(n) + ' dk içinde hazır olur.') : ''); }
     if (!window.__gxNoStage) {   // TIDY-STAGE
       const raw = dtAsamaOf(row);
       if (st === 'preparing' && raw) {
@@ -11971,7 +12057,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
   function dtGezFileRow(g, i) {
     const f = g.files[i], tur = dtGezTur(f.name), busy = g.busy[i];
     return `<li class="dt-gez-item" data-gez-key="f${i}"><span class="dt-gez-ico">${tur === 'img' ? DT_GEZ_IMG_SVG : DT_GEZ_FILE_SVG}</span>`
-      + `<button class="dt-gez-name" type="button" data-gez-act="preview" data-i="${i}" title="Preview">${f.klasor ? '<span class="dt-gez-sub-klasor">' + escapeHtml(f.klasor) + ' / </span>' : ''}${escapeHtml(f.name)}</button>`
+      + `<button class="dt-gez-name" type="button" data-gez-act="preview" data-i="${i}" title="Preview"><span translate="no">${f.klasor ? '<span class="dt-gez-sub-klasor">' + escapeHtml(f.klasor) + ' / </span>' : ''}${escapeHtml(f.name)}</span></button>`
       + `<span class="dt-gez-btns"><button class="dt-gez-btn" type="button" data-gez-act="preview" data-i="${i}">Preview</button>`
       + `<button class="dt-gez-btn" type="button" data-gez-act="download" data-i="${i}"${busy ? ' aria-busy="true" disabled' : ''}>${busy ? 'Downloading...' : 'Download'}</button></span></li>`;
   }
@@ -11989,7 +12075,10 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const warn = g.expired || Date.now() > g.exp ? '<div class="dt-gez-warn" role="alert">These links have expired. <button class="dt-gez-btn" type="button" data-gez-act="reload">Refresh list</button></div>' : '';
     if (g.prev !== null && g.files[g.prev]) {
       const f = g.files[g.prev], tur = dtGezTur(f.name);
-      const bar = `<div class="dt-gez-pbar"><button class="dt-gez-btn" type="button" data-gez-act="back">Back</button><span class="dt-gez-pname">${escapeHtml(f.name)}</span>`
+      const l = dtGezSira(g), yer = l.indexOf(g.prev);
+      const ok = (act, say, d, son) => `<button class="dt-gez-btn is-ok" type="button" data-gez-act="${act}" aria-label="${say}" title="${say}"${son ? ' disabled' : ''}><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg></button>`;
+      const bar = `<div class="dt-gez-pbar${l.length > 1 ? ' is-sira' : ''}"><button class="dt-gez-btn" type="button" data-gez-act="back">Back</button><span class="dt-gez-pname" translate="no">${escapeHtml(f.name)}</span>`
+        + (l.length > 1 ? ok('prev', 'Previous file', 'M10 3.5L5.5 8l4.5 4.5', yer <= 0) + `<span class="dt-gez-say">${yer + 1} of ${l.length}</span>` + ok('next', 'Next file', 'M6 3.5l4.5 4.5L6 12.5', yer >= l.length - 1) : '')
         + (g.blobUrl ? `<a class="dt-gez-btn" href="${escapeHtml(g.blobUrl)}" target="_blank" rel="noopener">Open in new tab</a>` : '')
         + `<button class="dt-gez-btn is-primary" type="button" data-gez-act="download" data-i="${g.prev}"${g.busy[g.prev] ? ' aria-busy="true" disabled' : ''}>${g.busy[g.prev] ? 'Downloading...' : 'Download'}</button></div>`;
       let view;
@@ -12017,7 +12106,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       const gi = fotoOf.get(i), gr = groups[gi];
       if (gr.files[0] !== i) return '';
       return `<li class="dt-gez-item" data-gez-key="g${gi}"><button class="dt-gez-folder" type="button" data-gez-act="folder" data-g="${gi}">`
-        + `<span class="dt-gez-ico is-folder">${DT_GEZ_FOLDER_SVG}</span><span class="dt-gez-fname">${escapeHtml(gr.ad)}</span><span class="dt-gez-cnt">${escapeHtml(dtGezCount(gr.files.length) + ' (photos)')}</span></button>`
+        + `<span class="dt-gez-ico is-folder">${DT_GEZ_FOLDER_SVG}</span><span class="dt-gez-fname" translate="no">${escapeHtml(gr.ad)}</span><span class="dt-gez-cnt">${escapeHtml(dtGezCount(gr.files.length) + ' (photos)')}</span></button>`
         + (window.__gxNoIndirZip ? '' : (() => { const b = gr.files.filter(j => g.busy[j]).length;   // GX-INDIR-ZIP: Download on the folder row too
           return `<span class="dt-gez-btns"><button class="dt-gez-btn" type="button" data-gez-act="dl-folder" data-g="${gi}"${b ? ' aria-busy="true" disabled' : ''}>${b ? 'Downloading...' : 'Download'}</button></span>`; })())
         + '</li>';
@@ -12034,16 +12123,46 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const root = dtGezRoot(), g = _dtGez;
     if (!root || !g || !_dtGezOpen) return;
     const sub = root.querySelector('.dt-gez-sub'), crumb = root.querySelector('.dt-gez-crumb'), body = root.querySelector('.dt-gez-body');
-    sub.textContent = g.st === 'ready' ? ((g.klasor ? g.klasor + ', ' : '') + dtGezCount(g.files.length) + ' in office order') : g.st === 'loading' ? 'Opening...' : '';
+    // 30.12: whose documents these are, in every state: the folder's name, and the record's own until the list is there (it said nothing)
+    const ad = g.st === 'ready' ? g.klasor : dtBakAd(g.raw);
+    sub.textContent = '';
+    [[ad === 'Documents' ? '' : ad, true], [g.st === 'ready' ? dtGezCount(g.files.length) + ' in office order' : g.st === 'loading' ? 'Opening...' : '']].forEach(([t, own]) => {
+      if (!t) return;
+      if (sub.firstChild) sub.append(', ');
+      const e = document.createElement('span');
+      e.textContent = t; if (own) e.setAttribute('translate', 'no');   // the customer's words
+      sub.appendChild(e);
+    });
     const groups = g.st === 'ready' ? dtGezGruplar(g.files) : [];
     const inFolder = g.folder !== null && groups[g.folder];
     crumb.innerHTML = g.st !== 'ready' ? '' : (inFolder || g.prev !== null)
       ? `<button class="dt-gez-crumb-btn" type="button" data-gez-act="root">All documents</button><span aria-hidden="true">/</span><span aria-current="page">${escapeHtml(inFolder ? groups[g.folder].ad : 'Preview')}</span>`
       : '<span aria-current="page">All documents</span>';
     crumb.hidden = g.st !== 'ready';
+    // 30.12: the body is drawn anew, the focus stays on the button it was on (a press on Download dropped it out of the window: arrows and Escape were dead)
+    const a = !focusKey && body.contains(document.activeElement) ? document.activeElement : null, act = a ? a.getAttribute('data-gez-act') : '', satir = act ? a.closest('[data-gez-key]') : null;
+    const yeri = focusKey ? '[data-gez-key="' + focusKey + '"] button, [data-gez-act="' + focusKey + '"]' : act ? (satir ? '[data-gez-key="' + satir.getAttribute('data-gez-key') + '"] ' : '') + '[data-gez-act="' + act + '"]' : '';
     body.innerHTML = dtGezBodyHtml(g);
     dtGezPaintActs();
-    if (focusKey) { const el = body.querySelector('[data-gez-key="' + focusKey + '"] button, [data-gez-act="' + focusKey + '"]'); if (el) try { el.focus({ preventScroll: true }); } catch (e) {} }
+    if (yeri) {
+      let el = body.querySelector(yeri);
+      if (el && el.disabled) el = el.classList.contains('is-ok') ? body.querySelector('.is-ok:not([disabled])') || body.querySelector('[data-gez-act="back"]')   // the end of the row of files
+        : (el.closest('[data-gez-key]') || body).querySelector('[data-gez-act="back"], [data-gez-act="preview"], [data-gez-act="folder"]');   // busy: the first button beside it
+      if (!el && act) el = root.querySelector('.dt-gez-x');   // it is gone ("Try again"): as when the window opens
+      if (el) try { el.focus({ preventScroll: true }); } catch (e) {}
+    }
+  }
+  // the files Next / Previous walk through: the open photo folder, else the whole list
+  function dtGezSira(g) { const gr = g.folder !== null ? dtGezGruplar(g.files)[g.folder] : null; return gr ? gr.files : g.files.map((f, i) => i); }
+  function dtGezYan(g, adim) {   // 1 = next, -1 = previous
+    const l = dtGezSira(g), i = l[l.indexOf(g.prev) + adim];
+    if (g.st === 'ready' && i !== undefined) dtGezPreview(g, i, adim > 0 ? 'next' : 'prev');
+  }
+  // the preview closes: the focus goes to its file, or to the photo folder that holds it
+  function dtGezGeri(g) {
+    const was = g.prev; g.prev = null; dtGezDropBlob(g);
+    const gi = g.folder === null ? dtGezGruplar(g.files).findIndex(gr => gr.files.indexOf(was) >= 0 && dtGezFotoGrup(g, gr)) : -1;
+    dtGezRender(was === null ? '' : gi >= 0 ? 'g' + gi : 'f' + was);
   }
   async function dtGezFetch(g, f) {
     if (Date.now() > g.exp) throw Object.assign(new Error('expired'), { gx: 'expired' });
@@ -12055,13 +12174,13 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     return new Blob([b], { type: dtGezMime(f.name) });
   }
   function dtGezWhy(e) { return (e && e.gx === 'expired') ? 'The link has expired. Refresh the list.' : (e && e.gx === 'network') ? 'No connection to the Gaia server. Try again.' : 'The file could not be downloaded. Try again.'; }
-  async function dtGezPreview(g, i) {
+  async function dtGezPreview(g, i, odak) {   // odak: the button that takes the focus (Next / Previous), else Back
     const f = g.files[i];
     if (!f) return;
     dtGezDropBlob(g);
     g.prev = i; g.msg = '';
     g.prevSt = dtGezTur(f.name) === 'other' ? '' : 'loading';
-    dtGezRender('back');
+    dtGezRender(odak || 'back');
     if (!g.prevSt) return;
     try {
       const b = await dtGezFetch(g, f);
@@ -12072,7 +12191,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       if (e && e.gx === 'expired') g.expired = true;
       g.prevSt = 'error'; g.msg = dtGezWhy(e);
     }
-    dtGezRender('back');
+    dtGezRender();
   }
   async function dtGezDownload(g, i) {
     const f = g.files[i];
@@ -12704,9 +12823,11 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const act = el.getAttribute('data-gez-act'), i = Number(el.getAttribute('data-i'));
     if (act === 'close') { event.preventDefault(); dtGezClose(); return; }
     if (act === 'reload') { dtGezLoad(g); return; }
+    if (act === 'root' && g.folder === null && g.prev !== null) { dtGezGeri(g); return; }
     if (act === 'root') { const back = g.folder; g.folder = null; g.prev = null; dtGezDropBlob(g); dtGezRender(back !== null ? 'g' + back : ''); return; }
     if (act === 'folder') { g.folder = Number(el.getAttribute('data-g')); g.prev = null; dtGezRender('f' + (dtGezGruplar(g.files)[g.folder] || { files: [''] }).files[0]); return; }
-    if (act === 'back') { const was = g.prev; g.prev = null; dtGezDropBlob(g); dtGezRender(was !== null ? 'f' + was : ''); return; }
+    if (act === 'back') { dtGezGeri(g); return; }
+    if (act === 'prev' || act === 'next') { dtGezYan(g, act === 'next' ? 1 : -1); return; }
     if (act === 'preview' && i >= 0) { dtGezPreview(g, i); return; }
     if (act === 'download' && i >= 0) { dtGezDownload(g, i); return; }
     if (act === 'add' || act === 'pick') { event.preventDefault(); dtGezEkleSec(g, el); return; }   // EVRAK-KLASOR / EVRAK-BIRAK
@@ -12728,10 +12849,18 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (act === 'job') { event.preventDefault(); dtIslerKaynak(el); try { dtSiraliStart(g.raw, el.getAttribute('data-bicim'), el.getAttribute('data-kip') || undefined); } catch (e) {} }   // synchronous up to the folder dialog (needs the click)
   }
   function dtGezKey(event) {
-    if (event.key !== 'Escape') return;
+    const g = _dtGez, k = event.key;
+    if (k === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {   // the window is modal: Tab goes around inside it
+      const l = Array.from(event.currentTarget.querySelectorAll('.dt-gez button, .dt-gez a[href], .dt-gez textarea, .dt-gez input, .dt-gez iframe')).filter(e => !e.disabled && e.offsetParent !== null);
+      const at = l.indexOf(document.activeElement), to = event.shiftKey ? (at <= 0 ? l[l.length - 1] : null) : (at < 0 || at === l.length - 1 ? l[0] : null);
+      if (to) { event.preventDefault(); to.focus(); }
+      return;
+    }
+    if ((k === 'ArrowLeft' || k === 'ArrowRight') && g && g.prev !== null && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+      && !/^(INPUT|TEXTAREA|SELECT)$/.test((event.target && event.target.tagName) || '')) { event.preventDefault(); event.stopPropagation(); dtGezYan(g, k === 'ArrowRight' ? 1 : -1); return; }
+    if (k !== 'Escape') return;
     event.preventDefault(); event.stopPropagation();
-    const g = _dtGez;
-    if (g && g.prev !== null) { const was = g.prev; g.prev = null; dtGezDropBlob(g); dtGezRender('f' + was); return; }
+    if (g && g.prev !== null) { dtGezGeri(g); return; }
     if (g && g.ask) { g.ask = null; dtGezRender('pick'); return; }   // EVRAK-BIRAK: Esc cancels the confirm strip first
     if (g && g.kural) { dtKuralKapat(g); return; }   // EVRAK-DUZEN-NOT: Esc closes the rule box first
     dtGezClose();
@@ -16396,7 +16525,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       let el = document.getElementById('dt-ayna-status');
       if (!el) {
         el = document.createElement('div'); el.id = 'dt-ayna-status';
-        el.style.cssText = 'font:12px/1.4 var(--gx-font,system-ui);color:var(--gx-ink-3,#94a3b8);padding:2px 8px;min-height:16px;transition:opacity .25s ease';
+        el.style.cssText = 'font:12px/1.4 var(--gx-font,system-ui);color:var(--gx-ink-3t,#64748b);padding:2px 8px;min-height:16px;transition:opacity .25s ease';
         const wrap = document.getElementById('dynamic-table-wrapper');
         const tb = wrap ? wrap.querySelector('.dt-toolbar') : null;
         if (tb && tb.parentNode) tb.parentNode.insertBefore(el, tb.nextSibling); else if (wrap) wrap.insertBefore(el, wrap.firstChild);
@@ -19660,7 +19789,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     menuEl.addEventListener('keydown', event => {
       const key = event.key;
       if (key !== 'ArrowDown' && key !== 'ArrowUp' && key !== 'Home' && key !== 'End') return;
-      const items = Array.from(menuEl.querySelectorAll('button[role="menuitem"]'))
+      const items = Array.from(menuEl.querySelectorAll('button[role^="menuitem"]'))
         .filter(b => !b.disabled && b.offsetParent !== null);
       if (!items.length) return;
       event.preventDefault();
@@ -19972,7 +20101,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       list.forEach((o, i) => {
         const chip = document.createElement('span');
         chip.className = 'dt-pill dt-field-opt-chip';
-        chip.setAttribute('data-tone', String(gxToneIndex(o)));
+        chip.setAttribute('data-tone', String(dtPillTone(o)));
         chip.setAttribute('tabindex', '-1');
         chip.setAttribute('data-index', String(i));
         const t = document.createElement('span'); t.textContent = o; chip.appendChild(t);
@@ -20579,12 +20708,16 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     const wasOpen = els.columnMenu.classList.contains('is-open');
     clearSubmenuCloseTimer();
     hideFilterPanel();
-    hideSortPanel();
-    els.columnMenu.classList.remove('is-open', 'is-filter-mode', 'is-sort-mode');
+    els.columnMenu.classList.remove('is-open', 'is-filter-mode', 'is-key');
     els.columnMenu.setAttribute('aria-hidden', 'true');
     setBackdropOpen(false);
     state.activeHeaderColumn = null;
     if (wasOpen) restoreMenuFocus(els.columnMenu);
+    if (state._menuByKey) {   // opened by keyboard: the keys go back to the grid, unless the person is somewhere else by now (the search box)
+      state._menuByKey = false;
+      const a = document.activeElement;
+      if (!a || a === document.body || els.columnMenu.contains(a) || els.container.contains(a)) { try { state.hot.listen(); } catch (e) {} }
+    }
   }
 
   function isMobileViewport() {
@@ -20611,14 +20744,20 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     try {
       const mc = (state._mountedCols || [])[columnIndex];
       const pend = !!(mc && mc.id && state.pendingFields.has(mc.id));
-      [els.columnMenuFilterButton, els.columnMenuSortButton].forEach(b => { if (b) b.disabled = pend; });
-      [els.columnMenuInsertLeftButton, els.columnMenuInsertRightButton].forEach(b => { if (b) b.classList.toggle('dt-hidden', pend); });
+      [els.columnMenuFilterButton, els.sortAscButton, els.sortDescButton].forEach(b => { if (b) b.disabled = pend; });
+      [els.columnMenuInsertLeftButton, els.columnMenuInsertRightButton, els.columnMenu.querySelector('.dt-column-menu-divider')].forEach(b => { if (b) b.classList.toggle('dt-hidden', pend); });
     } catch (e) {}
 
     if (els.columnMenuTitle) {
       const safeTitle = headerLabel && String(headerLabel).trim() ? String(headerLabel) : `Field ${columnIndex + 1}`;
       els.columnMenuTitle.textContent = safeTitle;
     }
+
+    // 30.12: the order in force is marked, and only then there is a way back to the normal order
+    const hot = state.hot, order = getColumnSortOrder(hot && typeof hot.toVisualColumn === 'function' ? hot.toVisualColumn(columnIndex) : columnIndex);
+    if (els.sortAscButton) els.sortAscButton.setAttribute('aria-checked', String(order === 'asc'));
+    if (els.sortDescButton) els.sortDescButton.setAttribute('aria-checked', String(order === 'desc'));
+    if (els.sortClearButton) els.sortClearButton.classList.toggle('dt-hidden', !order);
 
     const wrapperRect = els.wrapper.getBoundingClientRect();
     const left = Math.min(
@@ -20630,8 +20769,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     els.columnMenu.style.left = `${left}px`;
     els.columnMenu.style.top = `${top}px`;
     hideFilterPanel();
-    hideSortPanel();
-    els.columnMenu.classList.remove('is-filter-mode', 'is-sort-mode');
+    els.columnMenu.classList.remove('is-filter-mode');
     els.columnMenu.classList.add('is-open');
     els.columnMenu.setAttribute('aria-hidden', 'false');
     setBackdropOpen(isMobileViewport());
@@ -20675,7 +20813,6 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
 
   function hideAllSubmenus() {
     hideFilterPanel();
-    hideSortPanel();
   }
 
   function scheduleSubmenuClose() {
@@ -20685,7 +20822,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     }, 160);
   }
 
-  // Alt paneli (filtre / sıralama) görünür alana (viewport) göre yerleştirir.
+  // Alt paneli (filtre) görünür alana (viewport) göre yerleştirir.
   // Öncelik: menünün sağı → sığmazsa menünün solu → o da sığmazsa menünün üstüne, sağ kenara yaslı.
   // Dikeyde tetikleyici satırla hizalanır; alttan taşarsa yukarı kaydırılır, üstten taşmaz.
   function positionSubmenu(panelEl, triggerEl) {
@@ -20736,32 +20873,6 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     }
   }
 
-  function hideSortPanel() {
-    if (els.sortPanel) {
-      els.sortPanel.classList.remove('is-open');
-    }
-    if (els.columnMenu) {
-      els.columnMenu.classList.remove('is-sort-mode');
-    }
-    if (els.columnMenu?.classList.contains('is-open') && !els.filterPanel?.classList.contains('is-open')) {
-      setBackdropOpen(isMobileViewport());
-    }
-  }
-
-  function openSortPanel() {
-    hideFilterPanel();
-    positionSubmenu(els.sortPanel, els.columnMenuSortButton);
-    if (els.sortPanel) {
-      els.sortPanel.classList.add('is-open');
-      const firstOpt = els.sortPanel.querySelector('.dt-sort-option');
-      if (firstOpt) { try { firstOpt.focus({ preventScroll: true }); } catch (e) {} }
-    }
-    if (els.columnMenu) {
-      els.columnMenu.classList.add('is-sort-mode');
-      els.columnMenu.classList.remove('is-filter-mode');
-    }
-  }
-
   function applyColumnSortOrder(columnIndex, sortOrder) {
     if (!state.hot || !Number.isInteger(columnIndex)) return;
     if (columnIndex >= state.columns.length) return;
@@ -20773,7 +20884,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     if (visualCol === null || visualCol === undefined || visualCol < 0) return;
 
     try {
-      sortingPlugin.sort({ column: visualCol, sortOrder });
+      if (sortOrder) sortingPlugin.sort({ column: visualCol, sortOrder });
+      else sortingPlugin.clearSort();   // 30.12: "Clear sort"
     } catch (err) {
       console.warn('Sort apply failed', err);
     }
@@ -20791,19 +20903,13 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       els.columnMenu.classList.remove('is-filter-mode');
     }
     state.filterDraft = null;
-    if (els.columnMenu?.classList.contains('is-open') && !els.sortPanel?.classList.contains('is-open')) {
-      setBackdropOpen(isMobileViewport());
-    }
+    if (els.columnMenu?.classList.contains('is-open')) setBackdropOpen(isMobileViewport());
   }
 
   function closeTopMostMenu() {
     if (state.fieldPop) { closeFieldPopover(false); return; }   // mr18: the New field popover is the top layer
     if (els.filterPanel?.classList.contains('is-open')) {
       hideFilterPanel();
-      return;
-    }
-    if (els.sortPanel?.classList.contains('is-open')) {
-      hideSortPanel();
       return;
     }
     if (els.columnMenu?.classList.contains('is-open')) {
@@ -21020,14 +21126,12 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     } catch (e) {}
     syncFilterPanelVisibility();
     renderFilterValueList();
-    hideSortPanel();
     positionSubmenu(els.filterPanel, els.columnMenuFilterButton);
     if (els.filterPanel) {
       els.filterPanel.classList.add('is-open');
     }
     if (els.columnMenu) {
       els.columnMenu.classList.add('is-filter-mode');
-      els.columnMenu.classList.remove('is-sort-mode');
     }
     if (els.filterSearchInput) {
       try { els.filterSearchInput.focus({ preventScroll: true }); } catch (e) {}
@@ -21390,29 +21494,13 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       els.columnMenuFilterButton.addEventListener('click', openFilterFromMenu);
     }
 
-    if (els.columnMenuSortButton) {
-      const openSortFromMenu = () => {
+    [[els.sortAscButton, 'asc'], [els.sortDescButton, 'desc'], [els.sortClearButton, '']].forEach(([btn, order]) => {
+      if (btn) btn.addEventListener('click', () => {
         if (!Number.isInteger(state.activeHeaderColumn)) return;
-        openSortPanel();
-      };
-      els.columnMenuSortButton.addEventListener('click', openSortFromMenu);
-    }
-
-    if (els.sortAscButton) {
-      els.sortAscButton.addEventListener('click', () => {
-        if (!Number.isInteger(state.activeHeaderColumn)) return;
-        applyColumnSortOrder(state.activeHeaderColumn, 'asc');
+        applyColumnSortOrder(state.activeHeaderColumn, order);
         closeColumnMenu();
       });
-    }
-
-    if (els.sortDescButton) {
-      els.sortDescButton.addEventListener('click', () => {
-        if (!Number.isInteger(state.activeHeaderColumn)) return;
-        applyColumnSortOrder(state.activeHeaderColumn, 'desc');
-        closeColumnMenu();
-      });
-    }
+    });
 
     if (els.filterSearchInput) {
       els.filterSearchInput.addEventListener('input', renderFilterValueList);
@@ -21562,7 +21650,7 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       closeToolbarMoreMenu();
     });
 
-    // Escape: en üstteki açık katmanı kapat (filtre → sıralama → kolon menüsü → daha fazla → tarih modalı → wake modalı)
+    // Escape: en üstteki açık katmanı kapat (filtre → kolon menüsü → daha fazla → tarih modalı → wake modalı)
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape') return;
       let closed = false;
@@ -21571,9 +21659,6 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         closed = true;
       } else if (els.filterPanel?.classList.contains('is-open')) {
         hideFilterPanel();
-        closed = true;
-      } else if (els.sortPanel?.classList.contains('is-open')) {
-        hideSortPanel();
         closed = true;
       } else if (els.columnMenu?.classList.contains('is-open')) {
         closeColumnMenu();
@@ -21601,7 +21686,6 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     }
 
     setupSheetDismiss(els.filterPanel, hideFilterPanel);
-    setupSheetDismiss(els.sortPanel, hideSortPanel);
     setupSheetDismiss(els.columnMenu, closeColumnMenu);
 
     // Panel içeriği büyüyünce (koşul seçilince 2. koşul satırı açılır, değer listesi dolar)
@@ -21614,9 +21698,6 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       };
       if (els.filterPanel) {
         new ResizeObserver(() => repositionIfOpen(els.filterPanel, els.columnMenuFilterButton)).observe(els.filterPanel);
-      }
-      if (els.sortPanel) {
-        new ResizeObserver(() => repositionIfOpen(els.sortPanel, els.columnMenuSortButton)).observe(els.sortPanel);
       }
     }
 
@@ -21725,9 +21806,8 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
       const target = event.target;
       if (target && target.nodeType === 1 && typeof target.closest === 'function' && target.closest('#dt-column-menu')) return;
       const filterOpen = els.filterPanel?.classList.contains('is-open');
-      const sortOpen = els.sortPanel?.classList.contains('is-open');
       const tableScroll = Boolean(target && target.nodeType === 1 && els.container && els.container.contains(target));
-      if (!filterOpen && !sortOpen && !tableScroll) return;
+      if (!filterOpen && !tableScroll) return;
       if (state._scrollRaf) return;
       state._scrollRaf = requestAnimationFrame(() => {
         state._scrollRaf = null;
@@ -21739,8 +21819,6 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
         followMenuToHeader();
         if (els.filterPanel?.classList.contains('is-open')) {
           positionSubmenu(els.filterPanel, els.columnMenuFilterButton);
-        } else if (els.sortPanel?.classList.contains('is-open')) {
-          positionSubmenu(els.sortPanel, els.columnMenuSortButton);
         }
       });
     }, true);
