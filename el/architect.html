@@ -3653,6 +3653,19 @@
   }
 </style>
 
+<!-- UXK-REV-ARCH7 UXK-REV-ARCH8 review pass 30.12.2026 -->
+<style id="uxk-rev-arch">
+  /* UXK-REV-ARCH7 tabs: 44px targets on touch, visible focus ring */
+  @media (pointer: coarse) { .module-tabs .mod-tab { min-height: 44px !important; } }
+  .module-tabs .mod-tab:focus-visible { outline: 2px solid var(--gx-primary-deep, #4f46e5); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .module-tabs .mod-tab { transition: none !important; } }
+  /* UXK-REV-ARCH8 sign up card: stack the buttons on narrow phones, full width; visual order follows the Tab order */
+  @media (max-width: 380px) {
+    #gad-noacct div[style*="flex-wrap"] { flex-direction: column !important; }
+    #gad-noacct [data-act] { width: 100% !important; }
+  }
+</style>
+
 <!-- Markdown + Sanitization + LaTeX -->
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.3/dist/purify.min.js"></script>
@@ -3731,6 +3744,8 @@
                 <div class="wizard-ai-icon">✨</div>
                 <div id="wizard-ai-text" class="wizard-ai-text"></div>
               </div>
+              <!-- UXK-REV-ARCH5 screen reader status line: announces the waiting line and the finished reply once; kept outside the hidden wizard box so the first update is read -->
+              <div id="uxk-arch-live" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap"></div>
               <!-- Floating input bar — always at bottom -->
               <div class="gx-composer" id="gx-composer">
                 <div class="gx-drop-veil" id="gx-drop-veil">Drop your documents here</div>
@@ -3745,7 +3760,7 @@
                   <button id="gx-attach-btn" class="gx-attach-btn" type="button" aria-label="Attach documents" title="Attach documents">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
                   </button>
-                  <textarea id="gaia-chat-input" class="chat-input" placeholder="Describe your automation, or drop your documents…" rows="1"></textarea>
+                  <textarea id="gaia-chat-input" class="chat-input" aria-label="Message the AI Architect" placeholder="Describe your automation, or drop your documents…" rows="1"></textarea>
                   <button id="module-submit" class="chat-send-btn" type="button" aria-label="Send">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
                   </button>
@@ -9911,6 +9926,7 @@
       Object.keys(panels).forEach(key => {
         const p = document.getElementById(panels[key]);
         const t = document.getElementById(tabs[key]);
+        if (t) { t.setAttribute('aria-selected', key === tab ? 'true' : 'false'); t.tabIndex = key === tab ? 0 : -1; }   // UXK-REV-ARCH7
         if (key === tab) {
           if (p) p.classList.remove('is-hidden');
           if (t) t.classList.add('active');
@@ -9952,6 +9968,46 @@
         }
       }
     };
+    // UXK-REV-ARCH7 tab strip semantics: tablist, tab, tabpanel, roving tabindex.
+    // Arrow keys, Home and End move focus; Enter or Space opens the tab (manual activation, no extra loads).
+    (function () {
+      try {
+        var strip = document.querySelector('.module-tabs');
+        var map = { 'tab-chat': 'gaia-panel-chat', 'tab-templates': 'gaia-panel-templates', 'tab-connections': 'gaia-panel-connections' };
+        if (!strip || strip.getAttribute('role') === 'tablist') return;
+        strip.setAttribute('role', 'tablist');
+        strip.setAttribute('aria-label', 'Architect sections');
+        Object.keys(map).forEach(function (id) {
+          var t = document.getElementById(id), p = document.getElementById(map[id]);
+          if (!t) return;
+          var on = t.classList.contains('active');
+          t.setAttribute('role', 'tab');
+          t.setAttribute('aria-controls', map[id]);
+          t.setAttribute('aria-selected', on ? 'true' : 'false');
+          t.tabIndex = on ? 0 : -1;
+          if (p) { p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', id); }
+        });
+        strip.addEventListener('keydown', function (e) {
+          var list = Array.prototype.slice.call(strip.querySelectorAll('.mod-tab'));
+          var i = list.indexOf(document.activeElement);
+          if (i < 0) return;
+          var n = -1;
+          if (e.key === 'ArrowRight') n = (i + 1) % list.length;
+          else if (e.key === 'ArrowLeft') n = (i - 1 + list.length) % list.length;
+          else if (e.key === 'Home') n = 0;
+          else if (e.key === 'End') n = list.length - 1;
+          if (n < 0) return;
+          e.preventDefault();
+          list.forEach(function (b, j) { b.tabIndex = j === n ? 0 : -1; });
+          list[n].focus();
+        });
+        strip.addEventListener('focusout', function (e) {
+          if (strip.contains(e.relatedTarget)) return;
+          var list = strip.querySelectorAll('.mod-tab');
+          for (var j = 0; j < list.length; j++) list[j].tabIndex = list[j].getAttribute('aria-selected') === 'true' ? 0 : -1;
+        });
+      } catch (_uxkT) {}
+    })();
     // ─────────────────────────────────────────────────────────────────────────
 
     // ── Onboarding hook ───────────────────────────────────────────────────────
@@ -10277,6 +10333,7 @@
     const inputModuleEl = document.getElementById('gaia-chat-input');
     const lastResponseEl = document.getElementById('gaia-last-response');
     const inputEl = inputModuleEl; // Use the main module input as the only input now
+    if (inputEl) inputEl.addEventListener('input', function (e) { inputEl._uxkTyped = !!(e && e.isTrusted) && !!inputEl.value; });   // UXK-REV-ARCH1B
     // a phone shows one line here: the long sentence was cut in the middle of its second line, and there is nothing to drop on it
     const CHAT_HINT = window.matchMedia && window.matchMedia('(max-width: 640px)').matches ? 'Describe a task…' : 'Describe your automation, or drop your documents…';
     let _chatHint = '';   // written only when it changes: every redraw put the English words back over the translated ones
@@ -10590,9 +10647,11 @@
       state.isOpen = false;
       state.userClosed = true;
       setLauncherCollapsed(true);
+      var _uxkDraft = (!force && inputEl && inputEl._uxkTyped) ? inputEl.value : '';   // UXK-REV-ARCH1 keep only a draft the person typed (automatic prompts fire synthetic input events and must not survive a close: UXK-REV-ARCH1B)
       if (typeof window.gaiaChatReset === 'function') {
         window.gaiaChatReset();
       }
+      if (_uxkDraft && inputEl) { inputEl.value = _uxkDraft; state.draft = _uxkDraft; resizeInput(); updateSendState(); }   // UXK-REV-ARCH1
       persistState();
     }
 
@@ -10757,6 +10816,7 @@
 
     function renderMessages() {
       ensureInitialMessage();
+      try { var _uxkC = document.getElementById('gx-composer'); if (_uxkC) _uxkC.setAttribute('aria-busy', state.awaitingResponse ? 'true' : 'false'); } catch (_uxkB) {}   // UXK-REV-ARCH5
       try { var _esBox = document.getElementById('chat-empty-state'); if (_esBox) _esBox.classList.toggle('gx-has-msgs', state.messages.length > 0); } catch (_esE) {}   // SEO-UX TMPL-GREET
 
       const initialView = document.querySelector('.how-it-works');
@@ -10820,6 +10880,14 @@
       if (window.MathJax && typeof MathJax.typesetPromise === 'function') {
         MathJax.typesetPromise();
       }
+      // UXK-REV-ARCH5 status line: set only when the text changes, so typing frames are not read out one by one
+      try {
+        var _uxkL = document.getElementById('uxk-arch-live');
+        var _uxkT = '';
+        if (lastMsg && lastMsg.status === 'loading') _uxkT = aiTextEl.textContent;
+        else if (lastMsg && !lastMsg.typingTimer) _uxkT = aiTextEl.textContent;
+        if (_uxkL && _uxkT && _uxkL.textContent !== _uxkT) _uxkL.textContent = _uxkT;
+      } catch (_uxkE) {}
       persistState();
     }
 
@@ -10927,14 +10995,14 @@
       } catch (e) {}
     }
 
+    // UXK-REV-ARCH3 one honest waiting line instead of invented steps; the 4500 ms tick shows the last line after 22.5 s
     const THINK_PHASES = [
-      'Understanding your request',
-      'Mapping out the workflow',
-      'Researching the best integrations',
-      'Designing your agent',
-      'Wiring up the tools',
-      'Finalizing the blueprint',
-      'Still working — complex agents take a little longer'
+      'Designing your assistant',
+      'Designing your assistant',
+      'Designing your assistant',
+      'Designing your assistant',
+      'Designing your assistant',
+      'Still working, this can take a minute'
     ];
     let _thinkPhaseTimer = null;
     let _thinkPhaseIdx = 0;
@@ -11037,6 +11105,7 @@
       const existing = state.messages.find(m => m.id === data.id);
       let targetMessage = existing;
       const fullText = text || '';
+      if (fullText) window._uxkArchLast = '';   // UXK-REV-ARCH2 a real reply arrived, the saved text is no longer needed
       if (!fullText) {
         renderMessages();
       } else {
@@ -13031,6 +13100,8 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
 
       startThinkPhases(true); // yeni mesaj → ilerleme fazlarını baştan başlat
       renderMessages();
+      window._uxkArchLast = window.__GX_AUTOSUBMIT__ ? '' : inputEl.value;   // UXK-REV-ARCH2 keep only text the user typed; automatic sends (edit loop, auth, templates) are never put back in the box
+      var _uxkSentOk = false;   // UXK-REV-ARCH2
       inputEl.value = '';
       state.draft = '';
       resizeInput();
@@ -13046,8 +13117,10 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
             output1: bodyString, // full body (model + system+user + tools)
             output2: userText    // raw user text
           });
+          _uxkSentOk = true;   // UXK-REV-ARCH2
         } catch (e) { }
       }
+      if (!_uxkSentOk) { try { window._uxkArchFail(); } catch (_uxkF) {} }   // UXK-REV-ARCH2 hand off failed: recover now, not after 90 s
     }
 
     if (inputEl) {
@@ -13685,12 +13758,12 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
         if (ld) {
           ld.status = '';
           ld.role   = 'assistant';
-          ld.text   = "⚠️ I didn't hear back from the server — your message may not have gone through. Please try sending it again.";
+          ld.text   = "⚠️ " + _uxkArchFailText("Couldn't reach the Architect.");   // UXK-REV-ARCH2
           delete ld.fullText; delete ld.typingIndex;
           if (ld.typingTimer) { clearInterval(ld.typingTimer); ld.typingTimer = null; }
         } else {
           state.messages.push({ id: 'arch_timeout_' + Date.now(), role: 'assistant',
-            text: "⚠️ I didn't hear back from the server. Please try again." });
+            text: "⚠️ " + _uxkArchFailText("Couldn't reach the Architect.") });   // UXK-REV-ARCH2
         }
         state.awaitingResponse = false;
         stopThinkPhases();
@@ -13698,8 +13771,46 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
         updateSendState();
         // T09-fix: GAD AI-edit turu da düştü → bayat anlık görüntü (_gadPreservedTrigIds) temizlenir
         try { if (typeof window._gadAbortAiLoop === 'function') window._gadAbortAiLoop('idle-watchdog'); } catch (_abE) {}
+        window._uxkArchRestore();   // UXK-REV-ARCH2
       }, 5000);
     }
+    // UXK-REV-ARCH2 failed send: say so plainly and put the typed text back in the box for a one tap retry
+    function _uxkArchFailText(lead) {
+      return window._uxkArchLast ? lead + ' Your message is saved. Press Send to try again.' : lead + ' Please send your message again.';
+    }
+    window._uxkArchFailText = _uxkArchFailText;
+    window._uxkArchRestore = function () {
+      try {
+        if (inputEl && !inputEl.value && window._uxkArchLast) {
+          inputEl.value = window._uxkArchLast;
+          state.draft = inputEl.value;
+          resizeInput();
+          updateSendState();
+          inputEl.focus();
+        }
+      } catch (_uxkR) {}
+    };
+    window._uxkArchFail = function () {
+      try {
+        _archStopIdleWatchdog();
+        var ld = _currentLoadingMsg();
+        var msg = "⚠️ " + _uxkArchFailText("Couldn't reach the Architect.");
+        if (ld) {
+          ld.status = '';
+          ld.text = msg;
+          delete ld.fullText; delete ld.typingIndex;
+          if (ld.typingTimer) { clearInterval(ld.typingTimer); ld.typingTimer = null; }
+        } else {
+          state.messages.push({ id: 'arch_fail_' + Date.now(), role: 'assistant', text: msg });
+        }
+        state.awaitingResponse = false;
+        stopThinkPhases();
+        renderMessages();
+        updateSendState();
+        try { if (typeof window._gadAbortAiLoop === 'function') window._gadAbortAiLoop('send-failed'); } catch (_uxkA) {}
+      } catch (_uxkE2) { console.warn('[ARCHITECT] UXK-REV-ARCH2 recovery failed', _uxkE2); }
+      window._uxkArchRestore();
+    };
 
     // ─── D14: Architect model fallback + parametre strip (tek atım) ──────────
     // Bubble'ın hata objesinin şekli bilinmiyor (test planı 0c ile kaydedilecek);
@@ -13847,10 +13958,12 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
             state.messages.push({
               id: 'err_' + Date.now(),
               role: 'assistant',
-              text: '⚠️ That last step got interrupted on our side. Please send your message again — nothing was lost and your workspace is safe.'
+              text: '⚠️ ' + window._uxkArchFailText('That last step got interrupted on our side. Your workspace is safe.')   // UXK-REV-ARCH2
             });
             state.awaitingResponse = false;
             if (typeof renderMessages === 'function') renderMessages();
+            if (typeof updateSendState === 'function') updateSendState();   // UXK-REV-ARCH2
+            window._uxkArchRestore();   // UXK-REV-ARCH2
           }
         } catch (_recErr) {
           console.warn('[AI ARCHITECT] zarif kurtarma render başarısız:', _recErr);
@@ -14048,6 +14161,7 @@ ${_connectedArr.map(s => '\u2022 ' + s).join('\n')}
     // Bubble o anda tam aktif olduğu için on-demand çağrı daha güvenilir.
 
     window.gaiaChatReset = function () {
+      window._uxkArchLast = '';   // UXK-REV-ARCH2 a new chat has nothing to retry
       state.messages = [];
       state.lastResponseId = null;
       state.awaitingResponse = false;
@@ -52520,6 +52634,236 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
 #octo-wsb-board[data-layout="board"] .octo-wsb-ghost { border-radius: var(--octo-r3); }
 #octo-wsb-board[data-layout="board"] .octo-wsb-gname { font-weight: 600; }
 
+/* ================================================================ Folders (PANO-KLASOR, 30.12)
+   Every process is a sideways lane, every record a frosted glass folder (approved demo: raporlar/dosyalar/demo/klasor-prototip;
+   folder drawing after "Glass folder cards" by Kedhareswer, 21st.dev, MIT). Only under data-look="folders": Board and Overview
+   are untouched. backdrop-filter, clip-path and perspective are allowed here, the board is not an ancestor of the table. */
+#octo-wsb-board[data-look="folders"] .octo-wsb-cols {
+  flex-direction: column;
+  gap: 0;
+  padding: 0 24px 32px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: none;
+}
+#octo-wsb-board[data-look="folders"] .octo-wsb-cols > .octo-wsb-cell,
+#octo-wsb-board[data-look="folders"] .octo-wsb-cols > .octo-wsb-cell.is-create {
+  flex: none;
+  display: grid;
+  grid-template-columns: 188px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  column-gap: 24px;
+  max-width: none;
+  padding: 8px 0;
+}
+#octo-wsb-board[data-look="folders"] .octo-wsb-cols > .octo-wsb-cell + .octo-wsb-cell { border-top: 1px solid var(--octo-hair); }
+#octo-wsb-board[data-look="folders"] .octo-wsb-card { grid-area: 1 / 1; margin-top: 8px; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-cell.is-create .octo-wsb-card,
+#octo-wsb-board[data-look="folders"] .octo-wsb-cell:not(:has(.octo-wsb-lane)) .octo-wsb-card { margin-top: 0; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-cname { font: 600 14px/20px var(--octo-font); }
+#octo-wsb-board[data-look="folders"] .octo-wsb-call { grid-area: 2 / 1; align-self: start; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-none { grid-area: 1 / 2; align-self: center; padding: 0; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-lane {
+  grid-area: 1 / 2 / 3 / 3;
+  position: relative;
+  min-width: 0;
+  overflow-x: clip;
+  clip-path: inset(-160px -24px -8px -24px);   /* an open fan rises above its lane; a side is cut only while more folders lie there */
+}
+#octo-wsb-board[data-look="folders"] .octo-wsb-lane[data-more="l"] { clip-path: inset(-160px -24px -8px 0); }
+#octo-wsb-board[data-look="folders"] .octo-wsb-lane[data-more="r"] { clip-path: inset(-160px 0 -8px -24px); }
+#octo-wsb-board[data-look="folders"] .octo-wsb-lane[data-more="lr"] { clip-path: inset(-160px 0 -8px 0); }
+#octo-wsb-board[data-look="folders"] .octo-wsb-recs {
+  position: relative;
+  flex-direction: row;
+  gap: 20px;
+  width: max-content;
+  margin: 0;
+  padding: 16px 0 8px;
+  overflow: visible;
+  transition: transform .5s cubic-bezier(.22, 1, .36, 1);
+}
+#octo-wsb-board[data-look="folders"] .octo-wsb-slot { width: 170px; height: 136px; border-radius: 11px; }
+/* what does not fit fades out under the arrows */
+#octo-wsb-board[data-look="folders"] .octo-wsb-lane::before,
+#octo-wsb-board[data-look="folders"] .octo-wsb-lane::after { content: ''; position: absolute; top: 0; bottom: 0; z-index: 20; width: 56px; opacity: 0; pointer-events: none; transition: opacity var(--octo-t1) linear; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-lane::before { left: 0; background: linear-gradient(90deg, var(--octo-bg), rgba(248, 250, 252, 0)); }
+#octo-wsb-board[data-look="folders"] .octo-wsb-lane::after { right: 0; background: linear-gradient(270deg, var(--octo-bg), rgba(248, 250, 252, 0)); }
+#octo-wsb-board[data-look="folders"] .octo-wsb-lane[data-more*="l"]::before,
+#octo-wsb-board[data-look="folders"] .octo-wsb-lane[data-more*="r"]::after { opacity: 1; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-larr {
+  position: absolute;
+  top: 62px;   /* the middle of the folders, not of the lane */
+  left: 4px;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--octo-surface);
+  color: var(--octo-ink);
+  box-shadow: inset 0 0 0 1px var(--octo-hair), 0 2px 10px rgba(15, 23, 42, .14);
+  cursor: pointer;
+}
+#octo-wsb-board[data-look="folders"] .octo-wsb-larr[data-d="1"] { left: auto; right: 4px; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-larr[hidden] { display: none; }
+
+#octo-wsb-board[data-look="folders"] .octo-wsb-tile { position: relative; z-index: 0; display: flex; flex-direction: column; width: 170px; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] { z-index: 5; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-fold { --lift: 21px; --stack: 7px; --spread: 0px; --fan: 0deg; position: relative; width: 170px; height: 136px; cursor: pointer; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-fold::before {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -12px;
+  left: 0;
+  height: 32px;
+  background: radial-gradient(closest-side, rgba(16, 18, 24, .24), rgba(16, 18, 24, 0));
+}
+#octo-wsb-board[data-look="folders"] .octo-wsb-fback {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: #dfe5ec center / cover no-repeat;
+  clip-path: path('M0 28A11 11 0 0 1 11 17L73 17C85 17 86 0 99 0L159 0A11 11 0 0 1 170 11L170 125A11 11 0 0 1 159 136L11 136A11 11 0 0 1 0 125Z');
+}
+#octo-wsb-board[data-look="folders"] .octo-wsb-fback::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 170 136'%3E%3Cpath d='M0 28A11 11 0 0 1 11 17L73 17C85 17 86 0 99 0L159 0A11 11 0 0 1 170 11L170 125A11 11 0 0 1 159 136L11 136A11 11 0 0 1 0 125Z' fill='none' stroke='rgba(15,23,42,.16)' stroke-width='1'/%3E%3C/svg%3E"), linear-gradient(180deg, rgba(255, 255, 255, .24), rgba(255, 255, 255, 0) 24%); }
+#octo-wsb-board[data-look="folders"] [data-art="a1"] .octo-wsb-fback { background-image: url("data:image/webp;base64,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"); }
+#octo-wsb-board[data-look="folders"] [data-art="a2"] .octo-wsb-fback { background-image: url("data:image/webp;base64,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"); }
+#octo-wsb-board[data-look="folders"] [data-art="g1"] .octo-wsb-fback { background-image: url("data:image/webp;base64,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"); }
+#octo-wsb-board[data-look="folders"] [data-art="g2"] .octo-wsb-fback { background-image: url("data:image/webp;base64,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"); }
+#octo-wsb-board[data-look="folders"] [data-art="d1"] .octo-wsb-fback { background-image: url("data:image/webp;base64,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"); }
+#octo-wsb-board[data-look="folders"] [data-art="d2"] .octo-wsb-fback { background-image: url("data:image/webp;base64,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"); }
+
+/* Sheets sit between the two panels. --s: place in the fan, --d: how far back. */
+#octo-wsb-board[data-look="folders"] .octo-wsb-fsheets { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 5; clip-path: inset(-200px -200px 5px -200px); pointer-events: none; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-sheet {
+  position: absolute;
+  top: 48px;
+  left: 17px;
+  box-sizing: border-box;
+  width: 136px;
+  height: 92px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: linear-gradient(#e6e9ee, #e6e9ee) 10px 30px / 84px 4px no-repeat, repeating-linear-gradient(180deg, #eef0f4 0 3px, transparent 3px 9px) 10px 42px / 112px 42px no-repeat, #fff;
+  box-shadow: 0 0 0 .5px rgba(15, 23, 42, .14), 0 6px 14px -5px rgba(10, 12, 20, .3);
+  transform-origin: 50% 100%;
+  transform: translate(calc(var(--s) * var(--spread)), calc(var(--lift) - var(--d) * var(--stack))) rotate(calc(var(--s) * var(--fan)));
+  transition: transform .6s cubic-bezier(.34, 1.36, .5, 1) calc(var(--d) * 35ms), box-shadow .3s linear;
+  text-decoration: none;
+}
+#octo-wsb-board[data-look="folders"] .octo-wsb-sheet img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .25s linear; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-sheet[data-pic] img { opacity: 1; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-sname {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  padding: 6px 9px 10px;
+  overflow: hidden;
+  color: var(--octo-ink);
+  font: 600 11px/14px var(--octo-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#octo-wsb-board[data-look="folders"] .octo-wsb-sheet[data-pic] .octo-wsb-sname { color: #fff; background: linear-gradient(180deg, rgba(0, 0, 0, .72), rgba(0, 0, 0, .6) 22px, rgba(0, 0, 0, 0)); }
+
+/* The front: frosted glass. It tips forward by changing its outline, not by turning in 3D: a turned backdrop-filter covered only
+   half of the photo behind it, and the title went soft. 8px of room on each side for the wider top edge. */
+#octo-wsb-board[data-look="folders"] .octo-wsb-rec {
+  position: absolute;
+  top: 37px;
+  left: -8px;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-end;
+  align-items: baseline;
+  gap: 1px 8px;
+  width: 186px;
+  height: 99px;
+  min-height: 0;
+  padding: 20px 21px 11px;
+  border-radius: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .2) 0%, rgba(255, 255, 255, .62) 42%, rgba(252, 252, 253, .95) 100%);
+  box-shadow: none;
+  clip-path: path('M8 11A11 11 0 0 1 19 0L67 0C80 0 81 16 94 16L167 16A11 11 0 0 1 178 27L178 88A11 11 0 0 1 167 99L19 99A11 11 0 0 1 8 88Z');
+  -webkit-backdrop-filter: blur(11px) saturate(1.5);
+  backdrop-filter: blur(11px) saturate(1.5);
+  transition: clip-path .45s cubic-bezier(.34, 1.36, .5, 1);
+}
+#octo-wsb-board[data-look="folders"] .octo-wsb-rec::before { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-rec::after { border-radius: 0; box-shadow: none; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-rec::before,
+#octo-wsb-board[data-look="folders"] .octo-wsb-rec::after { transition: opacity .2s linear; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-rec::after,
+#octo-wsb-board[data-look="folders"] .octo-wsb-rec:hover::after { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 186 99'%3E%3Cpath d='M8 11A11 11 0 0 1 19 0L67 0C80 0 81 16 94 16L167 16A11 11 0 0 1 178 27L178 88A11 11 0 0 1 167 99L19 99A11 11 0 0 1 8 88Z' fill='none' stroke='rgba(255,255,255,.85)' stroke-width='2'/%3E%3C/svg%3E"); opacity: 1; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-rec::before { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 186 99'%3E%3Cpath d='M1.4 15.4A11 11 0 0 1 12.5 5L64.7 5C78.9 5 80.1 20.2 94.1 20.2L172.5 20.2A11 11 0 0 1 183.4 30.6L178.8 88.6A11 11 0 0 1 167 99L19 99A11 11 0 0 1 7.2 88.6Z' fill='none' stroke='rgba(255,255,255,.85)' stroke-width='2'/%3E%3C/svg%3E"); opacity: 0; }
+#octo-wsb-board[data-look="folders"] [data-open] .octo-wsb-rec { clip-path: path('M1.4 15.4A11 11 0 0 1 12.5 5L64.7 5C78.9 5 80.1 20.2 94.1 20.2L172.5 20.2A11 11 0 0 1 183.4 30.6L178.8 88.6A11 11 0 0 1 167 99L19 99A11 11 0 0 1 7.2 88.6Z'); }
+#octo-wsb-board[data-look="folders"] [data-open] .octo-wsb-rec::after { opacity: 0; }
+#octo-wsb-board[data-look="folders"] [data-open] .octo-wsb-rec::before { opacity: 1; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-rec:focus-visible { outline: none; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-rec:focus-visible::after { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 186 99'%3E%3Cpath d='M8 11A11 11 0 0 1 19 0L67 0C80 0 81 16 94 16L167 16A11 11 0 0 1 178 27L178 88A11 11 0 0 1 167 99L19 99A11 11 0 0 1 8 88Z' fill='none' stroke='%234f46e5' stroke-width='5'/%3E%3C/svg%3E"); }
+#octo-wsb-board[data-look="folders"] .octo-wsb-rec:focus-visible::before { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 186 99'%3E%3Cpath d='M1.4 15.4A11 11 0 0 1 12.5 5L64.7 5C78.9 5 80.1 20.2 94.1 20.2L172.5 20.2A11 11 0 0 1 183.4 30.6L178.8 88.6A11 11 0 0 1 167 99L19 99A11 11 0 0 1 7.2 88.6Z' fill='none' stroke='%234f46e5' stroke-width='5'/%3E%3C/svg%3E"); }
+#octo-wsb-board[data-look="folders"] .octo-wsb-rref { flex: 0 0 100%; font: 600 13px/17px var(--octo-font); }
+#octo-wsb-board[data-look="folders"] .octo-wsb-rref[data-empty="1"] { font-weight: 500; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-rage,
+#octo-wsb-board[data-look="folders"] .octo-wsb-fnum { padding: 0; color: var(--octo-ink-2); font: 400 12px/16px var(--octo-font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-fnum:empty { display: none; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-fnum { order: 1; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-rage { order: 2; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-fnum:not(:empty) ~ .octo-wsb-rage { margin-left: auto; }
+
+#octo-wsb-board[data-look="folders"] .octo-wsb-giris { margin: 10px 4px 0; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-fgo {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 44px;
+  margin-top: 4px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--octo-r2);
+  background: transparent;
+  color: #4f46e5;
+  font: 600 12px/16px var(--octo-font);
+  cursor: pointer;
+}
+/* one record of the lane has a state line: the others keep its room, the actions stay on one line */
+#octo-wsb-board[data-look="folders"] .octo-wsb-recs:has(.octo-wsb-giris) .octo-wsb-tile:not(:has(.octo-wsb-giris)) .octo-wsb-fgo { margin-top: 30px; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-fgo svg { transition: transform var(--octo-t1) var(--octo-spring); }
+
+@media (hover: hover) and (pointer: fine) {
+  #octo-wsb-board[data-look="folders"] .octo-wsb-tile:not([data-open]) .octo-wsb-fold:hover { --lift: -17px; --spread: 4px; --fan: 1.4deg; --stack: 5px; }
+  #octo-wsb-board[data-look="folders"] .octo-wsb-fgo:hover svg { transform: translateX(3px); }
+  #octo-wsb-board[data-look="folders"] .octo-wsb-larr:hover { background: var(--octo-field); }
+}
+#octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] .octo-wsb-fold { --lift: -48px; --spread: 20px; --fan: 5deg; --stack: 13px; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] .octo-wsb-sheet { pointer-events: auto; }
+/* under the pointer a sheet comes to the front without moving: one that moves away from the pointer never comes to rest */
+#octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] a.octo-wsb-sheet:focus-visible { --lift: -58px; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] a.octo-wsb-sheet:hover,
+#octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] a.octo-wsb-sheet:focus-visible { z-index: 1; box-shadow: 0 0 0 .5px rgba(15, 23, 42, .14), 0 12px 22px -8px rgba(10, 12, 20, .45); }
+#octo-wsb-board[data-look="folders"] a.octo-wsb-sheet:focus-visible { outline: 2px solid var(--octo-accent); outline-offset: 2px; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  #octo-wsb-board[data-look="folders"] .octo-wsb-rec { background: rgba(250, 251, 253, .93); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  #octo-wsb-board[data-look="folders"] .octo-wsb-rec { background: #f8fafc; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #octo-wsb-board[data-look="folders"] .octo-wsb-recs, #octo-wsb-board[data-look="folders"] .octo-wsb-sheet, #octo-wsb-board[data-look="folders"] .octo-wsb-rec, #octo-wsb-board[data-look="folders"] .octo-wsb-rec::before, #octo-wsb-board[data-look="folders"] .octo-wsb-rec::after, #octo-wsb-board[data-look="folders"] .octo-wsb-fgo svg { transition: none; }
+}
+
 /* ---------------------------------------------------------------- bildirim, scrim, ses */
 #octo-wsb-toast {
   position: fixed;
@@ -79999,7 +80343,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     b.setAttribute('aria-label', 'Processes');
     b.setAttribute('tabindex', '-1');
     b.hidden = true;
-    b.setAttribute('data-layout', S.layout);
+    layAttr(b);
     b.addEventListener('click', onBoardClick);
     b.addEventListener('keydown', onBoardKey);
     b.addEventListener('wheel', onBoardWheel, { passive: false });
@@ -80073,11 +80417,11 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     b.style.top = boardTop() + 'px';
     // os9m: pano mod degisiminde sifirdan kurulur (unmount detachBoard); oznitelik yalniz mobilde.
     if (S.mob && b.getAttribute('data-mob') !== '1') { b.setAttribute('data-mob', '1'); }
-    if (b.getAttribute('data-layout') !== S.layout) { b.setAttribute('data-layout', S.layout); }
+    layAttr(b);
     if (b.hidden || S.zoom) { return; }
     var s = S.snap || snapshot();
     var fk = focusedKey(b);
-    if (S.layout === 'board' && S.colsShown) { colsKeep(); }
+    if (isCols() && S.colsShown) { colsKeep(); }
     clear(b);
     var head = el('header', 'octo-wsb-bhead');
     var tw = el('div', 'octo-wsb-btw');
@@ -80086,13 +80430,13 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     // + New record.
     if (!S.mob) {
       tw.appendChild(layoutSwitch());
-      if (S.layout === 'board') {
+      if (isCols()) {
         // 0C.7.1: kart basligi secicisi duzen secicisinden sonra, altyazidan once (gorunum secimi; bacts'ta degil).
         var tc = titleCtl();
         if (tc) { tw.appendChild(tc); }
       }
     }
-    if (S.layout === 'board') { cardsNote(tw); }
+    if (isCols()) { cardsNote(tw); }
     head.appendChild(tw);
     var acts = el('div', 'octo-wsb-bacts');
     var ab = btn('octo-wsb-bbtn', 'all');
@@ -80119,7 +80463,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     }
     head.appendChild(acts);
     b.appendChild(head);
-    if (S.layout === 'board') { paintCols(b, s, fk); return; }
+    if (isCols()) { paintCols(b, s, fk); return; }
 
     if (!s.bar) {
       if (!S.noBarSince) { S.noBarSince = now(); }
@@ -80217,7 +80561,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var kb = e.detail === 0;
     if (a === 'layout') { setLayout(t.getAttribute('data-layout'), 'user'); return; }
     if (a === 'title-menu') { toggleMenu('title', t, kb); return; }
-    if (S.layout === 'board' && colsClick(e, t, a, kb)) { return; }
+    if (isCols() && colsClick(e, t, a, kb)) { return; }
     if (a === 'zoom') { zoomIn(Number(t.getAttribute('data-idx')), { kb: kb }); return; }
     if (a === 'all') { openView('all'); return; }
     if (a === 'add-stage') { proxyAdd('addStage'); return; }
@@ -80229,7 +80573,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (k === 'Enter' || k === ' ' || k === 'Spacebar') { e.stopPropagation(); return; }
     if (layKey(e)) { return; }
     if (titleKey(e)) { return; }
-    if (S.layout === 'board') { colsKey(e); return; }
+    if (isCols()) { colsKey(e); return; }
     if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'ArrowUp' && k !== 'ArrowDown') { return; }
     var cards = Array.prototype.slice.call(S.board.querySelectorAll('.octo-wsb-card'));
     var at = cards.indexOf(D.activeElement);
@@ -80250,7 +80594,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   // Yaklasma: yalniz trackpad pinch (ctrl + kucuk piksel deltasi) ve yalniz bir kartin ustunde. Fare tekerlegi ile
   // ctrl (sayfa yakinlastirma, dusuk gorus) tarayiciya kalir.
   function onBoardWheel(e) {
-    if (S.layout === 'board') { onColsWheel(e); return; }
+    if (isCols()) { onColsWheel(e); return; }
     var d = pinchDelta(e);
     if (!d || S.zoom) { return; }
     var cellLi = upTo(e.target, function (x) { return hasCls(x, 'octo-wsb-cell'); }, S.board);
@@ -80307,18 +80651,18 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     rescanMaybe();
     var cur = b.querySelector('.octo-wsb-card[aria-current="true"]');
     // Board: hayalet mevcut SUTUNA kuculur; sutun seritte tam gorunmuyorsa once serit aninda kaydirilir.
-    if (cur && S.layout === 'board') { cur = upTo(cur, isCellLi, b) || cur; colsShow(cur, true); }
+    if (cur && isCols()) { cur = upTo(cur, isCellLi, b) || cur; colsShow(cur, true); }
     var finish = function () { if (kb) { focusBoard(); } else { blurIn(S.bar); } return true; };
     if (!animated || noMo() || typeof b.animate !== 'function') { return Promise.resolve(finish()); }
     var p1 = anim(b, [{ opacity: 0 }, { opacity: 1 }], T.inMs, 'ease-out');
-    var p2 = cur ? ghostRun(fullRect(), S.layout === 'board' ? colsClip(rectIn(cur)) : rectIn(cur), false) : Promise.resolve(null);
+    var p2 = cur ? ghostRun(fullRect(), isCols() ? colsClip(rectIn(cur)) : rectIn(cur), false) : Promise.resolve(null);
     return Promise.all([p1, p2]).then(function (r) { cancelAnim(r[0]); return finish(); });
   }
   function hideBoard(animated) {
     var b = S.board;
     S.view = 'table';
     if (!b || b.hidden) { S.sig = ''; paintSoon(); return Promise.resolve(true); }
-    if (S.layout === 'board') { colsKeep(); S.colsShown = false; }   // display:none seridin kaydirmasini dusurur
+    if (isCols()) { colsKeep(); S.colsShown = false; }   // display:none seridin kaydirmasini dusurur
     var done = function (a) {
       b.hidden = true;
       cancelAnim(a);
@@ -80427,8 +80771,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     trace('zoom:' + target.ord);
     // Kart dizi konumuyla bulunur (More indeksi degil, os9b 5.2); Board'da sutun li'si, dikdortgen seride kirpilir.
     var at = st.indexOf(target);
-    var cardNode = b ? (opts.from || b.querySelector(S.layout === 'board' ? '.octo-wsb-cell[data-col="' + at + '"]' : '.octo-wsb-card[data-idx="' + at + '"]')) : null;
-    var fromR = cardNode ? (S.layout === 'board' ? colsClip(rectIn(cardNode)) : rectIn(cardNode)) : null;
+    var cardNode = b ? (opts.from || b.querySelector(isCols() ? '.octo-wsb-cell[data-col="' + at + '"]' : '.octo-wsb-card[data-idx="' + at + '"]')) : null;
+    var fromR = cardNode ? (isCols() ? colsClip(rectIn(cardNode)) : rectIn(cardNode)) : null;
     if (cardNode) { cardNode.style.transform = ''; cardNode.removeAttribute('data-approach'); }
     if (b) { b.setAttribute('data-zooming', '1'); }
     var table = !target.tipi || /^table$/i.test(target.tipi);
@@ -80882,7 +81226,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     // degistirmez (telefonun zorunlu Overview'u kisinin secimi sayilmaz). Masaustu kurulumu unmount('mode')'un sakladigi
     // masaustu duzenini ve secenini (S.layoutDesk / S.layoutDeskBy; TEK yazim yeri unmount) geri yazar; saklanan yoksa
     // ve kimse secmediyse masaustu varsayilani (telefondaki cardsDrop layoutDefault'tan 'overview' yazmis olabilir).
-    if (S.mob) { if (S.layout === 'board') { setLayout('overview', 'mode'); } }
+    if (S.mob) { if (isCols()) { setLayout('overview', 'mode'); } }
     else if (S.layoutDesk) {
       var ld = S.layoutDesk, lb = S.layoutDeskBy;
       S.layoutDesk = ''; S.layoutDeskBy = '';
@@ -81467,7 +81811,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     return {
       byTable: {}, tidOf: {}, refused: {}, seq: 0, ctrl: null, inflight: null, phase: 'off', why: 'layout', at: 0, calls: [],
       liveChg: 0, cntSig: '', loadAt: 0, sk: '', pu: null, shown: {}, painted: {}, errTid: '', errAt: 0, tblSince: 0,
-      errCls: '', cap: '', capPend: false, capNode: null, tinf: null, tw: 0, tpvN: 0
+      errCls: '', cap: '', capPend: false, capNode: null, tinf: null, tw: 0, tpvN: 0,
+      docs: {}, docBusy: {}, docBad: {}, docGen: 0, docCalls: []
     };
   }
   // 0C.1.2: duzen modul yuklenirken, boot'ta ve cardsDrop'ta varsayilana (layoutDefault) doner; kimin sectigi
@@ -81477,6 +81822,9 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   S.layAuto = false;
   S.cards = cardsFresh();
   S.colScroll = {};
+  S.fold = '';     // PANO-KLASOR: the open folder (record id, only in memory), how far each lane is paged (name -> px)
+  S.laneX = {};
+  S.noSmall = {};   // small pictures the server refused: not asked for again
   S.press = null;
   S.lastRec = null;
   S.colsShown = false;
@@ -81506,36 +81854,52 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   function layoutDefault() {
     if (S.mob) { return 'overview'; }
     var v = W.__octoWsLayoutDefault;
-    if (v === 'overview' || v === 'board') { return v; }
+    if (v === 'overview' || v === 'board' || (v === 'folders' && foldersOn())) { return v; }
     if (W.__OCTO_WS_CARDS_OFF === true) { return 'overview'; }
-    return 'board';
+    return foldersOn() ? 'folders' : 'board';
+  }
+  // PANO-KLASOR (30.12): Folders = the Board with every process as a sideways lane and every record as a frosted glass folder
+  // (approved demo: raporlar/dosyalar/demo/klasor-prototip). Same records, walls, titles and calls as Board; only the drawing
+  // differs. Off until it is approved: ?folders=1|on turns it on for the tab (octo_folders), ?folders=0|off takes it back.
+  function foldersOn() {
+    var m = /[?&]folders=(1|on|0|off)(?=&|#|$)/i.exec(wsQuery());
+    if (m) { if (/^(1|on)$/i.test(m[1])) { ssSet('octo_folders', '1'); } else { ssDel('octo_folders'); } }
+    return ssGet('octo_folders') === '1';
+  }
+  function isCols() { return S.layout === 'board' || S.layout === 'folders'; }
+  // Folders keeps data-layout="board" (its header and states are Board's) and adds data-look.
+  function layAttr(b) {
+    var l = isCols() ? 'board' : S.layout;
+    if (b.getAttribute('data-layout') !== l) { b.setAttribute('data-layout', l); }
+    if (S.layout === 'folders') { b.setAttribute('data-look', 'folders'); } else { b.removeAttribute('data-look'); }
   }
   // Overview / Board: pano kapaliyken yalniz S.layout yazilir; Overview'a donus ucustaki kart istegini keser.
   // by (0C.1.3): 'user' (varsayilan; tik ve api.layout), 'default', 'auto' (layoutAuto) ya da 'mode' (telefon kipi,
   // octo-mobile): 'mode' S.layoutBy'i degistirmez, masaustune donuste varsayilan korunur. S.layoutBy ayni adli
   // erken donusten ONCE yazilir: zaten basili Board'a tik da kullanici secimi sayilir.
   function setLayout(name, by) {
-    if (name !== 'overview' && name !== 'board') { return S.layout; }
+    if (name !== 'overview' && name !== 'board' && !(name === 'folders' && foldersOn())) { return S.layout; }
     // os9m 6.4: Board duzeni yalniz masaustu; mobilde ret (kart ag cagrisi hic baslamaz). Ret S.layoutBy yazimindan
     // ONCE: reddedilen istek kullanici secimi sayilmaz.
-    if (name === 'board' && S.mounted && S.mob) { return S.layout; }
+    if (name !== 'overview' && S.mounted && S.mob) { return S.layout; }
     if (by !== 'default' && by !== 'auto' && by !== 'mode') { by = 'user'; }
     if (by !== 'mode') { S.layoutBy = by; }
     if (name === S.layout) { return S.layout; }
     S.layout = name;
     trace('layout:' + name);
     S.press = null;
+    S.fold = '';
     S.colsShown = false;
     S.cards.shown = {};
     S.cards.painted = {};
     if (S.wheel && S.wheel.card) { S.wheel.card.style.transform = ''; S.wheel.card.removeAttribute('data-approach'); }
     S.wheel = null;
     cancel('wheel');
-    if (name !== 'board') { cardsAbort('layout'); cardsPhase('off', 'layout'); S.cards.cap = ''; S.cards.capPend = false; cancel('cardsNote'); }
-    if (S.board) { S.board.setAttribute('data-layout', name); }
+    if (!isCols()) { cardsAbort('layout'); cardsPhase('off', 'layout'); S.cards.cap = ''; S.cards.capPend = false; cancel('cardsNote'); }
+    if (S.board) { layAttr(S.board); }
     if (!S.mounted || !boardOpen() || S.zoom) { return S.layout; }
     rmGhost();
-    if (name === 'board') { cardsTick('layout'); }
+    if (isCols()) { cardsTick('layout'); }
     S.dirty = true;
     flush();
     return S.layout;
@@ -81553,7 +81917,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   // ret, hata beklemesi) cardsTick'te yeniden denetlenir (sekme icin onCardsVis). Doner: gecis yapildi mi.
   function layoutAuto(why) {
     // os9m: mobilde Board yok, geri cekilme de yok (kapi zaten 'layout').
-    if (S.mob || S.layoutBy !== 'default' || S.layout !== 'board' || S.layAuto) { return false; }
+    if (S.mob || S.layoutBy !== 'default' || !isCols() || S.layAuto) { return false; }
     var hid = false;
     try { hid = D.hidden === true; } catch (e) { hid = false; }
     if (!S.mounted || hid || !boardOpen() || S.zoom) { return false; }
@@ -81576,6 +81940,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     g.setAttribute('role', 'group');
     g.setAttribute('aria-label', 'Layout');
     var opts = [['overview', 'Overview'], ['board', 'Board']];
+    if (foldersOn()) { opts.push(['folders', 'Folders']); }
     for (var i = 0; i < opts.length; i++) {
       var b = btn('octo-wsb-lbtn', 'layout');
       b.setAttribute('data-layout', opts[i][0]);
@@ -81607,7 +81972,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   // 'table' beklemesinde de gorunur: kartlar gelince baslik satiri kaymaz).
   function titleCtlOk() {
     var C = S.cards;
-    return S.layout === 'board' && !!wtl() && !viewingAs() && C.phase !== 'refused' && !TITLE_OFF[C.why];
+    return isCols() && !!wtl() && !viewingAs() && C.phase !== 'refused' && !TITLE_OFF[C.why];
   }
   // Secicinin tablosu: bu sayfanin kapidan gecmis tablosu, yoksa tablonun stats'i YALNIZ bu sayfaya aitse (cardsGate'in
   // sahiplik denetimi). Workspace degisiminde tablo yeni yukleme bitene dek eski tablonun stats'ini tasir: o anki secim
@@ -81749,7 +82114,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var a = D.activeElement;
     if (a && a !== D.body && b.contains(a) && a.getClientRects().length) { return; }
     var to = null;
-    var m = /^[rfc]:(\d+)/.exec(fk);
+    var m = /^[rfcosl]:(\d+)/.exec(fk);
     if (m) {
       var li = b.querySelector('.octo-wsb-cell[data-col="' + m[1] + '"]');
       if (li) {
@@ -81789,8 +82154,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var maps = cardsMap(st);
     var ent = cardsDrawable();
     var loading = S.cards.phase === 'loading' && !ent;
-    var ol = el('ol', 'octo-wsb-cols');
-    ol.setAttribute('aria-label', 'Process columns');
+    var ol = el('ol', 'octo-wsb-cols'), fo = S.layout === 'folders';
+    ol.setAttribute('aria-label', fo ? 'Process lanes' : 'Process columns');
     var tall = false;
     for (var k = 0; k < st.length; k++) {
       var x = st[k];
@@ -81805,6 +82170,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (tall) { b.setAttribute('data-tall', '1'); } else { b.removeAttribute('data-tall'); }
     ol.addEventListener('scroll', onColsScroll, { passive: true });
     b.appendChild(ol);
+    if (fo) { lanesDone(b, ol, s, fk); return; }
     var fl = el('div', 'octo-wsb-fade');
     fl.setAttribute('data-side', 'l');
     fl.setAttribute('aria-hidden', 'true');
@@ -81860,7 +82226,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var col = (ent && mapped && x.id) ? (ent.cols[x.id] || null) : null;
     var none = x.count === 0 || (x.count == null && !!ent && ent.fresh && mapped && !col);
     if (none) { li.appendChild(el('p', 'octo-wsb-none', startAgent(x) ? 'The agent works here when a record comes in' : 'No records')); return; }
-    var recs = recsOf(x, col);
+    var recs = recsOf(x, col), fo = S.layout === 'folders', into = li;
+    if (fo && (recs.length || (loading && mapped))) { into = el('div', 'octo-wsb-lane'); li.appendChild(into); }
     if (loading && mapped) {
       var sk = el('ol', 'octo-wsb-recs');
       sk.setAttribute('aria-label', x.name);
@@ -81868,15 +82235,20 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       var n = x.count == null ? 2 : Math.min(3, x.count);
       var dl = skelDelay(C.loadAt);
       for (var q = 0; q < n; q++) { var sl = el('li', 'octo-wsb-slot'); sl.setAttribute('aria-hidden', 'true'); sl.style.animationDelay = dl; sk.appendChild(sl); }
-      li.appendChild(sk);
+      into.appendChild(sk);
     } else if (recs.length) {
       var ol = el('ol', 'octo-wsb-recs');
       ol.setAttribute('aria-label', x.name);
       // RECORD-TITLE (0C.5.4): baslik su anki izinlerle ve secimle bellekteki degerlerden; dusen alan siradaki izinliye.
       var tal = titleAllow(ent ? ent.tid : '', x.id), tpk = titlePick(ent ? ent.tid : '', ent ? ent.mapIds : null);
       recs = recs.map(function (rr) { return recView(rr, tal, tpk, ent); });
-      for (var i = 0; i < recs.length; i++) { var r = el('li'); r.appendChild(recCard(recs[i], k, i)); ol.appendChild(r); }
-      li.appendChild(ol);
+      for (var i = 0; i < recs.length; i++) {
+        var r = el('li');
+        if (fo) { foldTile(r, recs[i], k, i, x, ent); } else { r.appendChild(recCard(recs[i], k, i)); }
+        ol.appendChild(r);
+      }
+      into.appendChild(ol);
+      if (fo) { laneArrows(into, k, x.name); }
       C.painted[k] = recs;
     }
     var f = btn('octo-wsb-call', 'zoom');
@@ -81898,9 +82270,9 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     b.setAttribute('data-key', 'r:' + k + ':' + i);
     b.setAttribute('draggable', 'false');
     // GX-GIRIS (15.12): the portal entry state of a ready claim, in the table's own words (green / amber / blue line)
-    var gs = girisOf(null, r.id) || r.gs;
+    var gs = r.id ? (girisOf(null, r.id) || r.gs) : null;   // no id: a folder writes this line under itself
     var rt = el('span', 'octo-wsb-rref', r.ref);
-    if (r.untitled) { rt.setAttribute('data-empty', '1'); }
+    if (r.untitled) { rt.setAttribute('data-empty', '1'); } else { rt.setAttribute('translate', 'no'); }   // the customer's own words
     b.appendChild(rt);
     if (r.mod != null) {
       var day = 'Updated ' + fmtDay(r.mod);
@@ -81911,13 +82283,16 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       b.appendChild(el('span', 'octo-wsb-sr', day));
     }
     if (gs) {
-      var gl = el('span', 'octo-wsb-giris', (gs.st === 'hazir' ? '\u25CF ' : (gs.st === 'eksik' ? '\u25B2 ' : '\u2713 ')) + gs.text);
-      gl.setAttribute('data-st', gs.st);
-      gl.setAttribute('translate', 'no');
-      gl.title = gs.tip || gs.text;
-      b.appendChild(gl);
+      b.appendChild(girisLine(gs));
     }
     return b;
+  }
+  function girisLine(gs) {
+    var gl = el('span', 'octo-wsb-giris', (gs.st === 'hazir' ? '\u25CF ' : (gs.st === 'eksik' ? '\u25B2 ' : '\u2713 ')) + gs.text);
+    gl.setAttribute('data-st', gs.st);
+    gl.setAttribute('translate', 'no');
+    gl.title = gs.tip || gs.text;
+    return gl;
   }
   // GX-GIRIS: the rule lives in the table (window.__gxGiris); the board keeps only the state it returns, never the field values.
   // No table, an older table or a table without claims: nothing is asked and nothing is drawn.
@@ -82358,7 +82733,13 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     }
   }
   function colsEl() { var b = S.board; return b ? b.querySelector('.octo-wsb-cols[aria-label]') : null; }
-  function colsKeep() { var ol = colsEl(), k = sheetKey(); if (ol && k && isConn(ol)) { S.colScroll[k] = ol.scrollLeft; } }
+  function colsKeep() { colsSave(colsEl()); }
+  // Board scrolls sideways, Folders down: each keeps its own place per workspace.
+  function colsSave(ol) {
+    var k = sheetKey();
+    if (!ol || !k || !isConn(ol)) { return; }
+    if (S.layout === 'folders') { S.colScroll['f|' + k] = ol.scrollTop; } else { S.colScroll[k] = ol.scrollLeft; }
+  }
   // Kenar solgunlugu yalniz serit o yone kayabiliyorsa gorunur.
   function colsFades(ol) {
     ol = ol || colsEl();
@@ -82371,8 +82752,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   }
   function onColsScroll(e) {
     var ol = e && e.currentTarget;
-    var k = sheetKey();
-    if (ol && k && S.board && !S.board.hidden) { S.colScroll[k] = ol.scrollLeft; }
+    if (ol && S.board && !S.board.hidden) { colsSave(ol); }
+    if (S.layout === 'folders') { return; }
     if (S.fadeQ) { return; }
     var q = S.fadeQ = { t: null, r: null };
     var run = function () {
@@ -82389,6 +82770,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   function colsShow(li, left) {
     var ol = colsEl();
     if (!ol || !li || li.parentNode !== ol) { return; }
+    if (S.layout === 'folders') { laneShow(ol, li); return; }
     var a = li.offsetLeft, w = li.offsetWidth, sl = ol.scrollLeft, cw = ol.clientWidth;
     if (a >= sl && a + w <= sl + cw) { return; }
     var to = (left || a < sl) ? a - 24 : a + w + 24 - cw;
@@ -82407,6 +82789,244 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     return { left: l, top: t, width: rr - l, height: bb - t };
   }
 
+  // ------------------------------------------------------------ Folders (PANO-KLASOR, 30.12)
+  // A folder is a back panel whose pattern says the state, up to four sheets, and the frosted front with the title.
+  // A click opens it: the glass tips forward and the record's newest files fan out. The files of a lane are read once, with one
+  // call, when its first folder opens (never on load), from the file columns this user sees in the table (_wstitle.files).
+  // A lane without such a column has nothing to fan out: there the folder opens the record like a card does.
+  var FOLD_MAX = 4, DOC_CAP = 24;
+  function docFields(tid, x) {
+    var m = wtl();
+    if (!m || !tid || !x || !x.id || viewingAs() || typeof m.files !== 'function') { return []; }
+    titleScope();
+    try { return m.files(tid, x.id) || []; } catch (e) { return []; }
+  }
+  // Missing papers are plum and rust, a record touched in the last day is a long exposure, everything else is pale and calm.
+  function foldArt(r, gs, i) {
+    var a = (gs && gs.st === 'eksik') ? 'd' : ((!gs && r.mod != null && Date.now() - r.mod < 86400000) ? 'a' : 'g');
+    return a + (1 + i % 2);
+  }
+  function docKeys(fs) { return fs.map(function (f) { return f.key; }).sort().join('\u0001'); }
+  function foldTile(li, r, k, i, x, ent) {
+    var fs = docFields(ent ? ent.tid : '', x), d0 = S.cards.docs[r.id], can = fs.length > 0, open = can && S.fold === r.id, gs = girisOf(null, r.id) || r.gs;
+    li.className = 'octo-wsb-tile';
+    if (d0 && d0.fk !== docKeys(fs)) { delete S.cards.docs[r.id]; }
+    var f = el('div', 'octo-wsb-fold');
+    f.setAttribute('data-act', can ? 'fold' : 'open');
+    f.setAttribute('data-col', String(k));
+    f.setAttribute('data-i', String(i));
+    f.setAttribute('data-art', foldArt(r, gs, i));
+    f.appendChild(el('span', 'octo-wsb-fback'));
+    var b = recCard({ id: '', ref: r.ref, untitled: r.untitled, mod: r.mod, gs: null }, k, i);
+    b.setAttribute('data-act', can ? 'fold' : 'open');
+    b.appendChild(el('span', 'octo-wsb-fnum'));
+    f.appendChild(b);
+    f.appendChild(el('div', 'octo-wsb-fsheets'));
+    li.appendChild(f);
+    if (gs) { li.appendChild(girisLine(gs)); }
+    if (can) {
+      var go = btn('octo-wsb-fgo', 'open');
+      go.setAttribute('data-col', String(k));
+      go.setAttribute('data-i', String(i));
+      go.setAttribute('data-key', 'o:' + k + ':' + i);
+      go.appendChild(el('span', '', 'Open record'));
+      go.appendChild(octo.icon('chevron-right', 14));
+      go.setAttribute('aria-label', 'Open record ' + r.ref);
+      li.appendChild(go);
+    }
+    foldDraw(li, r, open, can);
+  }
+  // Fills one folder in place (no repaint: the opening must not be cut): sheets, count, open state.
+  function foldDraw(li, r, open, can) {
+    var C = S.cards, f = li.firstChild, b = f.querySelector('.octo-wsb-rec'), box = f.querySelector('.octo-wsb-fsheets'), num = f.querySelector('.octo-wsb-fnum');
+    var k = f.getAttribute('data-col'), d = docsOf(r), show = d ? d.list : [null, null], n = show.length, sig = d ? d.sig : '-';
+    if (open) { li.setAttribute('data-open', '1'); } else { li.removeAttribute('data-open'); }
+    if (can) { b.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+    var note = d ? (d.n === 1 ? '1 file' : (d.n ? d.n + ' files' : 'No files')) : (open ? (C.docBusy[k] ? 'Loading files' : (C.docBad[k] ? 'Files unavailable' : '')) : '');
+    if (num.textContent !== note) { num.textContent = note; }
+    if (box.getAttribute('data-sig') !== sig) {
+      box.setAttribute('data-sig', sig);
+      clear(box);
+      for (var i = 0; i < n; i++) { box.appendChild(foldSheet(show[i], i, n)); }
+    }
+    box.setAttribute('aria-hidden', open ? 'false' : 'true');
+    for (var j = 0; j < box.children.length; j++) {
+      var sh = box.children[j];
+      sh.tabIndex = open && sh.href ? 0 : -1;
+      if (open) { sh.setAttribute('data-key', 's:' + k + ':' + f.getAttribute('data-i') + ':' + j); } else { sh.removeAttribute('data-key'); }
+    }
+    if (!open && box.contains(D.activeElement)) { try { b.focus({ preventScroll: true }); } catch (e) { /* stays */ } }
+    if (open) { foldPics(box); }
+  }
+  function foldSheet(o, i, n) {
+    var a = el(o ? 'a' : 'span', 'octo-wsb-sheet');
+    a.style.setProperty('--s', String(i - (n - 1) / 2));
+    a.style.setProperty('--d', String(n - 1 - i));
+    if (!o) { return a; }
+    a.setAttribute('data-act', 'file');
+    a.setAttribute('translate', 'no');
+    a.href = o.url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.setAttribute('draggable', 'false');
+    a.title = o.name;
+    a.appendChild(el('span', 'octo-wsb-sname', o.name));
+    if (o.img) { a.setAttribute('data-img', o.img); }
+    return a;
+  }
+  // Pictures are asked for only when a folder is open: a small copy first (Bubble's own resizer), else the file itself, else paper.
+  function foldPics(box) {
+    Array.prototype.forEach.call(box.querySelectorAll('[data-img]'), function (a) {
+      var u = a.getAttribute('data-img'), im = el('img');
+      a.removeAttribute('data-img');
+      im.alt = '';
+      im.decoding = 'async';
+      im.setAttribute('referrerpolicy', 'no-referrer');
+      im.addEventListener('load', function () { a.setAttribute('data-pic', '1'); });
+      im.addEventListener('error', function () { if (im.src !== a.href) { S.noSmall[u] = 1; im.src = a.href; } else if (im.parentNode) { im.parentNode.removeChild(im); } });
+      im.src = S.noSmall[u] ? a.href : u;
+      if (im.complete && im.naturalWidth) { a.setAttribute('data-pic', '1'); }
+      a.insertBefore(im, a.firstChild);
+    });
+  }
+  // [url] out of a file cell: a list, its JSON text, or addresses split by commas. Only http(s) addresses, never anything else.
+  function docUrls(v) {
+    if (typeof v === 'string') {
+      var t = v.trim();
+      if (t.charAt(0) === '[') { try { v = JSON.parse(t); } catch (e) { v = t.replace(/^\[|\]$/g, ''); } }
+      if (typeof v === 'string') { v = v.split(/,(?=\s*"?(?:https?:)?\/\/)/i); }
+    }
+    return (isArr(v) ? v : []).map(function (u) { return str(u).trim().replace(/^"|"$/g, '').replace(/^\/\//, 'https://'); })
+      .filter(function (u) { return /^https?:\/\/[^\s"<>]+$/i.test(u); });
+  }
+  function docRead(row, fs) {
+    var all = [];
+    fs.forEach(function (f) {
+      var us = docUrls(row[f.key]);
+      us.forEach(function (u) {
+        var nm = u.split(/[?#]/)[0].replace(/\/+$/, '');
+        nm = nm.slice(nm.lastIndexOf('/') + 1);
+        try { nm = decodeURIComponent(nm); } catch (e) { /* as it is */ }
+        var pic = /\.(png|jpe?g|gif|webp|bmp)$/i.test(nm);
+        all.push({ url: u, name: us.length === 1 ? f.header : (clean(nm) || f.header),
+          img: pic ? u.replace(/^(https?:\/\/[a-z0-9-]+\.cdn\.bubble\.io)\/(f\d)/i, '$1/cdn-cgi/image/w=384,h=,f=auto,dpr=1,fit=contain/$2') : '' });
+      });
+    });
+    // the front of the fan is what people recognise: up to three pictures, papers behind them
+    var pics = all.filter(function (o) { return o.img; }).slice(0, FOLD_MAX - 1), docs = all.filter(function (o) { return !o.img; });
+    pics = all.filter(function (o) { return o.img; }).slice(0, Math.max(pics.length, FOLD_MAX - docs.length));
+    var list = docs.slice(0, FOLD_MAX - pics.length).concat(pics);
+    return { n: all.length, list: list, sig: list.map(function (o) { return o.url; }).join(' ') + '|' + all.length };
+  }
+  function docsOf(r) { var d = S.cards.docs[r.id]; return d && d.mod === r.mod ? d : null; }   // a changed record is read again
+  function laneTiles(k) { var b = S.board; return b ? b.querySelectorAll('.octo-wsb-cell[data-col="' + k + '"] .octo-wsb-tile') : []; }
+  function lanesSync() {
+    if (S.layout !== 'folders' || !boardOpen()) { return; }
+    for (var k in S.cards.painted) {
+      if (!Object.prototype.hasOwnProperty.call(S.cards.painted, k)) { continue; }
+      var t = laneTiles(k), rs = S.cards.painted[k];
+      for (var i = 0; i < t.length; i++) { if (rs[i]) { foldDraw(t[i], rs[i], S.fold === rs[i].id, t[i].firstChild.getAttribute('data-act') === 'fold'); } }
+    }
+  }
+  // Returns false when there is nothing to fan out: the caller opens the record.
+  function foldTap(k, i) {
+    var ent = cardsDrawable(), x = stageModel(S.snap || snapshot())[k], r = (S.cards.painted[k] || [])[i];
+    if (!ent || !r || !docFields(ent.tid, x).length) { return false; }
+    S.fold = S.fold === r.id ? '' : r.id;
+    trace(S.fold ? 'fold:open' : 'fold:shut');
+    if (S.fold && !docsOf(r)) { docsLoad(k, x, ent); }
+    lanesSync();
+    return true;
+  }
+  function foldShut() { S.fold = ''; trace('fold:shut'); lanesSync(); }
+  // One call for the whole lane, at most DOC_CAP an hour (one workflow run each), apart from the budget that refreshes the cards.
+  function docsLoad(k, x, ent) {
+    var C = S.cards, t = now(), gen = C.docGen, tid = ent.tid, fs = docFields(tid, x);
+    if (!fs.length || C.docBusy[k]) { return; }
+    C.docCalls = C.docCalls.filter(function (c) { return t - c < 3600000; });
+    delete C.docBad[k];
+    if (C.docCalls.length >= DOC_CAP) { C.docBad[k] = 1; trace('docs:cap'); return; }
+    var rs = (C.painted[k] || []).filter(function (r) { return !docsOf(r); });
+    C.docCalls.push(t);
+    C.docBusy[k] = 1;
+    trace('docs:load');
+    bridge('mirror_query', { query: { table: tid, ids: rs.map(function (r) { return r.id; }), select: ['_id'].concat(fs.map(function (f) { return f.key; })), limit: rs.length }, wait_ms: 4000 }, null).then(function (a) {
+      if (S.cards !== C || C.docGen !== gen) { return; }
+      delete C.docBusy[k];
+      var rows = a.ok ? rowsOf(a.data) : null, e2 = cardsDrawable();
+      if (!rows || !e2 || e2.tid !== tid) { C.docBad[k] = 1; lanesSync(); return; }
+      // the wall again, as it stands when the answer comes: a column hidden meanwhile is not shown
+      var now2 = docFields(tid, x).map(function (f) { return f.key; }), by = {};
+      fs = fs.filter(function (f) { return now2.indexOf(f.key) >= 0; });
+      rows.forEach(function (w) { by[str(w && w._id).trim()] = w; });
+      rs.forEach(function (r) { if (by[r.id]) { var d = docRead(by[r.id], fs); d.mod = r.mod; d.fk = docKeys(fs); C.docs[r.id] = d; if (S.fold === r.id) { say(d.n === 1 ? '1 file' : (d.n || 'No') + ' files'); } } });
+      var o = (C.painted[k] || []).filter(function (r) { return r.id === S.fold; })[0];
+      if (!rows.length) { C.docBad[k] = 1; }
+      else if (o && !docsOf(o)) { if (rs.some(function (r) { return r.id === o.id && r.mod === o.mod; })) { C.docBad[k] = 1; } else { docsLoad(k, x, ent); } }
+      lanesSync();
+    });
+  }
+  // ---- lanes: no scrollbar; a lane that does not fit is paged with arrows (a clipped shift, so a fan can rise above its lane)
+  function laneArrows(w, k, name) {
+    [[-1, 'chevron-left', 'Show earlier in '], [1, 'chevron-right', 'Show more in ']].forEach(function (o) {
+      var b = btn('octo-wsb-larr', 'lane');
+      b.setAttribute('data-d', String(o[0]));
+      b.setAttribute('data-key', 'l:' + k + ':' + o[0]);
+      b.setAttribute('aria-label', o[2] + name);
+      b.appendChild(octo.icon(o[1], 18));
+      b.hidden = true;
+      w.appendChild(b);
+    });
+  }
+  function laneKey(w) { var c = upTo(w, isCellLi, S.board), h = c && c.querySelector('.octo-wsb-card'); return str(sheetKey()) + '|' + (h ? h.getAttribute('data-idx') + h.getAttribute('data-name') : ''); }
+  function laneSet(w, x) {
+    var ol = w.querySelector('.octo-wsb-recs'), max = ol.offsetWidth > w.clientWidth ? ol.offsetWidth + 8 - w.clientWidth : 0, ar = w.querySelectorAll('.octo-wsb-larr');
+    x = Math.max(0, Math.min(max, Math.round(x)));
+    S.laneX[laneKey(w)] = x;
+    ol.style.transform = x ? 'translateX(' + (-x) + 'px)' : '';
+    w.setAttribute('data-more', (x > 3 ? 'l' : '') + (x < max - 3 ? 'r' : ''));
+    if (ar.length) {
+      var f = D.activeElement;
+      ar[0].hidden = x < 4;
+      ar[1].hidden = x > max - 4;
+      if (f && f.hidden && w.contains(f)) { try { ar[f === ar[0] ? 1 : 0].focus({ preventScroll: true }); } catch (e) { /* nothing to move to */ } }
+    }
+    return x;
+  }
+  function lanePage(t) { var w = t.parentNode; laneSet(w, (S.laneX[laneKey(w)] || 0) + Number(t.getAttribute('data-d')) * w.clientWidth * 0.8); }
+  // A folder that is reached by keyboard is brought into view, sideways here and down in laneShow.
+  function laneTo(n) {
+    var w = n && upTo(n, function (x) { return hasCls(x, 'octo-wsb-lane'); }, S.board), t = n && upTo(n, function (x) { return hasCls(x, 'octo-wsb-tile'); }, S.board);
+    if (!w || !t) { return; }
+    var x = S.laneX[laneKey(w)] || 0, a = t.offsetLeft, z = a + t.offsetWidth;
+    if (a < x) { laneSet(w, a - 8); } else if (z > x + w.clientWidth) { laneSet(w, z + 8 - w.clientWidth); }
+  }
+  function laneShow(ol, li) {
+    var a = li.offsetTop, z = a + li.offsetHeight, t = ol.scrollTop;   // the lane list is the offset parent
+    var up = Math.max(0, a - 32);   // room for the fan of the first lane in view
+    if (up < t) { ol.scrollTop = up; } else if (z > t + ol.clientHeight) { ol.scrollTop = Math.min(up, z - ol.clientHeight); }
+    colsSave(ol);
+  }
+  // The open folder's record changed while it was open (new cards): its files are read again, a refusal is not repeated.
+  function laneAgain(k, s) {
+    var ent = cardsDrawable();
+    if (!S.fold || !ent || S.cards.docBad[k]) { return; }
+    S.cards.painted[k].forEach(function (r) { if (r.id === S.fold && !docsOf(r)) { docsLoad(k, stageModel(s)[k], ent); lanesSync(); } });
+  }
+  function lanesDone(b, ol, s, fk) {
+    var ws = ol.querySelectorAll('.octo-wsb-lane'), sk = sheetKey(s), keep = sk ? (S.colScroll['f|' + sk] || 0) : 0;
+    ol.addEventListener('focusin', function (e) { laneTo(e.target); });
+    var rows = ol.querySelectorAll('.octo-wsb-lane > .octo-wsb-recs'), i;
+    for (i = 0; i < rows.length; i++) { rows[i].style.transition = 'none'; }
+    for (i = 0; i < ws.length; i++) { laneSet(ws[i], S.laneX[laneKey(ws[i])] || 0); }
+    void ol.offsetWidth;
+    for (i = 0; i < rows.length; i++) { rows[i].style.transition = ''; }
+    if (keep) { ol.scrollTop = keep; }
+    for (var k in S.cards.painted) { if (Object.prototype.hasOwnProperty.call(S.cards.painted, k)) { S.cards.shown[k] = S.cards.painted[k].length; laneAgain(k, s); } }
+    S.colsShown = true;
+    colsFocus(b, fk);
+  }
+
   // ---------------------------------------------------- Board etkilesimi
   function onBoardDown(e) {
     var t = upTo(e && e.target, function (x) { return x.hasAttribute && x.hasAttribute('data-act'); }, S.board);
@@ -82415,13 +83035,17 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   // Fareyle gelen tik T.dragSlop'tan uzaktaysa (ayni dugmede surukleme) yutulur; klavye tiki (detail 0) etkilenmez.
   function colsClick(e, t, a, kb) {
     if (a === 'cards-retry') { if (t.getAttribute('aria-disabled') !== 'true') { refreshCards(true); } return true; }
-    if (a !== 'zoom' && a !== 'open') { return false; }
+    if (a === 'file') { return true; }   // a sheet is a link: the browser opens it
+    if (a === 'lane') { lanePage(t); return true; }
+    if (a !== 'zoom' && a !== 'open' && a !== 'fold') { return false; }
+    if (a === 'fold' && e && e.detail > 1) { return true; }   // the second click of a double click: the folder stays open
     var p = S.press;
     S.press = null;
     if (!kb && p && p.n === t && (now() - p.at) < 10000 &&
       (Math.abs((e.clientX || 0) - p.x) > T.dragSlop || Math.abs((e.clientY || 0) - p.y) > T.dragSlop)) { trace('drag'); return true; }
     var li = upTo(t, isCellLi, S.board);
-    if (a === 'open') { openRecord(Number(t.getAttribute('data-col')), Number(t.getAttribute('data-i')), kb, li); return true; }
+    if (a === 'fold' && foldTap(Number(t.getAttribute('data-col')), Number(t.getAttribute('data-i')))) { return true; }
+    if (a === 'open' || a === 'fold') { openRecord(Number(t.getAttribute('data-col')), Number(t.getAttribute('data-i')), kb, li); return true; }
     zoomIn(Number(t.getAttribute('data-idx')), { kb: kb, from: li });
     return true;
   }
@@ -82429,6 +83053,9 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   // kirpilir), yukari / asagi sutun icinde, Home / End ilk / son baslik. Odak preventScroll; yalniz serit kayar.
   function colsKey(e) {
     var k = e && e.key;
+    if (k === 'Escape' && S.fold) { foldShut(); e.preventDefault(); e.stopPropagation(); return true; }
+    // Folders is the same grid turned a quarter: left and right walk a lane, up and down change the lane.
+    if (S.layout === 'folders') { k = ({ ArrowLeft: 'ArrowUp', ArrowRight: 'ArrowDown', ArrowUp: 'ArrowLeft', ArrowDown: 'ArrowRight' })[k] || k; }
     if (k !== 'ArrowLeft' && k !== 'ArrowRight' && k !== 'ArrowUp' && k !== 'ArrowDown' && k !== 'Home' && k !== 'End') { return false; }
     var ol = colsEl();
     if (!ol) { return false; }
@@ -82459,6 +83086,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var to = map[c][row];
     try { to.focus({ preventScroll: true }); } catch (x) { try { to.focus(); } catch (x2) { /* yut */ } }
     colsShow(lis[c], false);
+    laneTo(to);
     return true;
   }
   // Pinch (yalniz trackpad, os9a kurallari): olcek ve data-approach sutun li'sine; sutunun her yerinde, baslik
@@ -82490,7 +83118,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       }
       return;
     }
-    if (!e || e.ctrlKey || e.shiftKey || (e.deltaX || 0) !== 0) { return; }
+    if (!e || e.ctrlKey || e.shiftKey || (e.deltaX || 0) !== 0 || S.layout === 'folders') { return; }
     var dy = e.deltaY || 0;
     if (!dy || !(e.deltaMode === 1 || Math.abs(dy) >= 50)) { return; }
     var ol = colsEl();
@@ -82524,7 +83152,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   function cardsRec(k, i, st) {
     var x = st[k];
     var ent = cardsDrawable();
-    var list = (S.layout === 'board' && S.cards.painted[k]) ? S.cards.painted[k] : null;
+    var list = (isCols() && S.cards.painted[k]) ? S.cards.painted[k] : null;
     if (!list) {
       var maps = cardsMap(st);
       list = (x && ent && maps[k] && x.id) ? recsOf(x, ent.cols[x.id] || null) : [];
@@ -82542,7 +83170,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var x = st[k];
     if (!x) { return Promise.resolve(false); }
     if (!li && S.board) { li = S.board.querySelector('.octo-wsb-cell[data-col="' + k + '"]'); }
-    var from = (li && S.layout === 'board' && boardOpen()) ? li : null;
+    var from = (li && isCols() && boardOpen()) ? li : null;
     var tbl = !x.tipi || /^table$/i.test(x.tipi);
     var rec = cardsRec(k, i, st);
     if (!rec) { return tbl ? Promise.resolve(false) : zoomIn(k, { from: from, kb: kb }); }
@@ -82689,7 +83317,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   function cardsGate(s) {
     s = s || S.snap;
     // os9m 6.4: Board (ve kart ag cagrisi) yalniz masaustu.
-    if (S.layout !== 'board' || (S.mounted && S.mob)) { return 'layout'; }
+    if (!isCols() || (S.mounted && S.mob)) { return 'layout'; }
     if (W.__OCTO_WS_CARDS_OFF === true) { return 'off'; }
     if (typeof W.__octoWsBridge !== 'function' && !httpOrigin()) { return 'origin'; }
     if (viewingAs()) { return 'viewas'; }
@@ -82723,7 +83351,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     C.phase = p;
     C.why = why;
     // Eszamanli boyama: state().cards ile DOM ayni anda tutarli (bekleyen paintSoon flush'ta iptal olur; tek yeniden kurulum).
-    if (S.layout === 'board' && boardOpen() && !S.zoom) { S.dirty = true; flush(); }
+    if (isCols() && boardOpen() && !S.zoom) { S.dirty = true; flush(); }
   }
   function cardsAbort(why) {
     var C = S.cards;
@@ -82749,6 +83377,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       cardsAbort('unmount');
       C.byTable = {}; C.tidOf = {}; C.refused = {}; C.errTid = ''; C.errAt = 0; C.sk = ''; C.pu = null; C.tblSince = 0;
       C.shown = {}; C.painted = {}; C.phase = 'off'; C.why = 'layout';
+      C.docs = {}; C.docBusy = {}; C.docBad = {}; C.docGen++;
+      if (hard) { C.docCalls = []; }
       C.errCls = ''; C.cap = ''; C.capPend = false; C.capNode = null;
       if (hard) { C.calls = []; }
     }
@@ -82764,6 +83394,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     S.layout = layoutDefault();   // 0C.1.2: geri alma ve shutdown varsayilana doner
     S.layoutBy = 'default';
     S.colScroll = {};
+    S.fold = '';
+    S.laneX = {};
     S.press = null;
     S.lastRec = null;
     S.colsShown = false;
@@ -82804,7 +83436,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     try {
       var sk = sheetKey();
       if (sk !== C.sk) {
-        if (C.sk) { cardsAbort('sheet'); C.refused = {}; C.errTid = ''; C.tblSince = 0; cancel('cardsTbl'); cancel('cardsDeb'); }
+        if (C.sk) { cardsAbort('sheet'); C.docBusy = {}; C.docBad = {}; C.docGen++; C.refused = {}; C.errTid = ''; C.tblSince = 0; cancel('cardsTbl'); cancel('cardsDeb'); }
         // Eski tablonun ret / hata altyazisi (ve olu Try again) yeni tabloya tasinmaz: kapi karar verene kadar yalniz sayac.
         if (C.sk && (C.phase === 'refused' || C.phase === 'error')) { C.phase = 'off'; C.why = 'table'; }
         C.sk = sk;
@@ -85717,22 +86349,23 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   function candidates() {
     var cols = cfgColumns();
     var st = tableState();
-    if (!cols.length || !st) { return { fields: [], all: [], src: '' }; }
+    if (!cols.length || !st) { return { fields: [], all: [], files: [], src: '' }; }
     var by = {};
     cols.forEach(function (c) { by[c.jid] = c; });
     var list = [], seen = {};
     st.ids.forEach(function (id) { var c = by[id]; if (c && !seen[c.key]) { seen[c.key] = 1; list.push(c); } });
-    var out = [];
+    var out = [], fl = [];
     for (var i = 0; i < list.length; i++) {
       var c = list[i];
       if (st.fields && st.fields.indexOf(c.key) < 0) { continue; }   // tablonun bu ekranda istemedigi alan istenmez
+      if (canon(c.type) === 'file') { fl.push({ key: c.key, header: c.header }); continue; }   // PANO-KLASOR: dosya sutunu baslik olmaz
       var tier = tierOf(c);
       if (!tier) { continue; }
       if (tier < 0) { out.push({ key: c.key, header: c.header, tier: 2, pos: i, num: false, int: false, blind: true }); continue; }
       out.push({ key: c.key, header: c.header, tier: tier, pos: i, num: canon(c.type) === 'number' || c.int, int: c.int });
     }
     out.sort(function (a, b) { return (a.tier - b.tier) || (a.pos - b.pos); });
-    return { fields: out.filter(function (f) { return !f.blind; }).slice(0, MAX_CANDS), all: out, src: 'state' };
+    return { fields: out.filter(function (f) { return !f.blind; }).slice(0, MAX_CANDS), all: out, files: fl, src: 'state' };
   }
 
   // ---------------------------------------------------------- ekran kapsami (Board spec 2.8)
@@ -85776,11 +86409,24 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       var gone = prev.full.filter(function (f) { return !now[f.key]; }).map(function (f) { return f.key; });
       if (gone.length) {
         var keep = function (f) { return gone.indexOf(f.key) < 0; };
-        for (var s in t) { if (own(t, s)) { t[s] = { top: t[s].top.filter(keep), full: t[s].full.filter(keep) }; } }
+        for (var s in t) { if (own(t, s)) { t[s] = { top: t[s].top.filter(keep), full: t[s].full.filter(keep), files: t[s].files }; } }
       }
+      // PANO-KLASOR: the same rule for file columns (one that was hidden leaves every screen).
+      var fgone = prev.files.filter(function (f) { return !c.files.some(function (g) { return g.key === f.key; }); }).map(function (f) { return f.key; });
+      if (fgone.length) { for (var s2 in t) { if (own(t, s2)) { t[s2].files = t[s2].files.filter(function (f) { return fgone.indexOf(f.key) < 0; }); } } }
     }
-    t[k] = { top: c.fields.slice(), full: c.all.slice() };
+    t[k] = { top: c.fields.slice(), full: c.all.slice(), files: c.files.slice() };
     return true;
+  }
+  // PANO-KLASOR (30.12): the file columns a folder of this process may show, behind the same wall as titles: only what the
+  // table shows this user on the all records screen or on the screen of that process, seen in this page. [{key, header}], 6 at most.
+  function files(tid, col) {
+    var t = S.seen[str(tid)], out = [];
+    if (!t) { return out; }
+    [t.all, t['stage:' + str(col)]].forEach(function (l) {
+      ((l && l.files) || []).forEach(function (f) { if (out.length < 6 && !out.some(function (g) { return g.key === f.key; })) { out.push(f); } });
+    });
+    return out;
   }
   // Ogrenilmis kapsam sayisi (adayi olmayan kapsam da sayilir).
   function known(tid) { var t = S.seen[str(tid)]; return t ? Object.keys(t).length : 0; }
@@ -86385,7 +87031,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   }
 
   var api = {
-    candidates: candidates, select: select, plan: plan, titleOf: titleOf, scope: scope, observe: observe, allowed: allowed,
+    candidates: candidates, select: select, plan: plan, titleOf: titleOf, scope: scope, observe: observe, allowed: allowed, files: files,
     setPick: setPick, pick: pick, menu: menu, known: known, emptyOf: emptyOf,
     clean: clean, safe: function (v) { var r = rawOf(v); return r == null ? '' : clean(String(r)); }, fold: fold, reset: reset, diag: diag,
     EMPTY_NONE: EMPTY_NONE, T: T, T_DEFAULT: T_DEFAULT

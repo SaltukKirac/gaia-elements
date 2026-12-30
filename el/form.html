@@ -9548,7 +9548,7 @@
         const uploadWaitLabel = bdf_uploadWaitLabel();
         const saving = !uploadWaitLabel && bdf_footerLocked();   // BOS-KAYIT
         const busy = Boolean(isWaitingForServerRefresh) || Boolean(uploadWaitLabel) || saving;
-        const busyLabel = isWaitingForServerRefresh ? "Loading…" : (uploadWaitLabel || (saving ? "Saving…" : ""));
+        const busyLabel = isWaitingForServerRefresh ? "Loading…" : (uploadWaitLabel || (saving ? ((!isFormSaving && Number(BDF.__sonKayitOk || 0) >= bdfFooterLockUntil - BDF_FOOTER_COOLDOWN_MS) ? "Sent" : "Saving…") : ""));   // UXK-REV-F6 Saving only in flight, Sent after hand over
 
         // Aksiyon listesi değişmediyse düğmeleri yeniden kurma; yalnız meşgul durumunu güncelle.
         const key = options.map((o) => `${o.id}|${o.name}`).join("¦");
@@ -14631,6 +14631,37 @@
         }
         return "";
       }
+      // UXK-REV-F3 + UXK-REV-F8: wrapper around validateField, the validator lines above stay unchanged.
+      // F3: a complete but impossible date (31.02.2026) left an empty value behind visible text; say so instead.
+      // F8: clearer error microcopy mapped from the validator messages.
+      const bdfUxkValidateField = validateField;
+      validateField = function (field, value) {
+        const msg = bdfUxkValidateField(field, value);
+        if (!field || field.gxDisplayOnly) return msg;
+        const t = String(field.type || "").toLowerCase();
+        if ((t === "date" || t === "datetime") && isEmptyValue(value)) {
+          try {
+            const el = qs(`#field-${CSS.escape(String(field.key))}`);
+            const txt = el && typeof el.value === "string" ? el.value.trim() : "";
+            const digits = txt.replace(/\D/g, "").length;
+            const done = t === "date" ? digits >= 8 : (digits >= 12 || (digits >= 8 && el.ownerDocument.activeElement !== el));
+            if (txt && done) return `${txt} is not a real date. ${t === "date" ? "Check the day and month." : "Check the date and time."}`;
+          } catch (_) { }
+        }
+        if (!msg) return msg;
+        const lbl = String(field.label || "").trim();
+        if (msg === "This field is required." && lbl && lbl.length <= 40 && !bdf_isUploadLikeFieldType(t)) {
+          if (["dropdown", "select", "radio", "user", "date", "datetime", "time"].includes(t)) return `Choose ${lbl}.`;
+          return `Enter ${lbl}.`;
+        }
+        if (msg === "Required approval is needed.") return "Tick this box to continue.";
+        let m = /^Minimum (.+)$/.exec(msg);
+        if (m) return `Enter ${m[1]} or more.`;
+        m = /^Maximum (.+)$/.exec(msg);
+        if (m) return `Enter ${m[1]} or less.`;
+        if (msg === "URL must start with http(s)://.") return "Start the link with https://";
+        return msg;
+      };
 
       function setFieldValue(key, value, field, displayValue) {
         setHumanValue(key, value, field, displayValue);
@@ -17199,6 +17230,7 @@
         isFormSaving = false;
         isFormDirty = !success;
         if (success) BDF.__sonKayitOk = Date.now();
+        if (success) { try { bdf_renderCreateFooter(); } catch (_) { } }   // UXK-REV-F6 footer label leaves Saving once handed to Bubble
         // PANEL-KAPAT-KAYDET: kapanış kaydı Bubble'a verildi; değişiklik takibi temizlenir (yoksa çıkışta "kaydedilmemiş
         // değişiklik" uyarısı çıkıyor, Bubble'ın sonraki start=false sinyali aynı kaydı yeniden gönderiyordu)
         if (success && bdfPanelCloseAttemptId && submitAttemptId === bdfPanelCloseAttemptId) {
@@ -17364,9 +17396,15 @@
           const invalidCount = Object.values(state.validMap).filter((val) => !val).length;
           if (invalidCount > 0) {
             summaryBox.style.display = "block";
-            summaryBox.textContent = `${invalidCount} fields are missing or invalid.`;
+            summaryBox.textContent = `${invalidCount} ${invalidCount === 1 ? "field is" : "fields are"} missing or invalid.`;   // UXK-REV-F8
           } else {
             summaryBox.style.display = "none";
+          }
+          // UXK-REV-F1 strict create block, OFF until the owner turns it on (window.__bdfStrictCreateBlock = true).
+          // Live create forms have mandatory columns that are sent empty today, so blocking is a behaviour change.
+          // When on: an invalid new record is not sent, the footer lock is released and the errors stay visible.
+          if (window.__bdfStrictCreateBlock === true && invalidCount > 0 && !autosave && !forceSubmit && !hasExistingBubbleData() && String(state.config.requiredPolicy || "strict") === "strict") {
+            settleSubmitAttempt({ submitAttemptId, autosave, success: false }); bdfFooterLockUntil = 0; bdf_renderCreateFooter(); return;
           }
 
           const exportPayload = buildExportJson();
@@ -19521,6 +19559,7 @@
               inputEl.checked = gxParseBool(value) === true;
             };
             control.append(inputEl);
+            control.addEventListener("click", (e) => { if (e.target === control) inputEl.click(); });   // UXK-REV-F5 tap area around the box
             inputEl.addEventListener("change", () => {
               setFieldValue(field.key, inputEl.checked, field);
               updateError(control, field);
@@ -20862,6 +20901,22 @@
             }
 
             control.append(externalMount, drop, fileInput);
+            // UXK-REV-F2 upload control reachable by keyboard and named by its field label; Enter or Space opens the picker.
+            // The click bubbles to the control click handler above (Bubble uploader or native file input).
+            try {
+              const uxkKey = String(field.key || "").replace(/[^\w-]/g, "_");
+              if (!label.id) label.id = `bdf-lbl-${uxkKey}`;
+              [externalMount._bdfPlaceholder, drop].forEach((el, i) => {
+                if (!el || el.getAttribute("role")) return;
+                if (!el.id) el.id = `bdf-upl-${i}-${uxkKey}`;
+                el.setAttribute("role", "button");
+                el.tabIndex = 0;
+                el.setAttribute("aria-labelledby", `${label.id} ${el.id}`);
+                el.addEventListener("keydown", (e) => {
+                  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.click(); }
+                });
+              });
+            } catch (_) { }
             if (folderRow) control.append(folderRow);
             control.append(list);
             setValue = (value) => {
@@ -21154,7 +21209,7 @@
           if (summaryBox && summaryBox.style.display !== "none") {
             const invalidCount = Object.keys(state.validMap || {}).filter((key) => !state.validMap[key]).length;
             if (invalidCount > 0) {
-              summaryBox.textContent = `${invalidCount} fields are missing or invalid.`;
+              summaryBox.textContent = `${invalidCount} ${invalidCount === 1 ? "field is" : "fields are"} missing or invalid.`;   // UXK-REV-F8
             } else {
               summaryBox.style.display = "none";
             }
@@ -21520,7 +21575,7 @@
         if (invalidCount > 0) {
           if (summaryBox) {
             summaryBox.style.display = "block";
-            summaryBox.textContent = `${invalidCount} fields are missing or invalid.`;
+            summaryBox.textContent = `${invalidCount} ${invalidCount === 1 ? "field is" : "fields are"} missing or invalid.`;   // UXK-REV-F8
           }
           if (String(state.config.requiredPolicy || "strict") === "strict") { focusFirstInvalid(); return; }
         } else if (summaryBox) {
@@ -21719,6 +21774,16 @@
           try { focusFirstInvalid(); } catch (_) { }
         });
         try { if (summaryBox) summaryBox.classList.add("is-clickable"); } catch (_) { }
+        // UXK-REV-F8 summary reachable by keyboard: Enter or Space moves to the first field to fix
+        try {
+          if (summaryBox) {
+            summaryBox.tabIndex = 0;
+            summaryBox.title = "Go to the first field to fix";
+            bdf_bindDomListenerOnce(summaryBox, "summaryBoxKey", "keydown", (e) => {
+              if (e.key === "Enter" || e.key === " ") { e.preventDefault(); try { focusFirstInvalid(); } catch (_) { } }
+            });
+          }
+        } catch (_) { }
 
 
 
@@ -23545,6 +23610,66 @@
     try { paint(); } catch (e) { /* ignore */ }
   })();
   </script>
+
+  <!-- UXK-REV (30.12.2026): form UX review fixes, all rules scoped to #bdf-root -->
+  <style data-bdf-uxk-rev>
+    /* UXK-REV-F4 visible focus ring (old ring was 3px indigo at 12 percent, about 1.2:1 on white) */
+    #bdf-root .field-control:focus-within:not(.toggle):not(.file-field-control) {
+      outline: 2px solid var(--gx-primary-deep, #4f46e5);
+      outline-offset: 2px;
+    }
+    #bdf-root .field-control.toggle input:focus-visible {
+      outline: 2px solid var(--gx-primary-deep, #4f46e5);
+      outline-offset: 2px;
+    }
+    /* UXK-REV-F4 invalid field: 1px red edge instead of a 12 percent red glow */
+    #bdf-root .field-control.invalid {
+      box-shadow: inset 0 0 0 1px var(--gx-err, #dc2626);
+    }
+    /* UXK-REV-F2 focus ring on the keyboard reachable upload control */
+    #bdf-root .bubble-uploader-placeholder:focus-visible,
+    #bdf-root .file-drop:focus-visible {
+      outline: 2px solid var(--gx-primary-deep, #4f46e5);
+      outline-offset: -2px;
+    }
+    /* UXK-REV-F8 the summary is focusable now, show where focus is */
+    #bdf-root #summaryBox:focus-visible {
+      outline: 2px solid var(--gx-primary-deep, #4f46e5);
+      outline-offset: 2px;
+    }
+    /* UXK-REV-F7 a select left on its empty option reads as a prompt, not as a value */
+    #bdf-root select.field-input:has(option[value=""]:checked) {
+      color: var(--gx-ink-2, #475569);
+      font-weight: 400;
+    }
+    #bdf-root select.field-input option {
+      color: var(--gx-ink, #0f172a);
+    }
+    /* UXK-REV-F5 44px touch targets for checkboxes on touch screens */
+    @media (pointer: coarse) {
+      #bdf-root .multiselect-option {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      #bdf-root .field-row.is-boolean-field .label-text {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+      }
+      #bdf-root .field-control.toggle {
+        min-height: 44px;
+        min-width: 44px;
+      }
+      #bdf-root .field-control.toggle input[type="checkbox"],
+      #bdf-root .multiselect-option input[type="checkbox"] {
+        width: 20px;
+        height: 20px;
+        margin: 0;
+      }
+    }
+  </style>
 
 </body>
 
