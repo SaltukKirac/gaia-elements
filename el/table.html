@@ -18607,10 +18607,66 @@ const COLUMN_WIDTH_MULTIPLIER = 1.25;
     }
   }
 
-  function exportData() {
-    if (typeof window.bubble_fn_export === 'function') {
-      window.bubble_fn_export();
+  /* GX-EXPORT-XLSX (30.12.2026, Ömer: "dışa aktar deyince bir şey olmuyor"): Bubble's export said nothing, its file could not be
+     built once a claim package was longer than an Excel cell (32,767 characters), and it dropped empty cells, so values slid
+     under other columns. The table now writes the file itself, straight to the downloads: every record of the current view
+     (filters and search included, all pages), the visible columns in their order, a claim package named instead of written. */
+  const DT_EXPORT_CELL_MAX = 32000;
+  let _dtExportBusy = false;
+  function dtExportCell(raw, col) {
+    let v = pickValue(raw, col);
+    if (v === null || v === undefined || v === '') return '';
+    if (typeof v === 'string' && /^octo\d\./.test(v)) return dtElseT('Claim package', 'Claim paketi');
+    if (col.type === 'user') return dtUserText(v);
+    if (typeof v === 'string' && /^\s*\[/.test(v)) { try { const a = JSON.parse(v); if (Array.isArray(a)) v = a; } catch (e) {} }
+    if (DT_FILE_TYPES[col.type]) return (Array.isArray(v) ? v : [v]).map(x => dtFileName(x && typeof x === 'object' ? (x.url || x.name || '') : x)).filter(Boolean).join(', ').slice(0, DT_EXPORT_CELL_MAX);
+    if (Array.isArray(v)) v = v.map(x => (x && typeof x === 'object') ? (x.label || x.name || x.value || '') : x).filter(x => x !== '').join(', ');
+    else if (typeof v === 'object') v = v.label || v.name || v.value || '';
+    const kind = dtKind(col);
+    if (kind === 'boolean') { const b = gxParseBool(v); return b === null ? String(v) : b; }
+    if (kind === 'number') { const n = dtStoredNumber(v); if (typeof n === 'number' && isFinite(n)) return n; }
+    if (kind === 'date') { const p = gxParseDate(v, { dateOnly: col.type === 'date' }); if (p) { const g = gxIsoDate(p).split('-'); return g[2] + '.' + g[1] + '.' + g[0] + (col.type === 'datetime' && p.timeGiven ? ' ' + gxPad(p.hh) + ':' + gxPad(p.mi) : ''); } }
+    v = String(v);
+    return v.length > DT_EXPORT_CELL_MAX ? v.slice(0, DT_EXPORT_CELL_MAX) + '…' : v;
+  }
+  async function dtExportRows() {   // the records of the current view, in its order; null = a page did not come (no half file)
+    const out = [], seen = new Set();
+    const add = raw => { if (!raw || raw.__gxPend) return; const id = rowIdOf(raw); if (id) { if (seen.has(id)) return; seen.add(id); } out.push(raw); };
+    if (aynaWindowed()) {
+      const scr = aynaScreenOf(AYNA.cfg), gen = AYNA.cacheGen, crit = AYNA.critKey;
+      for (let p = 1; p <= aynaPages(); p += 1) {
+        const r = await aynaFetchPage(scr, p, null);
+        if (!r || !r.ok || !aynaWindowed() || gen !== AYNA.cacheGen || crit !== AYNA.critKey) return null;
+        aynaRowsOf(r.data || {}).forEach(add);
+      }
+      return out;
     }
+    const n = state.hot ? state.hot.countRows() : 0;
+    const dis = dtOutNow();   // GX-ARAMA-DIS: faded matches outside the filters are not part of the view
+    for (let i = 0; i < n; i += 1) { const p = state.hot.toPhysicalRow(i), d = p === null || p < 0 ? null : state.displayRows[p]; if (d && !(dis && dis.sids.has(d.__sourceIndex))) add(state.rawRows[d.__sourceIndex]); }
+    return out;
+  }
+  async function exportData() {
+    const X = window.XLSX;
+    if (!X || !X.utils || typeof X.writeFile !== 'function') { showWakeToast('Export is not ready yet. Reload the page and try again.', 'error'); return; }
+    if (_dtExportBusy) return;
+    _dtExportBusy = true;
+    try {
+      const cols = (state._mountedCols || getOrderedColumns()).filter(c => c && !c.__uiOnly);
+      if (aynaWindowed()) showWakeToast('Preparing your file.', 'info');
+      const rows = await dtExportRows();
+      if (!rows) { showWakeToast('Some records could not be read, so no file was made. Try again.', 'error'); return; }
+      if (!rows.length || !cols.length) { showWakeToast('There is no record to export here.', 'info'); return; }
+      const ws = X.utils.aoa_to_sheet([cols.map(c => String(c.header || c.id || ''))].concat(rows.map(r => cols.map(c => dtExportCell(r, c)))));
+      const wb = X.utils.book_new();
+      X.utils.book_append_sheet(wb, ws, 'Gaia');
+      const d = new Date();
+      X.writeFile(wb, 'Gaia ' + d.getFullYear() + '-' + gxPad(d.getMonth() + 1) + '-' + gxPad(d.getDate()) + ' ' + gxPad(d.getHours()) + '.' + gxPad(d.getMinutes()) + '.xlsx');
+      showWakeToast(rows.length + (rows.length === 1 ? ' record' : ' records') + ' exported. The file is in your downloads.', 'success');
+    } catch (e) {
+      log('[EXPORT] failed', e);
+      showWakeToast('The file could not be made. Try again.', 'error');
+    } finally { _dtExportBusy = false; }
   }
 
   // ── WAKE AGENT — manuel uyandırma ──────────────────────────────────────────
