@@ -52618,9 +52618,15 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   grid-template-rows: auto 1fr;
   column-gap: 24px;
   max-width: none;
-  padding: 8px 0;
+  margin-inline: -24px;   /* over the list's own side room: a lane that clips by itself cut the fan of its first folder in a straight line */
+  padding: 8px 24px;
+  overflow-x: clip;
 }
-#octo-wsb-board[data-look="folders"] .octo-wsb-cols > .octo-wsb-cell + .octo-wsb-cell { border-top: 1px solid var(--octo-hair); }
+/* the list scrolls, so it cuts what rises above its first lane: room for the open fan ('Create' above it gives that room itself) */
+#octo-wsb-board[data-look="folders"] .octo-wsb-cols > .octo-wsb-cell:first-child:has(.octo-wsb-lane) { padding-top: 32px; }
+/* the page's Prompt Builder gives every button a shadow (memory: tablo-buton-css-sizintisi) */
+#octo-wsb-board[data-look="folders"] :where(button) { box-shadow: none; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-cols > .octo-wsb-cell + .octo-wsb-cell { border-top: 1px solid transparent; background: linear-gradient(var(--octo-hair), var(--octo-hair)) 24px 0 / calc(100% - 48px) 1px no-repeat border-box; }
 /* the space under a step name is empty here: a long name runs over up to three lines instead of being cut */
 #octo-wsb-board[data-look="folders"] .octo-wsb-card,
 #octo-wsb-board[data-look="folders"][data-tall="1"] .octo-wsb-card { grid-area: 1 / 1; height: auto; min-height: 44px; margin-top: 8px; padding: 10px 12px; }
@@ -52637,7 +52643,6 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   position: relative;
   min-width: 0;
   touch-action: pan-y pinch-zoom;   /* sideways is ours (laneDrag), up and down stays with the page */
-  overflow-x: clip;
   clip-path: inset(-160px -24px -8px -24px);   /* an open fan rises above its lane; a side is cut only while more folders lie there */
 }
 #octo-wsb-board[data-look="folders"] .octo-wsb-lane[data-more="l"] { clip-path: inset(-160px -24px -8px 0); }
@@ -52729,6 +52734,11 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   transition: transform 240ms var(--octo-spring) calc(var(--d) * 15ms), box-shadow 180ms linear;
   text-decoration: none;
 }
+#octo-wsb-board[data-look="folders"] button.octo-wsb-sheet { padding: 0; border: 0; text-align: left; cursor: pointer; }
+/* a paper the entry waits for and nobody has sent: its place, not a paper */
+#octo-wsb-board[data-look="folders"] .octo-wsb-sheet[data-none] { background: #fffbeb; box-shadow: none; outline: 1.5px dashed #b45309; outline-offset: -1.5px; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-sheet[data-none] .octo-wsb-sname { color: #92400e; }
+#octo-wsb-board .octo-wsb-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* files that arrive while the folder is open rise out of it (data-new: never on a repaint of the board) */
 @starting-style {
   #octo-wsb-board[data-look="folders"] .octo-wsb-fsheets[data-new] .octo-wsb-sheet { transform: translate(0, 21px); }
@@ -52812,6 +52822,9 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
   font: 600 12px/16px var(--octo-font);
   cursor: pointer;
 }
+#octo-wsb-board[data-look="folders"] .octo-wsb-fgos { display: flex; justify-content: space-between; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-fgos .octo-wsb-fgo { width: auto; white-space: nowrap; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-fgo[hidden] { display: none; }
 /* one record of the lane has a state line: the others keep its room, the actions stay on one line */
 #octo-wsb-board[data-look="folders"] .octo-wsb-recs:has(.octo-wsb-giris) .octo-wsb-tile:not(:has(.octo-wsb-giris)) .octo-wsb-fgo { margin-top: 30px; }
 #octo-wsb-board[data-look="folders"] .octo-wsb-fgo svg { transition: transform var(--octo-t1) var(--octo-spring); }
@@ -52825,10 +52838,12 @@ html[data-octo-ws="1"] .octo-tabs-side { display: none !important; }
 #octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] .octo-wsb-fold { --lift: -28px; --spread: 20px; --fan: 4deg; --stack: 22px; }   /* every file name can be read, and 'Open record' of the folder above stays free */
 #octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] .octo-wsb-sheet { pointer-events: auto; }
 /* under the pointer a sheet comes to the front without moving: one that moves away from the pointer never comes to rest */
-#octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] a.octo-wsb-sheet:focus-visible { --lift: -38px; }
-#octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] a.octo-wsb-sheet:hover,
-#octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] a.octo-wsb-sheet:focus-visible { z-index: 1; box-shadow: 0 0 0 .5px rgba(15, 23, 42, .14), 0 12px 22px -8px rgba(10, 12, 20, .45); }
-#octo-wsb-board[data-look="folders"] a.octo-wsb-sheet:focus-visible { outline: 2px solid var(--octo-accent); outline-offset: 2px; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] .octo-wsb-sheet:is(a, button):focus-visible { --lift: -38px; }
+/* only the keyboard brings a sheet to the front: under the mouse the back sheet jumped over the one that was aimed at */
+#octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] .octo-wsb-sheet:is(a, button):focus-visible { z-index: 1; }
+#octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] .octo-wsb-sheet:is(a, button):hover,
+#octo-wsb-board[data-look="folders"] .octo-wsb-tile[data-open] .octo-wsb-sheet:is(a, button):focus-visible { box-shadow: 0 0 0 .5px rgba(15, 23, 42, .14), 0 12px 22px -8px rgba(10, 12, 20, .45); }
+#octo-wsb-board[data-look="folders"] .octo-wsb-sheet:is(a, button):focus-visible { outline: 2px solid var(--octo-accent); outline-offset: 2px; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   #octo-wsb-board[data-look="folders"] .octo-wsb-rec { background: rgba(250, 251, 253, .93); }
 }
@@ -76720,7 +76735,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   };
   // Tablonun acik katmanlari (acikken cubuk etkisiz, pano acilmaz; tablev2 CSS 322-1997).
   var TABLE_LAYERS = '.dt-toolbar-more-menu.is-open, .dt-column-menu.is-open, .dt-filter-panel.is-open, .dt-sort-panel.is-open, ' +
-    '.dt-dd-backdrop.is-open, .dt-menu-backdrop.is-open, .dt-wake-backdrop, .dt-field-pop, .dt-people-pop';
+    '.dt-dd-backdrop.is-open, .dt-menu-backdrop.is-open, .dt-wake-backdrop, .dt-field-pop, .dt-people-pop, .dt-gez-root:not([hidden])';
 
   // ------------------------------------------------------------------ durum
   var S = {
@@ -77558,6 +77573,9 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
         current: !!cur && cur.idx === i, create: create, tipi: rec ? str(rec.tipi) : (create ? 'create' : ''), id: rec ? str(rec.id) : ''
       });
     }
+    // EVRAK-AD: the table holds the id of a process only; its name decides which papers come first
+    var ad = W.__gxSurecAd = W.__gxSurecAd || {};
+    out.forEach(function (x) { if (x.id) { ad[x.id] = x.name; } });
     // WSEDIT: Edit workspace satirlari icin son model (yalniz tutma disinda ve taze rayla; edit kipinin adlari girmez).
     if (!wseHold()) { S.full = m.rail ? { sheet: sheetName(s), list: out } : null; }
     return out;
@@ -79193,6 +79211,15 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     } catch (e) { /* yut */ }
     return '';
   }
+  // A key holds a place in a lane, and a record that changes moves to the front of it: the same key for the record where it lies now.
+  // Without this the focus stays on the place, Enter opens another customer's record.
+  function recKey(key, id) {
+    var m = /^([rosa]):\d+:\d+(.*)$/.exec(key || ''), P = S.cards.painted;
+    for (var k in P) {
+      if (m && id && Object.prototype.hasOwnProperty.call(P, k)) { for (var i = 0; i < P[k].length; i++) { if (P[k][i].id === id) { return m[1] + ':' + k + ':' + i + m[2]; } } }
+    }
+    return m && id ? key.replace(/^.:(\d+):.*$/, 'c:$1') : key;   // not on the board any more: its process, never the neighbour
+  }
   function restoreFocus(scope, key) {
     if (!key || !scope) { return; }
     var n = null;
@@ -79203,12 +79230,21 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   // Tablonun bir katmani (menu, panel, modal) ya da rayin telefon sayfasi acikken cubuk etkisiz.
   // Tablonun acik katmani: tik cubukta islem yapmaz ama YAYILIR (tablev2'nin "disari tik" dinleyicileri katmani kapatir).
   // Rayin telefon sayfasi: tik tamamen durdurulur.
+  // The document window has no "click outside" up here (the bar lies over its grey cover): it closes and the click does its work. A
+  // question that lies over the window keeps both.
+  function gezX() { return q1('.dt-wake-backdrop', D) ? null : q1('.dt-gez-root:not([hidden]) .dt-gez-x', D); }
+  function gezClose() {
+    var x = gezX(), a = D.activeElement;
+    if (x) { x.click(); if (a && S.bar.contains(a)) { try { a.focus({ preventScroll: true }); } catch (e) { /* yut */ } } }   // the pressed button keeps the focus, not the icon behind
+  }
   function onBarDown(e) {
-    S.inertTap = tableLayer();
+    if (e.pointerType === 'mouse' && !e.button) { gezClose(); }   // a finger may only scroll the bar: its click decides (onBarClick)
+    S.inertTap = !gezX() && tableLayer();
     if (S.inertTap) { trace('bar:inert'); return; }
     if (railSheet()) { try { e.preventDefault(); e.stopPropagation(); } catch (x) { /* yut */ } trace('bar:inert'); }
   }
   function onBarClick(e) {
+    if (!S.inertTap) { gezClose(); }
     var inert = S.inertTap || tableLayer();
     S.inertTap = false;
     if (inert) { return; }
@@ -80482,6 +80518,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   function onCellFocusIn(e) {
     var b = S.board, w = wrapperEl(), t = e && e.target;
     if (!b || b.hidden || S.zoom || !w || !t || !w.contains(t)) { return; }
+    if (upTo(t, function (n) { return hasCls(n, 'dt-gez-root') || hasCls(n, 'dt-wake-backdrop'); }, w)) { return; }   // the table's document window lies over the board
     var from = e.relatedTarget;
     var M = railM();
     var tb = (M && M.parts && M.parts.tabBtns) ? M.parts.tabBtns[railTab()] : null;
@@ -80518,7 +80555,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     layAttr(b);
     if (b.hidden || S.zoom) { return; }
     var s = S.snap || snapshot();
-    var fk = focusedKey(b);
+    var fk = focusedKey(b), fm = /^[rosa]:(\d+):(\d+)/.exec(fk), fr = fm && (S.cards.painted[fm[1]] || [])[fm[2]];
+    S.fkId = fr ? fr.id : '';
     if (isCols() && S.colsShown) { colsKeep(); }
     clear(b);
     var head = el('header', 'octo-wsb-bhead');
@@ -80653,6 +80691,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   }
   function onBoardClick(e) {
     var t = upTo(e.target, function (x) { return x.hasAttribute && x.hasAttribute('data-act'); }, S.board);
+    S.pressed = S.press;   // the press is over, whatever it was on: flush waits for it no longer
+    S.press = null;
     if (!t) { return; }
     var a = t.getAttribute('data-act');
     // detail 0 = klavye (Enter / Space): odak zoom sonunda cubuga; fare tiklamasinda odak birakilir.
@@ -81069,6 +81109,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (S.frameR) { try { W.cancelAnimationFrame(S.frameR); } catch (e2) { /* yut */ } }
     S.frameT = null; S.frameR = null;
     if (!S.dirty || !S.mounted) { S.dirty = false; return; }
+    // a press on the board is under way: a repaint now would take the button away and the click with it
+    if (S.press && S.layout === 'folders' && now() - S.press.at < 600) { S.frameT = setTimeout(flush, 40); return; }
     S.dirty = false;
     try {
       if (!S.snap) { S.snap = snapshot(); }
@@ -81204,6 +81246,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     listen(W, 'popstate', function (e) { if (e && e.state && e.state.octo === 1) { return; } later('pop', tick, 0); });   // MOBIL-GERI: the shell's own same address entries
     listen(W, 'gx:el-mounted', function () { later('gx', tick, 350); });
     listen(D, 'gx:giris', function () { if (S.mounted) { paintSoon(); } });   // marked / cleared in the table
+    listen(D, 'gx:evrak', function (e) { if (S.mounted && e && e.detail) { evAdded(str(e.detail.id), Number(e.detail.n) || 1); } });   // the table put files into a record
     listen(W, 'keydown', onWinKey);
     listen(W, 'scroll', function () {
       if (S.tip && !S.tip.hidden) { tipHide(false); }
@@ -81893,7 +81936,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
      ====================================================================== */
   (function () {
     var add = {
-      perCol: 6, recTtl: 300000, recMin: 30000, recDeb: 3000, recCap: 12, recAbort: 30000, recRetryA: 1500, recRetryB: 4000,
+      perCol: 6, recTtl: 300000, recMin: 30000, recDeb: 3000, recCap: 12, recCapNew: 36, recBeat: 15000, recLag: [45000, 100000], recAbort: 30000, recRetryA: 1500, recRetryB: 4000, evAgain: 12000,
       recCaption: 300, staleMs: 300000, openWait: 30000, openPoll: 250, revealWait: 2000, searchMax: 8000, dragSlop: 8,
       tableWait: 4000,
       // Ikinci inceleme (0C.1.5 b): tablo YUKLERKEN beklenen sure. TV2'nin ayna cagrisi 25 sn'de vazgecer ve 1,5 / 4 /
@@ -81907,10 +81950,10 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   })();
   function cardsFresh() {
     return {
-      byTable: {}, tidOf: {}, refused: {}, seq: 0, ctrl: null, inflight: null, phase: 'off', why: 'layout', at: 0, calls: [],
+      byTable: {}, tidOf: {}, refused: {}, seq: 0, ctrl: null, inflight: null, phase: 'off', why: 'layout', at: 0, calls: [], edits: [],
       liveChg: 0, cntSig: '', loadAt: 0, sk: '', pu: null, shown: {}, painted: {}, errTid: '', errAt: 0, tblSince: 0,
       errCls: '', cap: '', capPend: false, capNode: null, tinf: null, tw: 0, tpvN: 0,
-      docs: {}, docBusy: {}, docBad: {}, docGen: 0, docCalls: []
+      docs: {}, docBusy: {}, docBad: {}, evBusy: {}, evBad: {}, evWant: {}, docGen: 0, docCalls: [], waitAt: 0, lagN: 0, lagTid: '', lagSame: {}
     };
   }
   // 0C.1.2: duzen modul yuklenirken, boot'ta ve cardsDrop'ta varsayilana (layoutDefault) doner; kimin sectigi
@@ -81922,6 +81965,10 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   S.colScroll = {};
   S.fold = '';     // PANO-KLASOR: the open folder (record id, only in memory), how far each lane is paged (name -> px)
   S.laneX = {};
+  S.laneRO = null;
+  S.pressed = null;
+  S.foldSig = '';
+  S.paged = null;   // the last click on a lane arrow
   S.noSmall = {};   // small pictures the server refused: not asked for again
   S.press = null;
   S.lastRec = null;
@@ -81938,7 +81985,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   var TITLE_OFF = { off: 1, origin: 1, viewas: 1, mirror: 1, rail: 1, tablerr: 1, layout: 1 };
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var CARDS_OFF = { layout: 1, off: 1, origin: 1, viewas: 1, mirror: 1, tablerr: 1, rail: 1 };
-  var SYS4 = ['_id', '_ref', '_surec', '_modified'];
+  var SYS4 = ['_ref', '_surec', '_modified'];   // never '_id': the server always sends it, and an asked '_id' is overwritten by a column named 'ID'
   var BID_RE = /^\d{13}x\d{15,}$/;
   function isArr(a) { return Object.prototype.toString.call(a) === '[object Array]'; }
   function nonEmpty(a) { return isArr(a) && a.length > 0; }
@@ -82015,7 +82062,8 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   // ret, hata beklemesi) cardsTick'te yeniden denetlenir (sekme icin onCardsVis). Doner: gecis yapildi mi.
   function layoutAuto(why) {
     // os9m: mobilde Board yok, geri cekilme de yok (kapi zaten 'layout').
-    if (S.mob || S.layoutBy !== 'default' || !isCols() || S.layAuto) { return false; }
+    // Folders stays: it draws one folder per process when the records do not come (foldStack), nothing jumps to another view.
+    if (S.mob || S.layoutBy !== 'default' || S.layout !== 'board' || S.layAuto) { return false; }
     var hid = false;
     try { hid = D.hidden === true; } catch (e) { hid = false; }
     if (!S.mounted || hid || !boardOpen() || S.zoom) { return false; }
@@ -82132,8 +82180,10 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (C.phase === 'refused') { return 'Records unavailable'; }
     // 0C.1.6: tablo hata verdi (kapi tablerr): yalniz sayac + ayni ret altyazisi.
     if (C.phase === 'off' && C.why === 'tablerr') { return 'Records unavailable'; }
+    if (C.phase === 'off' && C.why === 'cap') { return 'Records are paused for a few minutes'; }
     var ent = cardsDrawable();
     if (C.phase === 'loading' && !ent) { return (now() - C.loadAt >= T.recCaption - 5) ? 'Loading records' : ''; }
+    if (S.layout === 'folders' && C.waitAt && foldsSoon(ent, false)) { return (now() - C.waitAt >= T.recCaption - 5) ? 'Loading records' : ''; }
     if (ent) {
       if (ent.preview) { return 'Preview: live data'; }
       var stale = ent.fs * 1000 + (now() - ent.at);
@@ -82154,7 +82204,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     // Try again yalniz gecici hatada ve tavanda yer varken (yoksa dugme olu kalirdi). Kendi tekrari ucustayken
     // mesgul (aria-disabled) kalir: odak ve baslik satiri yerinden oynamaz.
     var busy = C.phase === 'loading' && !!C.inflight && !!C.errTid && C.inflight.tid === C.errTid;
-    if (((C.phase === 'error' && cardsRoom()) || busy) && !viewingAs()) {
+    if (((C.phase === 'error' && cardsRoom('force')) || busy) && !viewingAs()) {
       var rb = btn('octo-wsb-bbtn', 'cards-retry');
       rb.setAttribute('data-key', 'b:retry');
       if (busy) { rb.setAttribute('aria-disabled', 'true'); rb.setAttribute('aria-busy', 'true'); }
@@ -82208,16 +82258,17 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   // li'sini gizledi) ayni sutunun son gorunur kartina, yoksa basligina; Try again kalktiysa mevcut / ilk sutun basina;
   // diger baslik anahtarlarinda All records'a. Odak preventScroll; yalniz serit kayar.
   function colsFocus(b, fk) {
+    fk = recKey(fk, S.fkId);
     restoreFocus(b, fk);
     if (!fk) { return; }
     var a = D.activeElement;
     if (a && a !== D.body && b.contains(a) && a.getClientRects().length) { return; }
     var to = null;
-    var m = /^[rfcosl]:(\d+)/.exec(fk);
+    var m = /^[rfcosla]:(\d+)/.exec(fk);
     if (m) {
       var li = b.querySelector('.octo-wsb-cell[data-col="' + m[1] + '"]');
       if (li) {
-        var rs = li.querySelectorAll('.octo-wsb-rec');
+        var rs = li.querySelectorAll('button.octo-wsb-rec');
         for (var i = rs.length - 1; i >= 0 && !to; i--) { if (rs[i].getClientRects().length) { to = rs[i]; } }
         if (!to) { to = li.querySelector('.octo-wsb-card'); }
       }
@@ -82325,14 +82376,14 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var col = (ent && mapped && x.id) ? (ent.cols[x.id] || null) : null;
     var none = x.count === 0 || (x.count == null && !!ent && ent.fresh && mapped && !col);
     if (none) { li.appendChild(el('p', 'octo-wsb-none', startAgent(x) ? 'The agent works here when a record comes in' : 'No records')); return; }
-    var recs = recsOf(x, col), fo = S.layout === 'folders', into = li;
-    if (fo && (recs.length || (loading && mapped))) { into = el('div', 'octo-wsb-lane'); li.appendChild(into); }
-    if (loading && mapped) {
+    var recs = recsOf(x, col), fo = S.layout === 'folders', into = li, soon = fo ? !recs.length && foldsSoon(ent, loading) : loading && mapped;
+    if (fo) { into = el('div', 'octo-wsb-lane'); li.appendChild(into); }
+    if (soon) {
       var sk = el('ol', 'octo-wsb-recs');
       sk.setAttribute('aria-label', x.name);
       sk.setAttribute('aria-busy', 'true');
       var n = x.count == null ? 2 : Math.min(3, x.count);
-      var dl = skelDelay(C.loadAt);
+      var dl = skelDelay(loading ? C.loadAt : C.waitAt);
       for (var q = 0; q < n; q++) { var sl = el('li', 'octo-wsb-slot'); sl.setAttribute('aria-hidden', 'true'); sl.style.animationDelay = dl; sk.appendChild(sl); }
       into.appendChild(sk);
     } else if (recs.length) {
@@ -82349,7 +82400,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       into.appendChild(ol);
       if (fo) { laneArrows(into, k, x.name); }
       C.painted[k] = recs;
-    }
+    } else if (fo) { into.appendChild(foldStack(x, k)); }
     var f = btn('octo-wsb-call', 'zoom');
     f.setAttribute('data-idx', String(k));
     f.setAttribute('data-key', 'f:' + k);
@@ -82358,7 +82409,19 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   }
   function recsOf(x, col) {
     if (!col || x.count === 0) { return []; }
-    return col.recs.slice(0, Math.min(T.perCol, x.count != null ? x.count : T.perCol));
+    return notGone(col.recs).slice(0, Math.min(T.perCol, x.count != null ? x.count : T.perCol));
+  }
+  // Records deleted in the table of this tab (GX-GONE, tablev2: gx_table_gone_v1, 30 min) stay in the mirror for a while: without this
+  // the deleted one takes the place of a real one. Same rule as the table: edited after the delete = it lives on.
+  function goneMap() {
+    try { var o = JSON.parse(ssGet('gx_table_gone_v1') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; }
+  }
+  function notGone(rs) {
+    var g = goneMap(), t = Date.now();
+    return rs.filter(function (r) {
+      var e = Object.prototype.hasOwnProperty.call(g, r.id) ? g[r.id] : null;
+      return !e || t - Number(e.at) >= 1800000 || !!(r.mod && Number(e.mod) && r.mod > Number(e.mod));
+    });
   }
   // Kart: baslik (2 satir) + son degisiklik yasi (sagda, aria-hidden); dugmenin adi '<baslik> Updated <Mon D, YYYY>'.
   // Degeri olmayan kartta baslik durust etikettir (0C.6), data-empty="1" ile soluk (ink-2, 400); yas kartlari ayirir.
@@ -82534,6 +82597,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       S.tlAt = t0;
       S.tlKey = null;
       cancel('titleLearn');
+      foldsLearned();
       return true;
     }
     var k = ctx().key;
@@ -82902,16 +82966,101 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     titleScope();
     try { return m.files(tid, x.id) || []; } catch (e) { return []; }
   }
+  // EVRAK-AD 31.12 (Saltuk: which documents matter in that file, and their names): on a table with a claim the table itself names a
+  // record's documents and says which come first (tablev2, window.__gxEvrak: the claim's words, the process, the papers the entry
+  // waits for). Every folder opens there, whatever columns the screen shows; a sheet opens the document window on that document.
+  // peek asks nothing, load reads the one record. Not under View as: these are the documents of the signed-in person.
+  function evrakOf(tid) {
+    if (!tid || viewingAs()) { return null; }
+    try { var m = W.__gxEvrak; return m && m.v === 1 && m.ok(tid) ? m : null; } catch (e) { return null; }
+  }
+  function evDoc(p, r, ham) {   // ham: from what the browser holds, the record itself is still to be read
+    var l = (isArr(p.list) ? p.list : []).slice(0, FOLD_MAX).map(function (o) {
+      return { doc: 1, name: clean(o.name) || 'File', url: /^https?:\/\//i.test(str(o.url)) ? str(o.url) : '', img: /^https?:\/\//i.test(str(o.img)) ? str(o.img) : '', none: o.none === true, file: str(o.file), set: o.set === true };
+    });
+    return { n: Number(p.n) || 0, list: l, mod: r.mod, fk: 'ev', ham: ham, sig: 'ev ' + l.map(function (o) { return o.name + '|' + o.img + '|' + o.none; }).join(' ') };
+  }
+  function evPeek(r, x, ev) {
+    var p = null;
+    try { p = ev.peek(r.id, x.name); } catch (e) { p = null; }
+    if (p) { S.cards.docs[r.id] = evDoc(p, r, true); }
+    return !!p;
+  }
+  function evLoad(r, x, ev) {
+    var C = S.cards, d = docsOf(r), gen = C.docGen, p = null;
+    if ((d && !d.ham) || C.evBusy[r.id]) { return; }
+    if (!d) { evPeek(r, x, ev); }
+    delete C.evBad[r.id];
+    C.evBusy[r.id] = 1;
+    trace('docs:read');
+    try { p = Promise.resolve(ev.load(r.id, x.name)); } catch (e) { p = Promise.resolve(null); }
+    p.then(null, function () { return null; }).then(function (a) {
+      if (S.cards !== C || C.docGen !== gen) { return; }
+      delete C.evBusy[r.id];
+      if (viewingAs()) { return; }
+      // the record changed while it was read (new cards came): this answer belongs to the older one, it is read once more
+      for (var k in C.painted) {
+        var o = S.fold === r.id && Object.prototype.hasOwnProperty.call(C.painted, k) && C.painted[k].filter(function (q) { return q.id === r.id && q.mod !== r.mod; })[0];
+        if (o) { evLoad(o, stageModel(S.snap)[k] || x, ev); lanesSync(); return; }   // it may lie in another process now
+      }
+      if (a && isArr(a.list)) { C.docs[r.id] = evDoc(a, r, false); } else { C.evBad[r.id] = 1; }
+      if (S.fold === r.id) { say(C.evBad[r.id] ? 'Files unavailable' : fileCount(docsOf(r).n)); }   // what this browser knew before is not all of them
+      lanesSync();
+    });
+  }
+  // Files were added to a record from its window or its row: the folder reads the record again now, not with the next look at the cards
+  // (up to 15 minutes), or it goes on calling the paper that was just added missing. Not there yet: once more a little later.
+  function evAdded(id, add) {   // add: how many came, 0: the second look
+    var C = S.cards, d = C && C.docs[id], ent = cardsDrawable(), ev = ent && evrakOf(ent.tid), was = d ? d.n : 0, r = null, k, at;
+    if (!d || d.fk !== 'ev') { return; }
+    d.ham = true;   // closed, or the board is not on the screen: read when it is opened
+    if (!ev) { return; }
+    for (k in C.painted) { if (Object.prototype.hasOwnProperty.call(C.painted, k) && !r) { r = C.painted[k].filter(function (q) { return q.id === id; })[0] || null; at = k; } }
+    if (r && S.fold === id) {
+      evLoad(r, stageModel(S.snap)[at], ev);
+      if (add) {   // several uploads after each other: one look after the last of them, unless all of them are there
+        C.evWant[id] = Math.max(C.evWant[id] || 0, was) + add;
+        later('evAgain', function () { var o = S.cards === C && S.fold === id && C.docs[id], w = C.evWant[id]; C.evWant = {}; if (o && o.n < w) { evAdded(id, 0); } }, T.evAgain);
+      }
+    }
+    lanesSync();
+  }
+  // j: the sheet; -1: all of them. The window gives the focus back to the button it was opened from, also after a repaint.
+  function docOpen(t) {
+    var k = Number(t.getAttribute('data-col')), i = Number(t.getAttribute('data-i')), j = Number(t.getAttribute('data-j')), key = t.getAttribute('data-key');
+    var r = (S.cards.painted[k] || [])[i], ent = cardsDrawable(), ev = ent && evrakOf(ent.tid), d = r && docsOf(r), o = d && d.list[j], ok = false;
+    if (!r || !ev) { return; }
+    try {
+      ok = ev.open(r.id, { file: o && !o.none ? o.file : '', set: !!(o && o.set), title: r.untitled ? '' : r.ref,
+        by: { isConnected: true, focus: function (q) {   // the record may lie at another place by now, the sheet may be gone: then its folder
+          var at = recKey(key, r.id), b = S.board && [at, at.replace(/^[sa](:\d+:\d+).*$/, 'r$1')].map(function (n) { return S.board.querySelector('[data-key="' + n + '"]'); }).filter(function (n) { return n && !n.hidden && n.getClientRects().length; })[0];
+          if (b) { b.focus(q); }
+        } } });
+    } catch (e) { ok = false; }
+    trace(ok ? 'doc:open' : 'doc:refused');
+    if (!ok) { openRecord(k, i, false, upTo(t, isCellLi, S.board)); }
+  }
+  // the pointer rests on a closed folder: the names this browser knows, nothing is asked
+  function foldHover(e) {
+    var f = upTo(e.target, function (n) { return hasCls(n, 'octo-wsb-fold'); }, S.board), k = f ? f.getAttribute('data-col') : null, r = k !== null ? (S.cards.painted[k] || [])[Number(f.getAttribute('data-i'))] : null;
+    var ent = r && f.getAttribute('data-act') === 'fold' && !docsOf(r) ? cardsDrawable() : null, ev = ent && evrakOf(ent.tid), x = ev && stageModel(S.snap)[k];
+    if (x && evPeek(r, x, ev)) { foldDraw(f.parentNode, r, S.fold === r.id, true); }
+  }
   // Missing papers are plum and rust, a record touched in the last day is a long exposure, everything else is pale and calm.
   function foldArt(r, gs, i) {
     var a = (gs && gs.st === 'eksik') ? 'd' : ((!gs && r.mod != null && Date.now() - r.mod < 86400000) ? 'a' : 'g');
     return a + (1 + i % 2);
   }
+  // The file columns of a process became known after its folders were drawn: they are drawn once more, now they can be opened.
+  function foldsLearned() {
+    var ent = S.layout === 'folders' && boardOpen() ? cardsDrawable() : null, sg = ent ? (evrakOf(ent.tid) ? 'ev' : stageModel(S.snap).map(function (x) { return docKeys(docFields(ent.tid, x)); }).join('|')) : '';
+    if (ent && sg !== S.foldSig) { S.foldSig = sg; paintSoon(); }
+  }
   function docKeys(fs) { return fs.map(function (f) { return f.key; }).sort().join('\u0001'); }
   function foldTile(li, r, k, i, x, ent) {
-    var fs = docFields(ent ? ent.tid : '', x), d0 = S.cards.docs[r.id], can = fs.length > 0, open = can && S.fold === r.id, gs = girisOf(null, r.id) || r.gs;
+    var ev = evrakOf(ent ? ent.tid : ''), fs = ev ? [] : docFields(ent ? ent.tid : '', x), d0 = S.cards.docs[r.id], can = !!ev || fs.length > 0, open = can && S.fold === r.id, gs = girisOf(null, r.id) || r.gs;
     li.className = 'octo-wsb-tile';
-    if (d0 && d0.fk !== docKeys(fs)) { delete S.cards.docs[r.id]; }
+    if (d0 && d0.fk !== (ev ? 'ev' : docKeys(fs))) { delete S.cards.docs[r.id]; }
     var f = el('div', 'octo-wsb-fold');
     f.setAttribute('data-act', can ? 'fold' : 'open');
     f.setAttribute('data-col', String(k));
@@ -82934,19 +83083,68 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       go.appendChild(octo.icon('chevron-right', 14));
       go.setAttribute('aria-label', 'Open record ' + r.ref);
       li.appendChild(go);
+      if (ev) {   // the sheets are the first ones; the window has them all
+        var all = btn('octo-wsb-fgo', 'doc'), bx = el('div', 'octo-wsb-fgos');
+        all.setAttribute('data-col', String(k));
+        all.setAttribute('data-i', String(i));
+        all.setAttribute('data-j', '-1');
+        all.setAttribute('data-key', 'a:' + k + ':' + i);
+        all.appendChild(el('span', '', 'All files'));
+        all.setAttribute('aria-label', 'All files ' + r.ref);
+        li.appendChild(bx);
+        bx.appendChild(go);
+        bx.appendChild(all);
+      }
     }
     foldDraw(li, r, open, can);
+  }
+  // The records are on their way: the call flies, or the table / the process list of this workspace is not there yet (bounded by the
+  // table's own waiting time). Until then the lanes hold their place, they are never empty without a reason.
+  function foldsSoon(ent, loading) {
+    var C = S.cards;
+    if (ent) { return false; }
+    return loading || (C.phase === 'off' && (C.why === 'table' || C.why === 'rail' || C.why === 'layout') && now() - (C.waitAt || now()) < tableLimit());
+  }
+  // The words and the end of that wait are painted by the clock: while the table loads nothing else on the page may move.
+  function foldsArm() {
+    var again = function () { if (S.cards.waitAt && S.layout === 'folders') { S.dirty = true; paintSoon(); } };
+    later('foldsCap', again, T.recCaption);
+    later('foldsWait', function () {
+      var left = S.cards.waitAt ? tableLimit() - (now() - S.cards.waitAt) : 0;
+      if (left > 0) { later('foldsWait', function () { again(); }, left + 20); } else { again(); }
+    }, T.openWait + 20);
+  }
+  // A process whose records cannot be drawn here (View as, the table without its mirror, a refusal, two processes with one name, the
+  // mirror still behind): one folder with Bubble's own number. It opens the process; nothing about a record is shown. For the
+  // keyboard and a screen reader the step's own card and 'Open all' say and do the same.
+  function foldStack(x, k) {
+    var ol = el('ol', 'octo-wsb-recs'), li = el('li', 'octo-wsb-tile'), f = el('div', 'octo-wsb-fold'), g = el('div', 'octo-wsb-rec'), box = el('div', 'octo-wsb-fsheets');
+    ol.setAttribute('aria-hidden', 'true');
+    f.setAttribute('data-act', 'zoom');
+    f.setAttribute('data-idx', String(k));
+    f.setAttribute('data-stack', '1');
+    f.setAttribute('data-art', 'g' + (1 + k % 2));
+    g.appendChild(el('span', 'octo-wsb-rref', x.count != null ? x.count + (x.count === 1 ? ' record' : ' records') : 'Records'));
+    for (var i = 0, n = Math.min(3, x.count == null ? 2 : x.count); i < n; i++) { box.appendChild(foldSheet(null, i, n)); }
+    f.appendChild(el('span', 'octo-wsb-fback'));
+    f.appendChild(g);
+    f.appendChild(box);
+    li.appendChild(f);
+    ol.appendChild(li);
+    return ol;
   }
   // Fills one folder in place (no repaint: the opening must not be cut): sheets, count, open state.
   function foldDraw(li, r, open, can) {
     var C = S.cards, f = li.firstChild, b = f.querySelector('.octo-wsb-rec'), box = f.querySelector('.octo-wsb-fsheets'), num = f.querySelector('.octo-wsb-fnum');
-    var k = f.getAttribute('data-col'), d = docsOf(r);
-    var bad = open && !d && !C.docBusy[k] && !!C.docBad[k];
+    var k = f.getAttribute('data-col'), d = docsOf(r), busy = C.docBusy[k] || C.evBusy[r.id], all = li.querySelector('.octo-wsb-fgo[data-j]');
+    var had = box.contains(D.activeElement) || (!!all && D.activeElement === all);
+    if (all) { all.hidden = !open; }
+    var bad = open && !d && !busy && !!(C.docBad[k] || C.evBad[r.id]);
     var show = d ? d.list : (bad ? [] : [null, null]), n = show.length, sig = d ? d.sig : (bad ? '!' : '-');   // no paper that is not there
     if (open) { li.setAttribute('data-open', '1'); } else { li.removeAttribute('data-open'); }
     if (can) { b.setAttribute('aria-expanded', open ? 'true' : 'false'); }
     // open: how many of them lie on the table ('Open record' leads to the rest)
-    var note = d ? (open && d.n > n ? n + ' of ' + d.n + ' files' : fileCount(d.n)) : (open ? (C.docBusy[k] ? 'Loading files' : (bad ? 'Files unavailable' : '')) : '');
+    var note = d && !d.ham ? (open && d.fk !== 'ev' && d.n > n ? n + ' of ' + d.n + ' files' : fileCount(d.n)) : (open ? (busy ? 'Loading files' : (bad || C.evBad[r.id] ? 'Files unavailable' : '')) : '');
     if (num.textContent !== note) { num.textContent = note; }
     if (box.getAttribute('data-sig') !== sig) {
       box.setAttribute('data-sig', sig);
@@ -82957,18 +83155,38 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     box.setAttribute('aria-hidden', open ? 'false' : 'true');
     for (var j = 0; j < box.children.length; j++) {
       var sh = box.children[j];
-      sh.tabIndex = open && sh.href ? 0 : -1;
+      sh.tabIndex = open && (sh.href || sh.getAttribute('data-act')) ? 0 : -1;
+      if (sh.getAttribute('data-act') === 'doc') { sh.setAttribute('data-col', k); sh.setAttribute('data-i', f.getAttribute('data-i')); }
       if (open) { sh.setAttribute('data-key', 's:' + k + ':' + f.getAttribute('data-i') + ':' + j); } else { sh.removeAttribute('data-key'); }
     }
-    if (!open && box.contains(D.activeElement)) { try { b.focus({ preventScroll: true }); } catch (e) { /* stays */ } }
+    if (had && (!open || !li.contains(D.activeElement))) { try { b.focus({ preventScroll: true }); } catch (e) { /* stays */ } }
     if (open) { foldPics(box); }
   }
   function fileCount(n) { return n === 1 ? '1 file' : (n || 'No') + ' files'; }
   function foldSheet(o, i, n) {
-    var a = el(o ? 'a' : 'span', 'octo-wsb-sheet');
+    var a = o && o.doc ? btn('octo-wsb-sheet', 'doc') : el(o ? 'a' : 'span', 'octo-wsb-sheet');
     a.style.setProperty('--s', String(i - (n - 1) / 2));
     a.style.setProperty('--d', String(n - 1 - i));
     if (!o) { return a; }
+    if (o.doc) {
+      var nm = el('span', 'octo-wsb-sname'), nx = el('span', '', o.name);
+      nx.setAttribute('translate', 'no');
+      if (o.none) {   // the sign of the state line below ('papers missing'); the words are in the hint and for a screen reader
+        var sg = el('span', '', '\u25B2 '), nf = el('span', 'octo-wsb-vh', 'Not found: ');
+        sg.setAttribute('aria-hidden', 'true');
+        a.setAttribute('data-none', '1');
+        nm.appendChild(sg);
+        nm.appendChild(nf);
+      }
+      nm.appendChild(nx);
+      a.setAttribute('data-j', String(i));
+      a.setAttribute('data-src', o.url);
+      a.title = o.none ? 'Not found: ' + o.name : o.name;
+      if (!o.none) { a.setAttribute('translate', 'no'); }   // the hint is the document's own name
+      a.appendChild(nm);
+      if (o.img) { a.setAttribute('data-img', o.img); }
+      return a;
+    }
     a.setAttribute('data-act', 'file');
     a.setAttribute('translate', 'no');
     a.href = o.url;
@@ -82983,14 +83201,14 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   // Pictures are asked for only when a folder is open: a small copy first (Bubble's own resizer), else the file itself, else paper.
   function foldPics(box) {
     Array.prototype.forEach.call(box.querySelectorAll('[data-img]'), function (a) {
-      var u = a.getAttribute('data-img'), im = el('img');
+      var u = a.getAttribute('data-img'), im = el('img'), full = a.href || a.getAttribute('data-src') || '', last = !!(S.noSmall[u] && full);   // last: the file itself is asked for, nothing comes after it
       a.removeAttribute('data-img');
       im.alt = '';
       im.decoding = 'async';
       im.setAttribute('referrerpolicy', 'no-referrer');
       im.addEventListener('load', function () { a.setAttribute('data-pic', '1'); });
-      im.addEventListener('error', function () { if (im.src !== a.href) { S.noSmall[u] = 1; im.src = a.href; } else if (im.parentNode) { im.parentNode.removeChild(im); } });
-      im.src = S.noSmall[u] ? a.href : u;
+      im.addEventListener('error', function () { if (full && !last) { last = true; S.noSmall[u] = 1; im.src = full; } else if (im.parentNode) { im.parentNode.removeChild(im); } });
+      im.src = last ? full : u;
       if (im.complete && im.naturalWidth) { a.setAttribute('data-pic', '1'); }
       a.insertBefore(im, a.firstChild);
     });
@@ -83000,9 +83218,9 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     if (typeof v === 'string') {
       var t = v.trim();
       if (t.charAt(0) === '[') { try { v = JSON.parse(t); } catch (e) { v = t.replace(/^\[|\]$/g, ''); } }
-      if (typeof v === 'string') { v = v.split(/,(?=\s*"?(?:https?:)?\/\/)/i); }
+      if (typeof v === 'string') { v = v.split(/[\s,;]+(?="?(?:https?:)?\/\/)/i); }   // the table's own rule (gxSplitUrls)
     }
-    return (isArr(v) ? v : []).map(function (u) { return str(u).trim().replace(/^"|"$/g, '').replace(/^\/\//, 'https://'); })
+    return (isArr(v) ? v : []).map(function (u) { return str(u).trim().replace(/^"|[",;]+$/g, '').replace(/^\/\//, 'https://').replace(/ /g, '%20'); })
       .filter(function (u) { return /^https?:\/\/[^\s"<>]+$/i.test(u); });
   }
   function docRead(row, fs) {
@@ -83036,14 +83254,16 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   }
   // Returns false when there is nothing to fan out: the caller opens the record.
   function foldTap(k, i) {
-    var ent = cardsDrawable(), x = stageModel(S.snap || snapshot())[k], r = (S.cards.painted[k] || [])[i];
-    if (!ent || !r || !docFields(ent.tid, x).length) { return false; }
+    var ent = cardsDrawable(), x = stageModel(S.snap || snapshot())[k], r = (S.cards.painted[k] || [])[i], ev = ent && evrakOf(ent.tid);
+    if (!ent || !r || (!ev && !docFields(ent.tid, x).length)) { return false; }
     // the files of the open folder did not load: a tap asks once more instead of closing it (not when the hour is used up)
-    var again = S.fold === r.id && !docsOf(r) && S.cards.docBad[k] === 1;
+    var d = docsOf(r), again = S.fold === r.id && (!d || d.ham) && (ev ? S.cards.evBad[r.id] : S.cards.docBad[k]) === 1;
     S.fold = S.fold === r.id && !again ? '' : r.id;
     trace(S.fold ? 'fold:open' : 'fold:shut');
-    if (S.fold && !docsOf(r)) { docsLoad(k, x, ent); }
+    if (S.fold && ev) { evLoad(r, x, ev); } else if (S.fold && !docsOf(r)) { docsLoad(k, x, ent); }
     lanesSync();
+    // a fan needs its room: the folder comes out from under the arrow, its lane down from under the header
+    if (S.fold) { var li = laneTiles(k)[i]; laneTo(li, 56); laneShow(colsEl(), upTo(li, isCellLi, S.board)); }
     return true;
   }
   // The files of a lane could not be read: the open folder says so, to a screen reader too.
@@ -83063,7 +83283,13 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     C.docCalls.push(t);
     C.docBusy[k] = 1;
     trace('docs:load');
-    bridge('mirror_query', { query: { table: tid, ids: rs.map(function (r) { return r.id; }), select: ['_id'].concat(fs.map(function (f) { return f.key; })), limit: rs.length }, wait_ms: 4000 }, null).then(function (a) {
+    var ask = function (n) {   // a slow answer is asked for again, like the cards (each try counts)
+      return bridge('mirror_query', { query: { table: tid, ids: rs.map(function (r) { return r.id; }), select: fs.map(function (f) { return f.key; }), limit: rs.length }, wait_ms: 4000 }, null).then(function (a) {
+        if (a.ok || !a.transient || n > 1 || S.cards !== C || C.docGen !== gen || C.docCalls.length >= DOC_CAP) { return a; }
+        return wait([T.recRetryA, T.recRetryB][n]).then(function () { if (S.cards !== C || C.docGen !== gen) { return a; } C.docCalls.push(now()); return ask(n + 1); });
+      });
+    };
+    ask(0).then(function (a) {
       if (S.cards !== C || C.docGen !== gen) { return; }
       delete C.docBusy[k];
       var rows = a.ok ? rowsOf(a.data) : null, e2 = cardsDrawable();
@@ -83133,11 +83359,14 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   }
   function lanePage(t) { var w = t.parentNode; laneSet(w, (S.laneX[laneKey(w)] || 0) + Number(t.getAttribute('data-d')) * w.clientWidth * 0.8); }
   // A folder that is reached by keyboard is brought into view, sideways here and down in laneShow.
-  function laneTo(n) {
+  // gap: how far from the edge it comes to rest. The arrow and the fade take 56px, but on 'focusin' (mouse down) the lane must not run
+  // away under the pointer: there 8px, and the rest once the click is taken (foldTap) or a key was used.
+  function laneTo(n, gap) {
     var w = n && upTo(n, isLane, S.board), t = n && upTo(n, function (x) { return hasCls(x, 'octo-wsb-tile'); }, S.board);
     if (!w || !t) { return; }
     var x = S.laneX[laneKey(w)] || 0, a = t.offsetLeft, z = a + t.offsetWidth;
-    if (a < x) { laneSet(w, a - 8); } else if (z > x + w.clientWidth) { laneSet(w, z + 8 - w.clientWidth); }
+    gap = gap || 8;
+    if (a - (gap > 8 ? gap : 0) < x) { laneSet(w, a - gap); } else if (z + (gap > 8 ? gap : 0) > x + w.clientWidth) { laneSet(w, z + gap - w.clientWidth); }
   }
   function laneShow(ol, li) {
     var a = li.offsetTop, z = a + li.offsetHeight, t = ol.scrollTop;   // the lane list is the offset parent
@@ -83147,9 +83376,13 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   }
   // The open folder's record changed while it was open (new cards): its files are read again, a refusal is not repeated.
   function laneAgain(k, s) {
-    var ent = cardsDrawable();
-    if (!S.fold || !ent || S.cards.docBad[k]) { return; }
-    S.cards.painted[k].forEach(function (r) { if (r.id === S.fold && !docsOf(r)) { docsLoad(k, stageModel(s)[k], ent); lanesSync(); } });
+    var ent = cardsDrawable(), ev = ent && evrakOf(ent.tid);
+    if (!S.fold || !ent || (!ev && S.cards.docBad[k])) { return; }
+    S.cards.painted[k].forEach(function (r) {
+      var d = r.id === S.fold ? docsOf(r) : null;
+      if (r.id !== S.fold || (d && !d.ham)) { return; }   // ham: only what this browser knew, the read was dropped (another workspace meanwhile)
+      if (ev) { if (!S.cards.evBad[r.id]) { evLoad(r, stageModel(s)[k], ev); lanesSync(); } } else if (!d) { docsLoad(k, stageModel(s)[k], ent); lanesSync(); }
+    });
   }
   // A loading lane is as tall as it was the last time, so nothing moves under the pointer when the records come. Kept per workspace
   // for this tab: one number for each lane, no names. The first time: the folder (160), the state line (26) when the table has
@@ -83158,14 +83391,15 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var key = 'octo_lanes|' + fnv1a(sk), was = ssGet(key) || '', hs = was.split(','), tid = cardsTid();
     for (var i = 0; i < ws.length; i++) {
       var ol = ws[i].querySelector('.octo-wsb-recs'), k = Number(upTo(ws[i], isCellLi, S.board).getAttribute('data-col'));
+      if (ol.querySelector('[data-stack]')) { continue; }   // a folder without records is lower: not the height to keep
       if (!ol.querySelector('.octo-wsb-slot')) { hs[k] = ol.offsetHeight || hs[k]; continue; }   // 0: the board is not on the screen
-      ol.style.minHeight = (Number(hs[k]) || 160 + (girisFields(tid).length ? 26 : 0) + (docFields(tid, stageModel(s)[k]).length ? 48 : 0)) + 'px';
+      ol.style.minHeight = (Number(hs[k]) || 160 + (girisFields(tid).length ? 26 : 0) + (evrakOf(tid) || docFields(tid, stageModel(s)[k]).length ? 48 : 0)) + 'px';
     }
     if (sk && hs.join(',') !== was) { ssSet(key, hs.join(',')); }
   }
   function lanesDone(b, ol, s, fk) {
     var ws = ol.querySelectorAll('.octo-wsb-lane'), sk = sheetKey(s), keep = sk ? (S.colScroll['f|' + sk] || 0) : 0;
-    ol.addEventListener('focusin', function (e) { laneTo(e.target); });
+    ol.addEventListener('pointerover', foldHover);
     ol.addEventListener('pointerdown', laneDown);
     ol.addEventListener('pointermove', laneMove);
     ol.addEventListener('pointerup', laneUp);
@@ -83176,10 +83410,18 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     for (i = 0; i < ws.length; i++) { laneSet(ws[i], S.laneX[laneKey(ws[i])] || 0); }
     void ol.offsetWidth;
     for (i = 0; i < rows.length; i++) { rows[i].style.transition = ''; }
+    // the right panel opens and closes without a resize of the window: the arrows follow the width of the list
+    if (typeof ResizeObserver === 'function') {
+      if (S.laneRO) { S.laneRO.disconnect(); }
+      var wide = ol.clientWidth;
+      S.laneRO = new ResizeObserver(function () { if (ol.clientWidth && ol.clientWidth !== wide) { wide = ol.clientWidth; for (var j = 0; j < ws.length; j++) { laneSet(ws[j], S.laneX[laneKey(ws[j])] || 0); } } });
+      S.laneRO.observe(ol);
+    }
     if (keep) { ol.scrollTop = keep; }
     for (var k in S.cards.painted) { if (Object.prototype.hasOwnProperty.call(S.cards.painted, k)) { S.cards.shown[k] = S.cards.painted[k].length; laneAgain(k, s); } }
     S.colsShown = true;
     colsFocus(b, fk);
+    ol.addEventListener('focusin', function (e) { laneTo(e.target); });   // after colsFocus: a repaint must not pull the lane back to the folder that has the focus
   }
 
   // ---------------------------------------------------- Board etkilesimi
@@ -83190,12 +83432,16 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   // Fareyle gelen tik T.dragSlop'tan uzaktaysa (ayni dugmede surukleme) yutulur; klavye tiki (detail 0) etkilenmez.
   function colsClick(e, t, a, kb) {
     if (a === 'cards-retry') { if (t.getAttribute('aria-disabled') !== 'true') { refreshCards(true); } return true; }
-    if (a === 'file') { return true; }   // a sheet is a link: the browser opens it
-    if (a === 'lane') { lanePage(t); return true; }
+    // the second click of a double click changes nothing: the folder stays open, no sheet that rose under the pointer opens
+    var twice = !kb && !!e && e.detail > 1 && S.layout === 'folders';
+    if (a === 'file') { if (twice) { e.preventDefault(); } return true; }   // a sheet is a link: the browser opens it
+    if (a === 'doc') { if (!twice) { docOpen(t); } return true; }
+    if (a === 'lane') { S.paged = { x: e.clientX || 0, y: e.clientY || 0, at: now() }; lanePage(t); return true; }
     if (a !== 'zoom' && a !== 'open' && a !== 'fold') { return false; }
-    if (a === 'fold' && e && e.detail > 1) { return true; }   // the second click of a double click: the folder stays open
-    var p = S.press;
-    S.press = null;
+    // the arrow is gone after the last page: the next click of the same row of clicks must not open the folder that lay under it
+    var g = S.paged;
+    if (twice || (!kb && g && now() - g.at < 1000 && Math.abs((e.clientX || 0) - g.x) < 8 && Math.abs((e.clientY || 0) - g.y) < 8)) { return true; }
+    var p = S.pressed;
     if (!kb && p && p.n === t && (now() - p.at) < 10000 &&
       (Math.abs((e.clientX || 0) - p.x) > T.dragSlop || Math.abs((e.clientY || 0) - p.y) > T.dragSlop)) { trace('drag'); return true; }
     var li = upTo(t, isCellLi, S.board);
@@ -83221,7 +83467,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       var items = [];
       var h = li.querySelector('.octo-wsb-card');
       if (h) { items.push(h); }
-      var rs = li.querySelectorAll('.octo-wsb-rec');
+      var rs = li.querySelectorAll('button.octo-wsb-rec');
       for (var j = 0; j < rs.length; j++) { if (!(rs[j].parentNode && rs[j].parentNode.hidden)) { items.push(rs[j]); } }
       var f = li.querySelector('.octo-wsb-call');
       if (f) { items.push(f); }
@@ -83241,7 +83487,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var to = map[c][row];
     try { to.focus({ preventScroll: true }); } catch (x) { try { to.focus(); } catch (x2) { /* yut */ } }
     colsShow(lis[c], false);
-    laneTo(to);
+    laneTo(to, 56);
     return true;
   }
   // Pinch (yalniz trackpad, os9a kurallari): olcek ve data-approach sutun li'sine; sutunun her yerinde, baslik
@@ -83533,10 +83779,10 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       cardsAbort('unmount');
       C.byTable = {}; C.tidOf = {}; C.refused = {}; C.errTid = ''; C.errAt = 0; C.sk = ''; C.pu = null; C.tblSince = 0;
       C.shown = {}; C.painted = {}; C.phase = 'off'; C.why = 'layout';
-      C.docs = {}; C.docBusy = {}; C.docBad = {}; C.docGen++;
+      C.docs = {}; C.docBusy = {}; C.docBad = {}; C.evBusy = {}; C.evBad = {}; C.docGen++;
       if (hard) { C.docCalls = []; }
       C.errCls = ''; C.cap = ''; C.capPend = false; C.capNode = null;
-      if (hard) { C.calls = []; }
+      if (hard) { C.calls = []; C.edits = []; }
     }
     titleReset();   // RECORD-TITLE: baslik secimi de onbellekle birlikte gider
     S.titleOpts = [];
@@ -83546,6 +83792,10 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     cancel('titleLearn');
     cancel('cardsTbl');
     cancel('cardsDeb');
+    cancel('cardsLag');
+    cancel('cardsBeat');
+    cancel('foldsCap');
+    cancel('foldsWait');
     cancel('cardsNote');
     S.layout = layoutDefault();   // 0C.1.2: geri alma ve shutdown varsayilana doner
     S.layoutBy = 'default';
@@ -83564,7 +83814,18 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     return keep.length;
   }
   // Tavan: saatte en cok 2 * T.recCap kosu (12 yenileme = 24 WU, 0B); yeni yenileme bir cift kosuya yer ister.
-  function cardsRoom() { return cardsCalls1h() + 2 <= 2 * T.recCap; }
+  // PANO-KLASOR 31.12: a workspace without records on the screen ('first') and Try again ('force') have their own, larger limit. With one
+  // limit for all, about 12 workspace switches in an hour emptied every board without a word.
+  function cardsRoom(need) { return cardsCalls1h() + 2 <= 2 * cardsCap(need); }
+  // 'edit' (nothing moved, a value changed): two thirds of the same limit, and each one waits longer than the last: half a minute, 5, then
+  // 15 minutes after the board was last read. A working office edits all day; without this the hour was used up in ten minutes and a
+  // record that changed its process was not seen until the next one.
+  function cardsCap(need) { return need === 'first' || need === 'force' ? Math.max(T.recCap, T.recCapNew) : need === 'edit' ? Math.floor(T.recCap * 2 / 3) : T.recCap; }
+  function editWait() {
+    var C = S.cards, t = now();
+    C.edits = C.edits.filter(function (at) { return t - at < 3600000; });
+    return T.recMin * [1, 10, 30][Math.min(2, C.edits.length)];
+  }
   // Sayac imzasinin anahtari: sira + ad (canli bulgu 21.10: ayni adli iki sutun birbirinin sayacini ezmesin).
   function cntKey(x) { return x.idx + '|' + x.name; }
   // Bubble sayac imzasi: bilinen iki sayi farkliysa degisti; null -> sayi (tarama ogrenimi) degisim sayilmaz.
@@ -83592,7 +83853,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     try {
       var sk = sheetKey();
       if (sk !== C.sk) {
-        if (C.sk) { cardsAbort('sheet'); C.docBusy = {}; C.docBad = {}; C.docGen++; C.refused = {}; C.errTid = ''; C.tblSince = 0; cancel('cardsTbl'); cancel('cardsDeb'); }
+        if (C.sk) { cardsAbort('sheet'); C.docBusy = {}; C.docBad = {}; C.evBusy = {}; C.evBad = {}; C.docGen++; C.refused = {}; C.errTid = ''; C.tblSince = 0; cancel('cardsTbl'); cancel('cardsDeb'); }
         // Eski tablonun ret / hata altyazisi (ve olu Try again) yeni tabloya tasinmaz: kapi karar verene kadar yalniz sayac.
         if (C.sk && (C.phase === 'refused' || C.phase === 'error')) { C.phase = 'off'; C.why = 'table'; }
         C.sk = sk;
@@ -83616,6 +83877,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       }
       var g = cardsGate(S.snap);
       if (g !== 'table') { C.tblSince = 0; }
+      if (g !== 'table' && g !== 'rail') { C.waitAt = 0; } else if (!C.waitAt) { C.waitAt = now(); foldsArm(); }
       if (CARDS_OFF[g]) {
         // 0C.1.5 (a): tablo hata verdi; varsayilan Board yalniz sayac seridi yerine Overview'a cekilir (cagri yok).
         if (g === 'tablerr' && layoutAuto('tablerr')) { return Promise.resolve(false); }
@@ -83639,8 +83901,12 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
         return Promise.resolve(false);
       }
       if (g === 'hidden') { return Promise.resolve(false); }
+      // PANO-KLASOR 31.12: the table's own changes do not wake the board (onMutate leaves its nodes out). While the board is on the
+      // screen it looks at the table's counter now and then; the server is asked only when that counter moved.
+      if (!S.timers.cardsBeat) { later('cardsBeat', function () { cardsTick('beat'); }, T.recBeat); }
       var tid = cardsTid();
       C.tidOf[sk] = tid;
+      foldsLearned();   // the table can name documents now (it was still loading when the folders were drawn)
       // 0C.1.5: ret pano gizliyken geldiyse varsayilan Board'un geri cekilmesi pano gorunur olunca yapilir.
       if (C.refused[tid]) {
         if (layoutAuto('refused')) { return Promise.resolve(false); }
@@ -83659,12 +83925,14 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       else if (errHold) { need = ''; }
       else if (!ent) { need = 'first'; }
       else if ((why === 'show' || why === 'layout' || why === 'vis') && now() - ent.at >= T.recTtl) { need = 'ttl'; }
-      else if (gmLive() > ent.liveChg) { need = 'live'; }
+      else if (why === 'lag' && C.lagTid === tid) { need = 'lag'; }
+      else if (gmLive() !== ent.liveChg && (why === 'show' || why === 'vis' || why === 'layout')) { need = 'live'; }   // the table made anew counts from the start
       else if (cntChanged(ent, st)) {
         var age = now() - ent.at;
         if (why === 'count' && age >= T.recMin) { need = 'count'; }
         else if (!S.timers.cardsDeb) { later('cardsDeb', function () { cardsTick('count'); }, Math.max(T.recDeb, T.recMin - age)); }
       }
+      else if (gmLive() !== ent.liveChg && now() - ent.at >= editWait()) { need = 'edit'; }
       if (!need) {
         // Gecici hata beklemesi: duzen gidis donusu ya da kisa bir kapi (off / viewas / rail) hata durumunu silmez.
         // 0C.1.5: hic kart yokken (pano gizliyken gelen) hata varsayilan Board'u pano gorunur olunca geri ceker.
@@ -83675,11 +83943,12 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
         titleArm(tid);
         return Promise.resolve(C.phase === 'ready');
       }
-      if (!cardsRoom()) {
+      if (!cardsRoom(need)) {
         trace('cards:cap');
         if (C.phase !== 'error') { cardsPhase(ent ? 'ready' : 'off', ent ? '' : 'cap'); }
         return Promise.resolve(false);
       }
+      if (need === 'edit') { C.edits.push(now()); }
       return cardsLoad(tid, need, st);
     } catch (e) { logErr(e); return Promise.resolve(false); }
   }
@@ -83694,7 +83963,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     var maps = cardsMap(st);
     var idTo = {}, nMap = 0;
     for (var mk in maps) { if (Object.prototype.hasOwnProperty.call(maps, mk)) { idTo[st[mk].id] = 1; nMap++; } }
-    var K = Math.min(T.perCol, Math.floor(500 / Math.max(1, nMap)));
+    var K = Math.min(T.perCol + Math.min(6, Object.keys(goneMap()).length), Math.floor(500 / Math.max(1, nMap)));
     var cnt = {};
     for (var c = 0; c < st.length; c++) { if (st[c].count != null) { cnt[cntKey(st[c])] = st[c].count; } }
     var liveChg = gmLive();
@@ -83715,7 +83984,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
         nG++;
         if (!idTo[sid]) { continue; }
         nM++;
-        cols[sid] = { recs: [] };
+        cols[sid] = { recs: [], n: Number(gr.count) || 0 };
         var sm = isArr(gr.sample_ids) ? gr.sample_ids : [];
         for (var q = 0; q < sm.length && ids.length < 500; q++) { var id = str(sm[q]).trim(); if (id) { ids.push(id); grpOf[id] = sid; } }
       }
@@ -83786,6 +84055,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
               if (!xn && x.mod !== y.mod) { return y.mod - x.mod; }
               return x.o - y.o;
             });
+            cols[cs].recs = notGone(cols[cs].recs);
             if (cols[cs].recs.length > T.perCol) { cols[cs].recs.length = T.perCol; }
           }
           res.mirror = b.mirror || res.mirror;
@@ -83813,6 +84083,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
         };
         cardsLru();
         C.at = C.byTable[tid].at;
+        lagArm(C.byTable[tid], st, maps, why);
         C.liveChg = liveChg;
         C.errTid = '';
         trace('cards:ready');
@@ -83890,7 +84161,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     pairs.sort();
     var sig = want.join('\u0001') + '\u0003' + pairs.join('\u0001') + '\u0003' + (ent.pg || 0);
     if (ent.tried[sig]) { return null; }
-    if (cardsCalls1h() + 1 > 2 * T.recCap) {
+    if (cardsCalls1h() + 1 > 2 * cardsCap('first')) {
       if (ent.capSig !== sig) { ent.capSig = sig; trace('cards:cap'); }
       return null;
     }
@@ -83984,10 +84255,32 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
       return fail();
     });
   }
+  // The mirror learns of a move, a new record or a delete up to 90 s after Bubble's own counter: a load started by that counter can
+  // still bring the old places. Two more looks (45 s, then 100 s), only while a process with records has none to show, or when the load
+  // was started by a change. A difference that stays (a row wall) costs these two once: the same difference is not looked at again.
+  // A number Bubble does not show now (another page of its strip) is only remembered, the mirror is the newer one then.
+  function lagArm(ent, st, maps, why) {
+    var hole = false, off = '';
+    for (var i = 0; i < st.length; i++) {
+      var x = st[i], c = maps[i] && x.count != null ? ent.cols[x.id] : undefined;
+      if (c === undefined && !(maps[i] && x.count)) { continue; }
+      var h = x.count > 0 && !(c && c.recs.length), d = (x.count || 0) - (c ? c.n : 0);
+      if (h) { hole = true; }
+      if (h || (d && x.cell)) { off += x.id + ':' + d + ' '; }
+    }
+    var C = S.cards, pend = why === 'edit' && C.lagTid === ent.tid;   // an edit was read before the late look: the look still comes
+    C.lagN = why === 'lag' ? (C.lagN || 0) + 1 : pend ? C.lagN : 0;
+    C.lagTid = '';
+    cancel('cardsLag');
+    if (!off || C.lagN >= T.recLag.length) { C.lagSame[ent.tid] = off; return; }
+    if (C.lagSame[ent.tid] === off || !(hole || pend || why === 'count' || why === 'live' || why === 'lag')) { return; }
+    C.lagTid = ent.tid;
+    later('cardsLag', function () { cardsTick('lag'); }, T.recLag[C.lagN]);
+  }
   function cardsLru() {
     var C = S.cards;
     var keys = Object.keys(C.byTable);
-    while (keys.length > 3) {
+    while (keys.length > 8) {
       var old = keys[0];
       for (var i = 1; i < keys.length; i++) { if (C.byTable[keys[i]].at < C.byTable[old].at) { old = keys[i]; } }
       delete C.byTable[old];
@@ -84013,7 +84306,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   function cardsCall(op, payload, ctrl, live, opt) {
     var delays = (opt && opt.once) ? [] : [T.recRetryA, T.recRetryB];
     function attempt(n, last) {
-      if (cardsCalls1h() >= 2 * T.recCap) { trace('cards:cap'); return Promise.resolve(last || { error: 'cap', transient: true }); }
+      if (cardsCalls1h() >= 2 * cardsCap('first')) { trace('cards:cap'); return Promise.resolve(last || { error: 'cap', transient: true }); }
       S.cards.calls.push(now());
       return bridge(op, payload, ctrl).then(function (r) {
         if (!live() || r.ok || !r.transient || n >= delays.length) { return r; }
@@ -86575,15 +86868,20 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
     return true;
   }
   // PANO-KLASOR (30.12): the file columns a folder of this process may show, behind the same wall as titles: only what the
-  // table shows this user on the all records screen or on the screen of that process, seen in this page. [{key, header}], 6 at most.
+  // table shows this user on the all records screen or on the screen of that process, seen in this page. [{key, header}], FILES_MAX at most (real tables have 12 to 20 of them).
+  var FILES_MAX = 24;
   function files(tid, col) {
     var t = S.seen[str(tid)], out = [];
     if (!t) { return out; }
     [t.all, t['stage:' + str(col)]].forEach(function (l) {
-      ((l && l.files) || []).forEach(function (f) { if (out.length < 6 && !out.some(function (g) { return g.key === f.key; })) { out.push(f); } });
+      ((l && l.files) || []).forEach(function (f) { if (out.length < FILES_MAX && !out.some(function (g) { return g.key === f.key; })) { out.push(f); } });
     });
     return out;
   }
+  // Was the screen of this process seen in this page? Until then nobody knows whether it has file columns of its own.
+  function saw(tid, col) { var t = S.seen[str(tid)]; return !!t && own(t, 'stage:' + str(col)); }
+  // Does the page's current screen carry a file column at all, hidden ones included? null: its columns are not here yet.
+  function anyFile() { var c = cfgColumns(); return c.length ? c.some(function (x) { return canon(x.type) === 'file'; }) : null; }
   // Ogrenilmis kapsam sayisi (adayi olmayan kapsam da sayilir).
   function known(tid) { var t = S.seen[str(tid)]; return t ? Object.keys(t).length : 0; }
   // 0C.17: degerleri cogunlukla gizli bilinen sutun (planin olcumu, tablo basina). Izinli alanlardan, secimden,
@@ -87187,7 +87485,7 @@ html[data-octo-ws-m="1"] #octo-wse-pick .octo-wse-pclose:active { background: va
   }
 
   var api = {
-    candidates: candidates, select: select, plan: plan, titleOf: titleOf, scope: scope, observe: observe, allowed: allowed, files: files,
+    candidates: candidates, select: select, plan: plan, titleOf: titleOf, scope: scope, observe: observe, allowed: allowed, files: files, saw: saw, anyFile: anyFile,
     setPick: setPick, pick: pick, menu: menu, known: known, emptyOf: emptyOf,
     clean: clean, safe: function (v) { var r = rawOf(v); return r == null ? '' : clean(String(r)); }, fold: fold, reset: reset, diag: diag,
     EMPTY_NONE: EMPTY_NONE, T: T, T_DEFAULT: T_DEFAULT

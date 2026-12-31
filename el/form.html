@@ -1194,6 +1194,8 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
   }
+  /* EVRAK-AD: the file's own name stands here too; one without a space must not push the buttons of every row off a phone */
+  #bdf-root .file-meta span { overflow-wrap: anywhere; }
 
   #bdf-root .file-item .preview-btn,
   #bdf-root .file-item .file-remove,
@@ -16475,6 +16477,14 @@
         if (!bdfDosyaGor || bdfDosyaGor.id !== id) bdfDosyaGor = { id, alan: {} };
         return bdfDosyaGor.alan[key] || (bdfDosyaGor.alan[key] = { adresler: [], hepsi: false });
       }
+      // EVRAK-AD (31.12): the table knows from the claim what each file is ("Sigortalı Ruhsat" for IMG_0001.jpg) and which ones the process
+      // looks at first. Only for showing: the stored names, the order of the files and what is saved stay as they are. Off: window.__gxNoEvrakAd.
+      function bdf_evrakAd(files) {
+        try {
+          const m = window.__gxEvrakTur, l = m && typeof m.dosya === "function" ? m.dosya(readCurrentUniqueId(), files.map((f) => (f && f.url) || "")) : null;
+          return Array.isArray(l) && l.length === files.length ? l : null;
+        } catch (_) { return null; }
+      }
       function bdf_klasorBaslik(wrapper, field) {
         if (!wrapper || !field) return;
         wrapper.classList.add("bdf-klasor");
@@ -20474,6 +20484,7 @@
                 });
               }
 
+              const evrakAd = files.length ? bdf_evrakAd(files) : null;
               files.forEach((file, idx) => {
                 const isImage = field.type === "image" || isImageLike(file);
                 const row = document.createElement("div");
@@ -20487,6 +20498,12 @@
                 const metaSize = document.createElement("span");
                 // 27.11 test: 1 KB files showed "0 KB", then "0 B": an uploaded file's entry often carries no size. Shown only when known.
                 { const by = Number(file.size) || Number(file.raw && file.raw.size) || Number(file.file && file.file.size) || 0; metaSize.textContent = !by ? "" : by < 1024 ? `${by} B` : by < 1048576 ? `${Math.round(by / 1024)} KB` : `${(by / 1048576).toFixed(1)} MB`; }
+                if (evrakAd && evrakAd[idx].ad) {   // what the file is, its own name small beside the size
+                  metaName.textContent = evrakAd[idx].ad;
+                  metaSize.setAttribute("translate", "no");
+                  metaSize.title = String(file.name ?? "");
+                  metaSize.textContent = [file.name, metaSize.textContent].filter(Boolean).join(" · ");
+                }
                 meta.append(metaName, metaSize);
 
                 if (isImage) {
@@ -20606,7 +20623,9 @@
               if (gor.adresler.length && adresler.length > gor.adresler.length && gor.adresler.every((u) => adresler.includes(u))) gor.hepsi = true;
               gor.adresler = adresler;
               if (files.length > 8 && !gor.hepsi) {
-                Array.from(list.children).slice(6).forEach((x) => { x.style.display = "none"; });
+                // the six that stay: what the process needs first when the claim names the files, else the first six
+                const acik = new Set(files.map((_, i) => i).sort((a, b) => (evrakAd ? evrakAd[a].sira - evrakAd[b].sira : 0) || a - b).slice(0, 6));
+                Array.from(list.children).forEach((x, i) => { if (!acik.has(i)) x.style.display = "none"; });
                 const hepsi = document.createElement("button");
                 hepsi.type = "button";
                 hepsi.className = "file-folder-btn file-show-all";
@@ -20616,7 +20635,7 @@
                   event.stopPropagation();
                   gor.hepsi = true;
                   renderFiles();
-                  try { list.children[6].querySelector("button").focus({ preventScroll: true }); } catch (_) { }
+                  try { list.children[files.findIndex((_, i) => !acik.has(i))].querySelector("button").focus({ preventScroll: true }); } catch (_) { }
                 });
                 list.append(hepsi);
               }
